@@ -256,6 +256,7 @@ All sketch operations are wrapped in transactions - use `undo()` to revert any o
 - `add_sketch_arc(sketch_name, center_x, center_y, radius, start_angle, end_angle)`
 - `add_sketch_point(sketch_name, x, y)` - for hole placement
 - `add_sketch_ellipse(sketch_name, center_x, center_y, major_radius, minor_radius)`
+- `add_sketch_arc_ellipse(sketch_name, center_x, center_y, major_angle, major_radius, minor_radius, start_angle, end_angle)`
 - `add_sketch_polygon(sketch_name, center_x, center_y, sides, radius)`
 - `add_sketch_slot(sketch_name, x1, y1, x2, y2, width)` - rounded rectangle
 - `add_sketch_bspline(sketch_name, points)` - smooth curve through points

@@ -790,6 +790,34 @@ class TestPartDesignTools:
         mock_bridge.execute_python.assert_called_once()
 
     @pytest.mark.asyncio
+    async def test_add_sketch_arc_ellipse(self, register_tools, mock_bridge):
+        """add_sketch_arc_ellipse should add an elliptical arc to a sketch."""
+        mock_bridge.execute_python = AsyncMock(
+            return_value=ExecutionResult(
+                success=True,
+                result={"geometry_index": 0, "geometry_count": 1},
+                stdout="",
+                stderr="",
+                execution_time_ms=10.0,
+            )
+        )
+
+        add_ellipse = register_tools["add_sketch_arc_ellipse"]
+        result = await add_ellipse(
+            sketch_name="Sketch",
+            center_x=0,
+            center_y=0,
+            major_angle=45,
+            major_radius=20,
+            minor_radius=10,
+            start_angle=90,
+            end_angle=180,
+        )
+
+        assert result["geometry_index"] == 0
+        mock_bridge.execute_python.assert_called_once()
+
+    @pytest.mark.asyncio
     async def test_add_sketch_polygon(self, register_tools, mock_bridge):
         """add_sketch_polygon should add a regular polygon to a sketch."""
         mock_bridge.execute_python = AsyncMock(
