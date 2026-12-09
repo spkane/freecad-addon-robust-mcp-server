@@ -1960,17 +1960,18 @@ The MCP server provides a `freecad://capabilities` resource that returns a compl
 
 ### Sketcher Geometry Tools
 
-| Tool                   | Description                                       |
-| ---------------------- | ------------------------------------------------- |
-| `add_sketch_line`      | Add a line to a sketch.                           |
-| `add_sketch_rectangle` | Add a rectangle to a sketch.                      |
-| `add_sketch_circle`    | Add a circle to a sketch.                         |
-| `add_sketch_arc`       | Add an arc to a sketch.                           |
-| `add_sketch_point`     | Add a point to a sketch (for hole placement).     |
-| `add_sketch_ellipse`   | Add an ellipse to a sketch.                       |
-| `add_sketch_polygon`   | Add a regular polygon to a sketch.                |
-| `add_sketch_slot`      | Add a slot (rounded rectangle) to a sketch.       |
-| `add_sketch_bspline`   | Add a B-spline curve through control points.      |
+| Tool                     | Description                                       |
+| ------------------------ | ------------------------------------------------- |
+| `add_sketch_line`        | Add a line to a sketch.                           |
+| `add_sketch_rectangle`   | Add a rectangle to a sketch.                      |
+| `add_sketch_circle`      | Add a circle to a sketch.                         |
+| `add_sketch_arc`         | Add an arc to a sketch.                           |
+| `add_sketch_point`       | Add a point to a sketch (for hole placement).     |
+| `add_sketch_ellipse`     | Add an ellipse to a sketch.                       |
+| `add_sketch_arc_ellipse` | Add an elliptical arc to a sketch.                |
+| `add_sketch_polygon`     | Add a regular polygon to a sketch.                |
+| `add_sketch_slot`        | Add a slot (rounded rectangle) to a sketch.       |
+| `add_sketch_bspline`     | Add a B-spline curve through control points.      |
 
 ### Sketcher Constraint Tools
 
