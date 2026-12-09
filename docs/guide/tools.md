@@ -163,13 +163,14 @@ The Part workbench provides direct shape creation and manipulation tools using O
 
 ### Basic Sketch Geometry
 
-| Tool                   | Description             |
-| ---------------------- | ----------------------- |
-| `add_sketch_rectangle` | Add rectangle to sketch |
-| `add_sketch_circle`    | Add circle to sketch    |
-| `add_sketch_line`      | Add line to sketch      |
-| `add_sketch_arc`       | Add arc to sketch       |
-| `add_sketch_point`     | Add point to sketch     |
+| Tool                     | Description                  |
+| ------------------------ | ---------------------------- |
+| `add_sketch_rectangle`   | Add rectangle to sketch      |
+| `add_sketch_circle`      | Add circle to sketch         |
+| `add_sketch_line`        | Add line to sketch           |
+| `add_sketch_arc`         | Add arc to sketch            |
+| `add_sketch_arc_ellipse` | Add elliptical arc to sketch |
+| `add_sketch_point`       | Add point to sketch          |
 
 ### Additive Features
 

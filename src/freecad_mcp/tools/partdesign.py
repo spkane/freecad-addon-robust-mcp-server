@@ -2143,6 +2143,73 @@ except Exception:
         raise ValueError(result.error_traceback or "Add sketch ellipse failed")
 
     @mcp.tool()
+    async def add_sketch_arc_ellipse(
+        sketch_name: str,
+        center_x: float,
+        center_y: float,
+        major_angle: float,
+        major_radius: float,
+        minor_radius: float,
+        start_angle: float,
+        end_angle: float,
+        doc_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Add an elliptical arc to a sketch.
+
+        Args:
+            sketch_name: Name of the sketch to add ellipse to.
+            center_x: X coordinate of center.
+            center_y: Y coordinate of center.
+            major_angle: Angle of major axis in degrees.
+            major_radius: Semi-major axis radius.
+            minor_radius: Semi-minor axis radius.
+            start_angle: Start angle in degrees.
+            end_angle: End angle in degrees.
+            doc_name: Document containing the sketch. Uses active document if None.
+
+        Returns:
+            Dictionary with geometry info:
+                - geometry_index: Index of the added elliptical arc
+                - geometry_count: Total geometry elements
+        """
+        bridge = await get_bridge()
+
+        code = f"""
+doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
+sketch = doc.getObject({sketch_name!r})
+if sketch is None:
+    raise ValueError("Sketch not found: " + repr({sketch_name!r}))
+
+# Wrap in transaction for undo support
+doc.openTransaction("Add Sketch Elliptical Arc")
+try:
+    import Part
+    import math
+
+    center = FreeCAD.Vector({center_x}, {center_y}, 0)
+    major_rad = math.radians({major_angle})
+    major_axis = {major_radius} * FreeCAD.Vector(math.cos(major_rad), math.sin(major_rad), 0)
+    minor_axis = {minor_radius} * FreeCAD.Vector(-math.sin(major_rad), math.cos(major_rad), 0)
+    ell = Part.Ellipse(center + major_axis, center + minor_axis, center)
+    arc = Part.ArcOfEllipse(ell, math.radians({start_angle}), math.radians({end_angle}))
+    idx = sketch.addGeometry(arc, False)
+    doc.recompute()
+    doc.commitTransaction()
+
+    _result_ = {{
+        "geometry_index": idx,
+        "geometry_count": sketch.GeometryCount,
+    }}
+except Exception:
+    doc.abortTransaction()
+    raise
+"""
+        result = await bridge.execute_python(code)
+        if result.success:
+            return result.result
+        raise ValueError(result.error_traceback or "Add sketch elliptical arc failed")
+
+    @mcp.tool()
     async def add_sketch_polygon(
         sketch_name: str,
         center_x: float,
