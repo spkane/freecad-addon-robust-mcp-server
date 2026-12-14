@@ -402,8 +402,9 @@ Tools marked with **GUI** only work when FreeCAD is running in GUI mode.
 | `list_workbenches`      | Both | List available workbenches         |
 | `activate_workbench`    | Both | Switch workbench                   |
 
-`get_screenshot` accepts `view_angle`, `width`, `height`, and `doc_name`. It
-returns PNG data encoded as base64 in `data`; it does not accept a file path.
+`get_screenshot` accepts `view_angle`, `width`, `height`, `doc_name`, and
+`include_data`. It returns the PNG as an image; with `include_data=True` it
+returns base64 text in `data` instead. It does not accept a file path.
 
 ---
 

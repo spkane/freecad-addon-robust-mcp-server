@@ -1309,10 +1309,16 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "get_screenshot",
                             "description": (
-                                "Capture a 3D view screenshot (GUI only); "
-                                "successful responses contain base64-encoded PNG in data"
+                                "Capture a 3D view screenshot (GUI only) as an image; "
+                                "include_data=True returns base64 text in data instead"
                             ),
-                            "key_params": ["view_angle", "width", "height", "doc_name"],
+                            "key_params": [
+                                "view_angle",
+                                "width",
+                                "height",
+                                "doc_name",
+                                "include_data",
+                            ],
                         },
                         {
                             "name": "set_view_angle",

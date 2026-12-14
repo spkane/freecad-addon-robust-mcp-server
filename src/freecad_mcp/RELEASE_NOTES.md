@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- **`get_screenshot` returns an image.** A successful capture is now an MCP
+  image block, so assistants can see it. Clients that read the base64 `data`
+  field must pass `include_data=True`.
+
 ## Version 0.8.0 (2026-11-23)
 
 Install Robust MCP Server 0.8.0 and Robust MCP Bridge 0.8.0 together for local

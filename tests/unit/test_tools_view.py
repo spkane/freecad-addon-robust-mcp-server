@@ -1,10 +1,13 @@
 """Tests for view and GUI tools module."""
 
+import base64
+import json
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from mcp.server.mcpserver import MCPServer
 
 from freecad_mcp.bridge.base import ExecutionResult, ScreenshotResult, WorkbenchInfo
 
@@ -44,28 +47,52 @@ class TestViewTools:
         register_view_tools(mock_mcp, get_bridge)
         return mock_mcp._registered_tools
 
-    @pytest.mark.asyncio
-    async def test_get_screenshot_success(self, register_tools, mock_bridge):
-        """get_screenshot should return base64 image data."""
-        # get_screenshot calls bridge.get_screenshot which returns ScreenshotResult
-        mock_bridge.get_screenshot = AsyncMock(
-            return_value=ScreenshotResult(
-                success=True,
-                data="iVBORw0KGgo...",  # Base64 PNG data
-                format="png",
-                width=800,
-                height=600,
-                error=None,
-            )
+    @pytest.fixture
+    def server(self, mock_bridge):
+        """A real MCP server, to check what clients receive."""
+        from freecad_mcp.tools.view import register_view_tools
+
+        async def get_bridge():
+            return mock_bridge
+
+        mcp = MCPServer("test")
+        register_view_tools(mcp, get_bridge)
+        mock_bridge.get_screenshot.return_value = ScreenshotResult(
+            success=True,
+            data=base64.b64encode(b"png-bytes").decode(),
+            format="png",
+            width=800,
+            height=600,
         )
+        return mcp
 
-        get_screenshot = register_tools["get_screenshot"]
-        result = await get_screenshot(view_angle="Isometric")
+    @pytest.mark.asyncio
+    async def test_get_screenshot_returns_image_block(self, server):
+        """get_screenshot should return an image block without base64 text."""
+        result = await server.call_tool("get_screenshot", {})
 
-        assert result["success"] is True
-        assert "data" in result
-        assert result["format"] == "png"
-        mock_bridge.get_screenshot.assert_called_once()
+        image, text = result.content
+        assert image.type == "image"
+        assert image.mime_type == "image/png"
+        assert base64.b64decode(image.data) == b"png-bytes"
+        assert json.loads(text.text) == {
+            "success": True,
+            "format": "png",
+            "width": 800,
+            "height": 600,
+        }
+        assert result.structured_content is None
+
+    @pytest.mark.asyncio
+    async def test_get_screenshot_include_data_returns_dictionary(self, server):
+        """include_data should return the base64 dictionary and no image."""
+        result = await server.call_tool("get_screenshot", {"include_data": True})
+
+        assert [block.type for block in result.content] == ["text"]
+        payload = result.structured_content
+        assert payload == json.loads(result.content[0].text)
+        assert base64.b64decode(payload["data"]) == b"png-bytes"
+        assert payload["error"] is None
 
     @pytest.mark.asyncio
     async def test_get_screenshot_custom_size(self, register_tools, mock_bridge):
@@ -73,7 +100,7 @@ class TestViewTools:
         mock_bridge.get_screenshot = AsyncMock(
             return_value=ScreenshotResult(
                 success=True,
-                data="...",
+                data="aW1n",
                 format="png",
                 width=1920,
                 height=1080,
@@ -84,8 +111,8 @@ class TestViewTools:
         get_screenshot = register_tools["get_screenshot"]
         result = await get_screenshot(width=1920, height=1080)
 
-        assert result["width"] == 1920
-        assert result["height"] == 1080
+        assert result[1]["width"] == 1920
+        assert result[1]["height"] == 1080
 
     @pytest.mark.asyncio
     async def test_get_screenshot_headless_error(self, register_tools, mock_bridge):

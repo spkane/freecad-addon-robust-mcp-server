@@ -5,11 +5,24 @@ capturing screenshots. Based on learnings from neka-nat which
 has excellent screenshot handling with view type detection.
 """
 
+import base64
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from mcp.server.mcpserver import Image
+from mcp_types import CallToolResult, TextContent
+
 from freecad_mcp.bridge.file_review import file_review_new_document
 from freecad_mcp.tools._registration import file_tool
+
+
+def _dict_result(payload: dict[str, Any]) -> CallToolResult:
+    """Return a dictionary as both JSON text and structured content."""
+    return CallToolResult(
+        content=[TextContent(type="text", text=json.dumps(payload, indent=2))],
+        structured_content=payload,
+    )
 
 
 def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
@@ -20,13 +33,15 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
         get_bridge: Async function to get the active bridge.
     """
 
-    @mcp.tool()
+    # The result shape depends on the arguments, so no output schema is published.
+    @mcp.tool(structured_output=False)
     async def get_screenshot(
         view_angle: str = "Isometric",
         width: int = 800,
         height: int = 600,
         doc_name: str | None = None,
-    ) -> dict[str, Any]:
+        include_data: bool = False,
+    ) -> list[Image | dict[str, Any]] | dict[str, Any] | CallToolResult:
         """Capture a screenshot of the FreeCAD 3D view.
 
         Requires GUI mode - will return an error in headless mode.
@@ -44,9 +59,19 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             width: Image width in pixels. Defaults to 800.
             height: Image height in pixels. Defaults to 600.
             doc_name: Document to capture. Uses active document if None.
+            include_data: Return the PNG as base64 text in a dictionary instead
+                of as an image. Use only when the caller needs the encoded bytes,
+                such as to save them to a file. Defaults to False.
 
         Returns:
-            Dictionary with screenshot result:
+            On success, the screenshot as an image block followed by a
+            dictionary with:
+                - success: True
+                - format: Image format ("png")
+                - width: Actual image width
+                - height: Actual image height
+
+            On failure, or whenever include_data is True, a dictionary with:
                 - success: Whether capture was successful
                 - data: Base64-encoded PNG image data (if success)
                 - format: Image format ("png")
@@ -69,10 +94,11 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
         }
 
         if view_angle not in angle_map:
-            return {
+            invalid = {
                 "success": False,
                 "error": f"Invalid view_angle: {view_angle}. Options: {list(angle_map.keys())}",
             }
+            return _dict_result(invalid) if include_data else invalid
 
         bridge = await get_bridge()
         result = await bridge.get_screenshot(
@@ -82,7 +108,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             doc_name=doc_name,
         )
 
-        return {
+        payload = {
             "success": result.success,
             "data": result.data,
             "format": result.format,
@@ -90,6 +116,21 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             "height": result.height,
             "error": result.error,
         }
+
+        if include_data:
+            return _dict_result(payload)
+        if not result.success or not result.data:
+            return payload
+
+        return [
+            Image(data=base64.b64decode(result.data), format=result.format),
+            {
+                "success": True,
+                "format": result.format,
+                "width": result.width,
+                "height": result.height,
+            },
+        ]
 
     @mcp.tool()
     async def set_view_angle(

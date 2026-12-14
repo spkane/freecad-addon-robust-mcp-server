@@ -890,9 +890,17 @@ get_screenshot(
     view_angle: str = "Isometric",
     width: int = 800,
     height: int = 600,
-    doc_name: str | None = None
-) -> dict  # Returns base64-encoded PNG
+    doc_name: str | None = None,
+    include_data: bool = False
+) -> image + dict  # dict only when include_data=True or on failure
 ```
+
+A successful capture returns an MCP image block, followed by a text block with
+`success`, `format`, `width`, and `height`.
+
+Set `include_data=True` to get a dictionary with the base64-encoded PNG in
+`data` and no image block, for example to save the file from a script. Failures
+always return a dictionary with `success` and `error`.
 
 **View angles:** `Isometric`, `Front`, `Back`, `Top`, `Bottom`, `Left`, `Right`, `FitAll`
 
