@@ -1329,6 +1329,11 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                             "key_params": ["view_angle", "width", "height", "doc_name"],
                         },
                         {
+                            "name": "get_screenshot_image",
+                            "description": "Inspect the 3D view as an MCP image (GUI only)",
+                            "key_params": ["view_angle", "width", "height", "doc_name"],
+                        },
+                        {
                             "name": "set_view_angle",
                             "description": "Set camera to standard views",
                             "key_params": ["angle"],

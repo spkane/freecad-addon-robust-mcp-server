@@ -575,6 +575,20 @@ add_sketch_arc(
 ) -> dict
 ```
 
+#### add_sketch_arc_ellipse
+
+Add a rotated elliptical arc to a sketch. Supply positive semi-axis lengths
+with `major_radius > minor_radius`. The start and end angles are ellipse
+parameters in degrees measured from the rotated major axis. For a full ellipse,
+use `add_sketch_ellipse`.
+
+```python
+add_sketch_arc_ellipse(
+    sketch_name="Sketch", center_x=3, center_y=4, major_angle=90,
+    major_radius=20, minor_radius=10, start_angle=0, end_angle=90
+)
+```
+
 #### add_sketch_point
 
 Add a point to a sketch (useful for hole centers).
@@ -896,6 +910,14 @@ get_screenshot(
 
 **View angles:** `Isometric`, `Front`, `Back`, `Top`, `Bottom`, `Left`, `Right`, `FitAll`
 
+#### get_screenshot_image
+
+Use `get_screenshot_image(view_angle="Front")` for visual inspection in an
+image-capable MCP client. It accepts the same arguments as `get_screenshot`
+and requires the FreeCAD GUI. A successful call returns an image block and
+capture metadata without duplicating the image in text. A failed call returns
+a tool error. Existing scripts can keep using `get_screenshot` for base64 data.
+
 ### View Control
 
 #### set_view_angle
@@ -1149,6 +1171,7 @@ Some tools require FreeCAD to be running in GUI mode. When running in headless m
 **GUI-only tools:**
 
 - `get_screenshot`
+- `get_screenshot_image`
 - `set_object_visibility`
 - `set_display_mode`
 - `set_object_color`

@@ -7,6 +7,7 @@ Based on learnings from contextform/freecad-mcp which has the most
 comprehensive PartDesign coverage.
 """
 
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -2157,14 +2158,14 @@ except Exception:
         """Add an elliptical arc to a sketch.
 
         Args:
-            sketch_name: Name of the sketch to add ellipse to.
+            sketch_name: Name of the sketch to receive the arc.
             center_x: X coordinate of center.
             center_y: Y coordinate of center.
             major_angle: Angle of major axis in degrees.
             major_radius: Semi-major axis radius.
             minor_radius: Semi-minor axis radius.
-            start_angle: Start angle in degrees.
-            end_angle: End angle in degrees.
+            start_angle: Start parameter in degrees from the major axis.
+            end_angle: End parameter in degrees, counterclockwise.
             doc_name: Document containing the sketch. Uses active document if None.
 
         Returns:
@@ -2172,10 +2173,25 @@ except Exception:
                 - geometry_index: Index of the added elliptical arc
                 - geometry_count: Total geometry elements
         """
+        values = (
+            center_x,
+            center_y,
+            major_angle,
+            major_radius,
+            minor_radius,
+            start_angle,
+            end_angle,
+        )
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("Elliptical arc parameters must be finite")
+        if not 0 < minor_radius < major_radius:
+            raise ValueError("Require 0 < minor_radius < major_radius")
+        if start_angle == end_angle:
+            raise ValueError("Start and end parameters must differ")
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
+doc = FreeCAD.getDocument({doc_name!r}) if {doc_name!r} else FreeCAD.ActiveDocument
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
@@ -2194,12 +2210,11 @@ try:
     arc = Part.ArcOfEllipse(ell, math.radians({start_angle}), math.radians({end_angle}))
     idx = sketch.addGeometry(arc, False)
     doc.recompute()
-    doc.commitTransaction()
-
     _result_ = {{
         "geometry_index": idx,
         "geometry_count": sketch.GeometryCount,
     }}
+    doc.commitTransaction()
 except Exception:
     doc.abortTransaction()
     raise

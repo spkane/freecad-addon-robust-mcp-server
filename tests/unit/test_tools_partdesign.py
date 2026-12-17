@@ -818,6 +818,36 @@ class TestPartDesignTools:
         mock_bridge.execute_python.assert_called_once()
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"minor_radius": 0},
+            {"major_radius": 5},
+            {"minor_radius": 20},
+            {"center_x": float("nan")},
+            {"end_angle": float("inf")},
+            {"end_angle": 0},
+        ],
+    )
+    async def test_invalid_arc_rejected_before_dispatch(
+        self, register_tools, mock_bridge, changes
+    ):
+        """Invalid arc geometry must never reach the bridge."""
+        params = {
+            "sketch_name": "Sketch",
+            "center_x": 0,
+            "center_y": 0,
+            "major_angle": 90,
+            "major_radius": 20,
+            "minor_radius": 10,
+            "start_angle": 0,
+            "end_angle": 90,
+        }
+        with pytest.raises(ValueError):
+            await register_tools["add_sketch_arc_ellipse"](**(params | changes))
+        mock_bridge.execute_python.assert_not_called()
+
+    @pytest.mark.asyncio
     async def test_add_sketch_polygon(self, register_tools, mock_bridge):
         """add_sketch_polygon should add a regular polygon to a sketch."""
         mock_bridge.execute_python = AsyncMock(

@@ -2033,6 +2033,7 @@ The MCP server provides a `freecad://capabilities` resource that returns a compl
 | Tool                    | Description                                                 |
 | ----------------------- | ----------------------------------------------------------- |
 | `get_screenshot`        | Capture a screenshot of the 3D view. **Requires GUI mode.** |
+| `get_screenshot_image`  | Inspect the 3D view as an MCP image. **Requires GUI mode.** |
 | `set_view_angle`        | Set camera to standard views (front, top, isometric, etc.). |
 | `fit_all`               | Zoom to fit all objects in view.                            |
 | `zoom_in` / `zoom_out`  | Adjust zoom level.                                          |
