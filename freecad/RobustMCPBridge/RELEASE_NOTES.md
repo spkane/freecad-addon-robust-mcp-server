@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## Version 0.8.1 (2026-12-16)
+
+### Fixed
+
+- The bridge now updates only its dedicated warning widget. FreeCAD and other
+  workbenches retain their status messages during refresh and shutdown.
+  Listener state, client permissions and review bypasses remain visible.
+- Malformed UTF-8 or JSON in a socket frame or authenticated request closes
+  that connection without sending repeated parse errors. Other clients can
+  continue working. Existing pairing credentials remain valid.
+
 ## Version 0.8.0 (2026-11-23)
 
 Use with Robust MCP Server 0.8.0 for the file-review workflow. Existing paired
