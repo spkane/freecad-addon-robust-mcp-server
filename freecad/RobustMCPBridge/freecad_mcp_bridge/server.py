@@ -1145,8 +1145,23 @@ class FreecadMCPPlugin:
             if bypasses
             else "MCP: Client Python has full user permissions"
         )
+        status = self.get_status()
+        listeners = status["listeners"]
+        errors = status["listener_errors"]
+        if errors:
+            message += " (listener error)"
+        tooltip = "\n".join(
+            [
+                "Authorized clients can run Python with your full permissions, "
+                "including access to your files and network.",
+                f"Socket ({self._port}): {listeners['socket']}",
+                f"XML-RPC ({self._xmlrpc_port}): {listeners['xmlrpc']}",
+                *errors.values(),
+            ]
+        )
         if self._standalone_warning is not None:
             self._standalone_warning.setText(message)
+            self._standalone_warning.setToolTip(tooltip)
             return
         main_window = FreeCADGui.getMainWindow()
         status_bar = main_window.statusBar() if main_window else None
@@ -1155,10 +1170,7 @@ class FreecadMCPPlugin:
         _, QtWidgets = load_qt_core_widgets()
         label = QtWidgets.QLabel(message)
         label.setObjectName("mcp_bridge_standalone_warning")
-        label.setToolTip(
-            "Authorized clients can run Python with your full permissions, "
-            "including access to your files and network."
-        )
+        label.setToolTip(tooltip)
         label.setStyleSheet(
             "QLabel { background-color: #9a5700; color: white; "
             "padding: 2px 6px; border-radius: 3px; font-size: 11px; }"

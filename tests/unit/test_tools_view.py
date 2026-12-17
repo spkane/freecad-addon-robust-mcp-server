@@ -85,8 +85,16 @@ class TestViewTools:
         assert mock_bridge.get_screenshot.await_count == 2
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("params", [{}, {"view_angle": "Invalid"}])
-    async def test_screenshot_image_failure(self, server, mock_bridge, params):
+    @pytest.mark.parametrize(
+        ("params", "message", "calls"),
+        [
+            ({}, "GUI unavailable", 1),
+            ({"view_angle": "Invalid"}, "Invalid view_angle", 0),
+        ],
+    )
+    async def test_screenshot_image_failure(
+        self, server, mock_bridge, params, message, calls
+    ):
         """Invalid views and capture failures return no image."""
         mock_bridge.get_screenshot.return_value = ScreenshotResult(
             success=False, error="GUI unavailable"
@@ -94,10 +102,8 @@ class TestViewTools:
         result = await server.call_tool("get_screenshot_image", params)
         assert result.is_error and len(result.content) == 1
         assert result.content[0].type == "text"
-        assert (
-            "Invalid view_angle" if params else "GUI unavailable"
-        ) in result.content[0].text
-        assert mock_bridge.get_screenshot.await_count == (0 if params else 1)
+        assert message in result.content[0].text
+        assert mock_bridge.get_screenshot.await_count == calls
 
     @pytest.mark.asyncio
     async def test_get_screenshot_success(self, register_tools, mock_bridge):

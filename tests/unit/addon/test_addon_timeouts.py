@@ -482,6 +482,18 @@ def test_standalone_warning_is_permanent_and_removed_on_stop(
     status_bar.addPermanentWidget.assert_called_once_with(label)
     assert "full user permissions" in qt.QLabel.call_args.args[0]
     assert "files and network" in label.setToolTip.call_args.args[0]
+    plugin._listener_update("xmlrpc", "failed", "Port already in use")
+    plugin._update_status_widget()
+    assert "listener error" in label.setText.call_args.args[0]
+    tooltip = label.setToolTip.call_args.args[0]
+    assert "Socket (9876): running" in tooltip
+    assert "XML-RPC (9875): failed" in tooltip
+    assert "Port already in use" in tooltip
+    plugin._listener_update("xmlrpc", "running")
+    plugin._update_status_widget()
+    assert "listener error" not in label.setText.call_args.args[0]
+    assert "Port already in use" not in label.setToolTip.call_args.args[0]
+    status_bar.addPermanentWidget.assert_called_once_with(label)
 
     plugin._stop_status_updates()
     label.setParent.assert_called_once_with(None)
