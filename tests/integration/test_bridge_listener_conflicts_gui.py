@@ -9,6 +9,7 @@ from freecad_mcp.bridge.socket import SocketBridge
 from freecad_mcp.bridge.xmlrpc import XmlRpcBridge
 from tests.integration.auth_support import integration_credentials
 from tests.integration.conftest import requires_gui
+from tests.integration.gui_probe import LOADED_BRIDGE
 
 pytestmark = [pytest.mark.integration, pytest.mark.gui, requires_gui]
 
@@ -28,9 +29,9 @@ async def test_gui_port_conflict_keeps_other_paired_listener(blocked: str) -> No
         xmlrpc_port = blocked_port if blocked == "xmlrpc" else 0
         try:
             started = await control.execute_python(
-                f"""
-from server import FreecadMCPPlugin
-plugin = FreecadMCPPlugin(host="127.0.0.1", port={socket_port}, xmlrpc_port={xmlrpc_port})
+                LOADED_BRIDGE
+                + f"""
+plugin = bridge_server.FreecadMCPPlugin(host="127.0.0.1", port={socket_port}, xmlrpc_port={xmlrpc_port})
 setattr(FreeCAD, {name!r}, plugin)
 plugin.start()
 _result_ = {{"status": plugin.get_status(), "gui_timer": plugin._timer is not None,
@@ -57,15 +58,13 @@ _result_ = {{"status": plugin.get_status(), "gui_timer": plugin._timer is not No
                 await bridge.disconnect()
         finally:
             stopped = await control.execute_python(
-                f"""
+                LOADED_BRIDGE
+                + f"""
 plugin = getattr(FreeCAD, {name!r}, None)
 if plugin is not None:
     plugin.stop()
     delattr(FreeCAD, {name!r})
-from bridge_utils import get_running_plugin
-original = get_running_plugin()
-if original is not None:
-    original._update_status_bar()
+running_bridge._update_status_widget()
 _result_ = True
 """
             )

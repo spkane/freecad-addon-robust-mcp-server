@@ -314,6 +314,51 @@ def test_socket_shutdown_releases_active_client_slots(server_mod: Any) -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("frame", [b"not JSON", b"\xff", b"", b"{", b"NaN", None])
+async def test_malformed_socket_frame_disconnects_only_sender(
+    server_mod: Any, frame: bytes | None
+) -> None:
+    """Reject invalid framing and signed invalid bodies, even with queued data."""
+    auth = importlib.import_module("freecad_mcp_bridge.authentication")
+    key = b"a" * 32
+    verifier = auth.BridgeAuthenticator(auth.create_hmac_verifier(lambda _: key))
+    plugin = server_mod.FreecadMCPPlugin(authenticator=verifier)
+    plugin._running = True
+    if frame is None:
+        body = b"invalid body"
+        nonce = verifier.issue_challenge()
+        message = auth.request_proof_message("alice", nonce, "socket", body)
+        frame = json.dumps(
+            {
+                "client": "alice",
+                "body": base64.b64encode(body).decode(),
+                "challenge": nonce,
+                "proof": base64.b64encode(hmac.digest(key, message, "sha256")).decode(),
+            }
+        ).encode()
+    challenge = b'{"type":"challenge"}\n'
+    async with await asyncio.start_server(
+        plugin._handle_socket_client, "127.0.0.1", 0
+    ) as listener:
+        port = listener.sockets[0].getsockname()[1]
+        for packet, expected in [(frame + b"\n" + challenge, 0), (challenge * 2, 2)]:
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            try:
+                writer.write(packet)
+                await writer.drain()
+                for _ in range(expected):
+                    assert "challenge" in json.loads(
+                        await asyncio.wait_for(reader.readline(), 2)
+                    )
+                if not expected:
+                    assert await asyncio.wait_for(reader.read(1), 2) == b""
+                    assert plugin._socket_client_count == 0
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+
+@pytest.mark.asyncio
 async def test_idle_socket_timeout_is_not_logged_as_error(
     server_mod: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -368,11 +413,9 @@ def test_gui_status_warns_that_bridge_accepts_python(
     )
     plugin = server_mod.FreecadMCPPlugin()
     plugin._listener_states = {"xmlrpc": "running", "socket": "running"}
-    plugin._set_status_bar = MagicMock()
-    plugin._update_status_bar()
-    assert (
-        "client code has your permissions" in plugin._set_status_bar.call_args.args[0]
-    )
+    gui = MagicMock()
+    monkeypatch.setattr(server_mod, "FreeCADGui", gui, raising=False)
+    plugin._update_status_widget()
     status_module.update_status_running.assert_called_once_with(
         9875,
         9876,
@@ -388,7 +431,7 @@ def test_gui_status_warns_that_bridge_accepts_python(
     plugin._review_controller = SimpleNamespace(
         _policy=SimpleNamespace(requires_review=lambda _action: False)
     )
-    plugin._update_status_bar()
+    plugin._update_status_widget()
     assert (
         status_module.update_status_running.call_args.kwargs["review_bypassed"] is True
     )
@@ -397,7 +440,7 @@ def test_gui_status_warns_that_bridge_accepts_python(
         is True
     )
     plugin._listener_states["xmlrpc"] = "disabled"
-    plugin._update_status_bar()
+    plugin._update_status_widget()
     status_module.update_status_running.assert_called_with(
         9875,
         9876,
@@ -409,6 +452,9 @@ def test_gui_status_warns_that_bridge_accepts_python(
         macro_review_bypassed=True,
         file_review_bypassed=True,
     )
+
+    plugin._stop_status_updates()
+    gui.getMainWindow.assert_not_called()
 
 
 def test_standalone_warning_is_permanent_and_removed_on_stop(
@@ -441,6 +487,8 @@ def test_standalone_warning_is_permanent_and_removed_on_stop(
     label.setParent.assert_called_once_with(None)
     label.deleteLater.assert_called_once_with()
     assert plugin._standalone_warning is None
+    status_bar.showMessage.assert_not_called()
+    status_bar.clearMessage.assert_not_called()
 
 
 @pytest.mark.parametrize("freecad_available", [False, True])
@@ -740,8 +788,9 @@ def test_execution_bounds_stdout_and_stderr_without_losing_result(
 def test_bounded_capture_rejects_seeking(server_mod: Any) -> None:
     """Code cannot grow the capture by seeking beyond its bounded output."""
     capture = server_mod._BoundedCapture(limit=32)
+    # Stay within a C int so all interpreters test seek support, not overflow.
     with pytest.raises(OSError):
-        capture.seek(10**12)
+        capture.seek(10**6)
     assert capture.write("a" * 1000) == 1000
     assert len(capture.getvalue().encode("utf-8")) <= 32
 

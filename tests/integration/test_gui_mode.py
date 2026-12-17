@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from tests.integration.conftest import requires_gui
+from tests.integration.gui_probe import LOADED_BRIDGE
 
 if TYPE_CHECKING:
     import xmlrpc.client
@@ -72,15 +73,10 @@ _result_ = {"gui_up": FreeCAD.GuiUp}
         """Verify the bridge selected the expected real FreeCAD Qt binding."""
         result = execute_code(
             xmlrpc_proxy,
-            """
+            LOADED_BRIDGE
+            + """
 import FreeCAD
-import sys
 
-bridge_server = sys.modules.get("server") or sys.modules.get(
-    "freecad_mcp_bridge.server"
-)
-if bridge_server is None:
-    raise RuntimeError("The active bridge server module could not be identified")
 
 qt_core = bridge_server._get_qt_core()
 if qt_core is None:
@@ -111,6 +107,9 @@ _result_ = {
         if expected_release.startswith("weekly-"):
             assert re.fullmatch(r"weekly-\d{4}\.\d{2}\.\d{2}", expected_release)
         elif expected_release:
+            # Two-part release tags omit the zero patch reported by Version().
+            if re.fullmatch(r"\d+\.\d+", expected_release):
+                expected_release += ".0"
             assert freecad_version == expected_release
 
     def test_running_bridge_warning_is_persistent(
@@ -119,7 +118,8 @@ _result_ = {
         """An unrelated status message cannot hide the active bridge warning."""
         result = execute_code(
             xmlrpc_proxy,
-            """
+            LOADED_BRIDGE
+            + """
 import FreeCADGui
 from PySide import QtWidgets
 bar = FreeCADGui.getMainWindow().statusBar()
@@ -129,7 +129,8 @@ if widget is None:
 if widget is None:
     raise RuntimeError("No persistent bridge warning widget")
 bar.showMessage("Unrelated FreeCAD status", 1000)
-_result_ = {"text": widget.text(), "visible": widget.isVisible()}
+running_bridge._update_status_widget()
+_result_ = {"text": widget.text(), "visible": widget.isVisible(), "message": bar.currentMessage()}
 """,
         )
         assert any(
@@ -137,6 +138,7 @@ _result_ = {"text": widget.text(), "visible": widget.isVisible()}
             for text in ("full user permissions", "full permissions")
         )
         assert result["result"]["visible"] is True
+        assert result["result"]["message"] == "Unrelated FreeCAD status"
 
     def test_workbench_qt_widgets(
         self, xmlrpc_proxy: xmlrpc.client.ServerProxy
@@ -144,17 +146,13 @@ _result_ = {"text": widget.text(), "visible": widget.isVisible()}
         """Create the workbench preferences page and status widget."""
         result = execute_code(
             xmlrpc_proxy,
-            """
+            LOADED_BRIDGE
+            + """
 import importlib
 import sys
 import types
 from pathlib import Path
 
-bridge_server = sys.modules.get("server") or sys.modules.get(
-    "freecad_mcp_bridge.server"
-)
-if bridge_server is None:
-    raise RuntimeError("The active bridge server module could not be identified")
 
 workbench_root = str(Path(bridge_server.__file__).resolve().parent.parent)
 package = types.ModuleType("_mcp_widget_probe")

@@ -110,10 +110,10 @@ class TestCleanupForExit:
         # Verify that getMainWindow was NOT called
         mock_qt_env["FreeCADGui"].getMainWindow.assert_not_called()
 
-    def test_cleanup_for_exit_does_not_call_set_status_bar(self, mock_qt_env):
-        """_cleanup_for_exit should NOT call _set_status_bar().
+    def test_cleanup_for_exit_does_not_call_update_status_widget(self, mock_qt_env):
+        """_cleanup_for_exit should NOT call _update_status_widget().
 
-        _set_status_bar accesses the main window's status bar, which crashes
+        _update_status_widget accesses the main window's status bar, which crashes
         during Python finalization.
         """
         _clear_bridge_cache()
@@ -125,13 +125,13 @@ class TestCleanupForExit:
         plugin._status_timer = MagicMock()  # type: ignore[assignment]
         plugin._running = True
 
-        # Spy on _set_status_bar
-        plugin._set_status_bar = MagicMock()  # type: ignore[method-assign]
+        # Spy on _update_status_widget
+        plugin._update_status_widget = MagicMock()  # type: ignore[method-assign]
 
         plugin._cleanup_for_exit()
 
-        # Verify _set_status_bar was NOT called
-        plugin._set_status_bar.assert_not_called()
+        # Verify _update_status_widget was NOT called
+        plugin._update_status_widget.assert_not_called()
 
     def test_cleanup_for_exit_stops_timers(self, mock_qt_env):
         """_cleanup_for_exit should stop QTimer objects."""
