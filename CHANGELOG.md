@@ -3,6 +3,15 @@
 This project uses **component-specific versioning**. Each component has its own
 release notes and version history.
 
+## 0.8.1
+
+The [workbench](freecad/RobustMCPBridge/RELEASE_NOTES.md#version-081-2026-12-16)
+leaves FreeCAD's shared status messages alone and disconnects clients that
+send malformed JSON. The [server](src/freecad_mcp/RELEASE_NOTES.md#version-081-2026-12-16)
+adds elliptical sketch arcs and native MCP screenshot images while preserving
+the existing base64 screenshot tool. The development lockfile updates
+`filelock` to 4.3.0 for security fixes.
+
 ## 0.8.0
 
 Version 0.8.0 adds local review of enabled Python, macros, and supported file

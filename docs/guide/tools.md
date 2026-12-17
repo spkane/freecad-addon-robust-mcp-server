@@ -163,13 +163,14 @@ The Part workbench provides direct shape creation and manipulation tools using O
 
 ### Basic Sketch Geometry
 
-| Tool                   | Description             |
-| ---------------------- | ----------------------- |
-| `add_sketch_rectangle` | Add rectangle to sketch |
-| `add_sketch_circle`    | Add circle to sketch    |
-| `add_sketch_line`      | Add line to sketch      |
-| `add_sketch_arc`       | Add arc to sketch       |
-| `add_sketch_point`     | Add point to sketch     |
+| Tool                     | Description                  |
+| ------------------------ | ---------------------------- |
+| `add_sketch_rectangle`   | Add rectangle to sketch      |
+| `add_sketch_circle`      | Add circle to sketch         |
+| `add_sketch_line`        | Add line to sketch           |
+| `add_sketch_arc`         | Add arc to sketch            |
+| `add_sketch_arc_ellipse` | Add elliptical arc to sketch |
+| `add_sketch_point`       | Add point to sketch          |
 
 ### Additive Features
 
@@ -391,6 +392,7 @@ Tools marked with **GUI** only work when FreeCAD is running in GUI mode.
 | Tool                    | Mode | Description                        |
 | ----------------------- | ---- | ---------------------------------- |
 | `get_screenshot`        | GUI  | Capture 3D view screenshot         |
+| `get_screenshot_image`  | GUI  | Inspect 3D view as an MCP image    |
 | `set_view_angle`        | Both | Set camera angle                   |
 | `fit_all`               | Both | Fit all objects in view            |
 | `zoom_in`               | GUI  | Zoom in                            |
@@ -404,6 +406,8 @@ Tools marked with **GUI** only work when FreeCAD is running in GUI mode.
 
 `get_screenshot` accepts `view_angle`, `width`, `height`, and `doc_name`. It
 returns PNG data encoded as base64 in `data`; it does not accept a file path.
+For visual inspection, call `get_screenshot_image` with the same arguments.
+It sends the image directly to clients that support MCP image blocks.
 
 ---
 

@@ -112,7 +112,7 @@ No special handling needed on your part.
 ## GUI-Only Tools (Skip in Headless Mode)
 
 These require `gui_available=true`:
-- `get_screenshot()`, `set_object_visibility()`, `set_object_color()`
+- `get_screenshot_image()`, `get_screenshot()`, `set_object_visibility()`, `set_object_color()`
 - Camera controls: `zoom_in()`, `zoom_out()`, `set_view_angle()`
 
 All other tools work in both GUI and headless modes.
@@ -189,7 +189,7 @@ All tool operations support undo:
 
 ## GUI vs Headless
 These tools require GUI mode (fail gracefully in headless):
-- `get_screenshot()`, `set_object_visibility()`, `set_object_color()`
+- `get_screenshot_image()`, `get_screenshot()`, `set_object_visibility()`, `set_object_color()`
 - Camera controls: `zoom_in()`, `zoom_out()`, `set_camera_position()`
 All other tools work in both modes.""",
             "partdesign": """# PartDesign Workflow Guidance
@@ -256,6 +256,7 @@ All sketch operations are wrapped in transactions - use `undo()` to revert any o
 - `add_sketch_arc(sketch_name, center_x, center_y, radius, start_angle, end_angle)`
 - `add_sketch_point(sketch_name, x, y)` - for hole placement
 - `add_sketch_ellipse(sketch_name, center_x, center_y, major_radius, minor_radius)`
+- `add_sketch_arc_ellipse(sketch_name, center_x, center_y, major_angle, major_radius, minor_radius, start_angle, end_angle)`
 - `add_sketch_polygon(sketch_name, center_x, center_y, sides, radius)`
 - `add_sketch_slot(sketch_name, x1, y1, x2, y2, width)` - rounded rectangle
 - `add_sketch_bspline(sketch_name, points)` - smooth curve through points
@@ -593,7 +594,7 @@ Add additional features as needed:
 ### 6. Verify and Export
 When complete:
 - Use `inspect_object` to verify dimensions
-- Use `get_screenshot` to visualize the result
+- Use `get_screenshot_image` to visualize the result
 - Export with `export_step` or `export_stl` as needed
 
 ## Units
@@ -772,7 +773,7 @@ Use the `{info["tool"]}` tool with parameters:
 1. Verify all objects are visible with `list_objects`
 2. Check object validity with `inspect_object`
 3. Recompute document if needed: `recompute_document`
-4. Consider using `fit_all` and `get_screenshot` to verify visually
+4. Consider using `fit_all` and `get_screenshot_image` to verify visually
 
 ## Post-Export
 - Verify the exported file exists
@@ -825,7 +826,7 @@ Use the `{info["tool"]}` tool:
 1. List imported objects: `list_objects`
 2. Inspect geometry: `inspect_object` on each object
 3. Adjust view: `fit_all` to see all imported geometry
-4. Take screenshot: `get_screenshot` to verify import
+4. Take screenshot: `get_screenshot_image` to verify import
 
 ## Common Issues
 - Large files may take time to process
@@ -973,7 +974,7 @@ get_screenshot()  # Force view update
 2. `inspect_object` on problematic objects
 3. `get_console_output` - Check for error messages
 4. `recompute_document` - Force update
-5. `get_screenshot` - Visual verification
+5. `get_screenshot_image` - Visual verification
 """
 
     # =========================================================================

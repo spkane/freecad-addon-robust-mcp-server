@@ -7,6 +7,7 @@ Based on learnings from contextform/freecad-mcp which has the most
 comprehensive PartDesign coverage.
 """
 
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -2141,6 +2142,87 @@ except Exception:
         if result.success:
             return result.result
         raise ValueError(result.error_traceback or "Add sketch ellipse failed")
+
+    @mcp.tool()
+    async def add_sketch_arc_ellipse(
+        sketch_name: str,
+        center_x: float,
+        center_y: float,
+        major_angle: float,
+        major_radius: float,
+        minor_radius: float,
+        start_angle: float,
+        end_angle: float,
+        doc_name: str | None = None,
+    ) -> dict[str, Any]:
+        """Add an elliptical arc to a sketch.
+
+        Args:
+            sketch_name: Name of the sketch to receive the arc.
+            center_x: X coordinate of center.
+            center_y: Y coordinate of center.
+            major_angle: Angle of major axis in degrees.
+            major_radius: Semi-major axis radius.
+            minor_radius: Semi-minor axis radius.
+            start_angle: Start parameter in degrees from the major axis.
+            end_angle: End parameter in degrees, counterclockwise.
+            doc_name: Document containing the sketch. Uses active document if None.
+
+        Returns:
+            Dictionary with geometry info:
+                - geometry_index: Index of the added elliptical arc
+                - geometry_count: Total geometry elements
+        """
+        values = (
+            center_x,
+            center_y,
+            major_angle,
+            major_radius,
+            minor_radius,
+            start_angle,
+            end_angle,
+        )
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("Elliptical arc parameters must be finite")
+        if not 0 < minor_radius < major_radius:
+            raise ValueError("Require 0 < minor_radius < major_radius")
+        if start_angle == end_angle:
+            raise ValueError("Start and end parameters must differ")
+        bridge = await get_bridge()
+
+        code = f"""
+doc = FreeCAD.getDocument({doc_name!r}) if {doc_name!r} else FreeCAD.ActiveDocument
+sketch = doc.getObject({sketch_name!r})
+if sketch is None:
+    raise ValueError("Sketch not found: " + repr({sketch_name!r}))
+
+# Wrap in transaction for undo support
+doc.openTransaction("Add Sketch Elliptical Arc")
+try:
+    import Part
+    import math
+
+    center = FreeCAD.Vector({center_x}, {center_y}, 0)
+    major_rad = math.radians({major_angle})
+    major_axis = {major_radius} * FreeCAD.Vector(math.cos(major_rad), math.sin(major_rad), 0)
+    minor_axis = {minor_radius} * FreeCAD.Vector(-math.sin(major_rad), math.cos(major_rad), 0)
+    ell = Part.Ellipse(center + major_axis, center + minor_axis, center)
+    arc = Part.ArcOfEllipse(ell, math.radians({start_angle}), math.radians({end_angle}))
+    idx = sketch.addGeometry(arc, False)
+    doc.recompute()
+    _result_ = {{
+        "geometry_index": idx,
+        "geometry_count": sketch.GeometryCount,
+    }}
+    doc.commitTransaction()
+except Exception:
+    doc.abortTransaction()
+    raise
+"""
+        result = await bridge.execute_python(code)
+        if result.success:
+            return result.result
+        raise ValueError(result.error_traceback or "Add sketch elliptical arc failed")
 
     @mcp.tool()
     async def add_sketch_polygon(

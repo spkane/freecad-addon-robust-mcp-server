@@ -1,4 +1,4 @@
-"""Live FreeCAD compatibility tests for external sketch geometry counts."""
+"""Live FreeCAD compatibility tests for sketch geometry."""
 
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -40,6 +40,46 @@ def _register_tools(
 
     register_partdesign_tools(mcp, get_bridge)
     return registered_tools
+
+
+@pytest.mark.asyncio
+async def test_live_rotated_elliptical_arc() -> None:
+    """Check the actual endpoints of a translated and rotated quarter ellipse."""
+    name = f"McpArc_{uuid4().hex}"
+    bridge = XmlRpcBridge(**integration_credentials())
+    await bridge.connect()
+    try:
+        setup = await bridge.execute_python(
+            f"doc = FreeCAD.newDocument({name!r})\n"
+            'sketch = doc.addObject("Sketcher::SketchObject", "Sketch")\n'
+            "_result_ = sketch.Name"
+        )
+        assert setup.success, setup.error_traceback or setup.stderr
+        result = await _register_tools(bridge)["add_sketch_arc_ellipse"](
+            sketch_name=setup.result,
+            doc_name=name,
+            center_x=3,
+            center_y=4,
+            major_angle=90,
+            major_radius=20,
+            minor_radius=10,
+            start_angle=0,
+            end_angle=90,
+        )
+        assert result == {"geometry_index": 0, "geometry_count": 1}
+        actual = await bridge.execute_python(
+            f"arc = FreeCAD.getDocument({name!r}).Sketch.Geometry[0]\n"
+            "_result_ = [arc.StartPoint.x, arc.StartPoint.y, arc.EndPoint.x, arc.EndPoint.y]"
+        )
+        assert actual.success, actual.error_traceback or actual.stderr
+        assert actual.result == pytest.approx([3, 24, -7, 4])
+    finally:
+        try:
+            await bridge.execute_python(
+                f"if {name!r} in FreeCAD.listDocuments(): FreeCAD.closeDocument({name!r})"
+            )
+        finally:
+            await bridge.disconnect()
 
 
 @pytest.mark.asyncio

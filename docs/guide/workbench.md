@@ -53,8 +53,8 @@ Click **Stop Bridge** in the toolbar. The status indicator turns gray.
 
 ### Status Indicator
 
-The following states describe workbench 0.8.0. Status text and colors in older
-releases may differ.
+Starting with 0.8.1, the bridge updates only its dedicated indicator. Other
+FreeCAD messages remain visible during updates and when the bridge stops.
 
 Hover over the status indicator to see the installed bridge version, listener
 status, and the permissions available to authorized clients. The running

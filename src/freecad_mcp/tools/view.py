@@ -5,8 +5,11 @@ capturing screenshots. Based on learnings from neka-nat which
 has excellent screenshot handling with view type detection.
 """
 
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
+
+from mcp_types import CallToolResult, ImageContent, TextContent
 
 from freecad_mcp.bridge.file_review import file_review_new_document
 from freecad_mcp.tools._registration import file_tool
@@ -29,6 +32,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
     ) -> dict[str, Any]:
         """Capture a screenshot of the FreeCAD 3D view.
 
+        For visual inspection, use get_screenshot_image instead.
         Requires GUI mode - will return an error in headless mode.
 
         Args:
@@ -90,6 +94,47 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             "height": result.height,
             "error": result.error,
         }
+
+    @mcp.tool()
+    async def get_screenshot_image(
+        view_angle: str = "Isometric",
+        width: int = 800,
+        height: int = 600,
+        doc_name: str | None = None,
+    ) -> CallToolResult:
+        """Inspect the FreeCAD 3D view as an MCP image. Requires a GUI.
+
+        Args:
+            view_angle: Isometric, Front, Back, Top, Bottom, Left, Right or FitAll.
+            width: Requested width in pixels.
+            height: Requested height in pixels.
+            doc_name: Document to capture. Defaults to the active document.
+
+        Returns:
+            An image and capture metadata, or an error without an image.
+            Use get_screenshot for a dictionary containing base64 data.
+        """
+        metadata = await get_screenshot(view_angle, width, height, doc_name)
+        data = metadata.pop("data", None)
+        if not metadata["success"] or not data:
+            message = metadata.get("error") or "No image returned by FreeCAD"
+            return CallToolResult(
+                content=[TextContent(type="text", text=message)],
+                is_error=True,
+            )
+        mime_type = (
+            "image/jpeg"
+            if metadata["format"] == "jpg"
+            else f"image/{metadata['format']}"
+        )
+        metadata.pop("error", None)
+        return CallToolResult(
+            content=[
+                ImageContent(type="image", data=data, mime_type=mime_type),
+                TextContent(type="text", text=json.dumps(metadata)),
+            ],
+            structured_content=metadata,
+        )
 
     @mcp.tool()
     async def set_view_angle(

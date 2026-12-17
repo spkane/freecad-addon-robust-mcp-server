@@ -47,6 +47,9 @@ credential as described in [configuration](../getting-started/configuration.md#p
 If a credential is compromised, stop both components and replace it using the
 instructions there. Pairing fails closed when valid credentials are unavailable.
 
+In workbench 0.8.1 and later, malformed UTF-8 or JSON closes the affected
+socket connection. The listener remains available to other clients.
+
 Starting with version 0.8.0, the XML-RPC listener also rejects requests
 with a browser `Origin` header or a non-loopback `Host` header. This reduces
 exposure to browser requests and DNS rebinding; it does not replace pairing.

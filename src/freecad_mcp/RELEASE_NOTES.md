@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+## Version 0.8.1 (2026-12-16)
+
+### Added
+
+- `add_sketch_arc_ellipse` creates an elliptical arc with a specified center,
+  rotation, semi-axis lengths and start and end parameters. Thanks to @ajwahab
+  for [#295](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/295).
+- `get_screenshot_image` returns an MCP image block and capture metadata for
+  visual inspection. Existing `get_screenshot` calls keep their structured
+  base64 result. Thanks to @haldunk for the image output proposal and tests in
+  [#296](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/296).
+
+### Maintenance
+
+- Updated the development lockfile to `filelock` 4.3.0 for security fixes.
+- The GUI compatibility check now recognizes two-part FreeCAD release tags
+  when the application reports a zero patch version.
+
+For the status message and malformed socket fixes, update the Robust MCP
+Bridge workbench to 0.8.1 as well. Existing pairing credentials remain valid.
+
 ## Version 0.8.0 (2026-11-23)
 
 Install Robust MCP Server 0.8.0 and Robust MCP Bridge 0.8.0 together for local
