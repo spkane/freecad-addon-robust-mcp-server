@@ -173,7 +173,7 @@ def _review_gui_thread_ready() -> bool:
 DEFAULT_SOCKET_PORT = 9876
 DEFAULT_XMLRPC_PORT = 9875
 QUEUE_POLL_INTERVAL_MS = 50
-STATUS_UPDATE_INTERVAL_MS = 5000  # Update status bar every 5 seconds
+STATUS_UPDATE_INTERVAL_MS = 5000  # Refresh the bridge widget every 5 seconds
 HEADLESS_POLL_INTERVAL_S = 0.1  # Headless mode poll interval in seconds
 DEFAULT_EXECUTION_TIMEOUT_MS = 30000
 REVIEW_LEASE_SECONDS = 300
@@ -311,6 +311,15 @@ def _exception_diagnostics(error: BaseException) -> tuple[str, str]:
     except BaseException:
         formatted = "Exception traceback could not be rendered"
     return message, formatted
+
+
+def _decode_socket_json(data: bytes) -> Any:
+    """Decode UTF-8 frames and authenticated bodies using strict JSON numbers."""
+
+    def reject_constant(token: str) -> None:
+        raise ValueError(f"Invalid JSON constant: {token}")
+
+    return json.loads(data.decode("utf-8"), parse_constant=reject_constant)
 
 
 def _loopback_host(host: str) -> str:
@@ -903,7 +912,7 @@ class FreecadMCPPlugin:
         It is safe to call multiple times.
 
         This method is called by the atexit handler.  For normal shutdown, use
-        ``stop()`` instead which also clears the status bar.
+        ``stop()`` instead which also resets the bridge widget.
         """
         self._running = False
         if self._review_broker is not None:
@@ -1021,7 +1030,7 @@ class FreecadMCPPlugin:
         """Start periodic status bar updates in GUI mode.
 
         Creates a ``QTimer`` that fires every ``STATUS_UPDATE_INTERVAL_MS``
-        to refresh the FreeCAD main-window status bar.  Only runs when
+        to refresh only the bridge warning widget.  Only runs when
         ``FreeCAD.GuiUp`` is True; returns immediately in headless mode.
 
         The timer created here is destroyed during shutdown by
@@ -1037,15 +1046,15 @@ class FreecadMCPPlugin:
 
         # Create timer for status updates
         timer = QtCore.QTimer()
-        timer.timeout.connect(self._update_status_bar)
+        timer.timeout.connect(self._update_status_widget)
         timer.start(STATUS_UPDATE_INTERVAL_MS)
         self._status_timer = timer
 
         # Show initial status
-        self._update_status_bar()
+        self._update_status_widget()
 
     def _stop_status_updates(self) -> None:
-        """Stop status bar updates and clear the status.
+        """Stop updates and remove or reset only the bridge indicator.
 
         Properly disconnects signals and schedules timer for deletion to
         prevent crashes during Python finalization.
@@ -1057,10 +1066,8 @@ class FreecadMCPPlugin:
                 self._status_timer.deleteLater()
             self._status_timer = None
 
-        # Clear status bar message
         if _freecad_gui_up():
             self._remove_standalone_warning()
-            self._set_status_bar("")
             try:
                 status_module: Any = None
                 if __package__ and "." in __package__:
@@ -1076,44 +1083,11 @@ class FreecadMCPPlugin:
             except Exception:
                 pass
 
-    def _update_status_bar(self) -> None:
-        """Update the FreeCAD status bar with MCP bridge status."""
+    def _update_status_widget(self) -> None:
+        """Display listener-specific state on the main-thread status widget."""
         if not _freecad_gui_up():
             return
 
-        self._update_status_widget()
-
-        # Build status message
-        listener_status = self.get_status()
-        errors = listener_status["listener_errors"]
-        ports = (
-            f"XML-RPC:{self._xmlrpc_port}"
-            if listener_status["listeners"]["xmlrpc"] == "running"
-            else ""
-        )
-        if ports:
-            ports = f" ({ports})"
-
-        if self._request_count > 0:
-            # Show activity info
-            if self._last_request_time:
-                elapsed = time.time() - self._last_request_time
-                if elapsed < 60:
-                    time_ago = f"{int(elapsed)}s ago"
-                else:
-                    time_ago = f"{int(elapsed / 60)}m ago"
-                status = f"🔌 MCP Bridge: client code has your permissions{ports} | {self._request_count} requests | last: {time_ago}"
-            else:
-                status = f"🔌 MCP Bridge: client code has your permissions{ports} | {self._request_count} requests"
-        else:
-            status = f"🔌 MCP Bridge: client code has your permissions{ports} | waiting for connections..."
-
-        if errors:
-            status += " | Listener error: " + " ".join(errors.values())
-        self._set_status_bar(status)
-
-    def _update_status_widget(self) -> None:
-        """Display listener-specific state on the main-thread status widget."""
         # The bridge itself accepts Python from any paired client. Show this
         # warning regardless of the optional general status-bar preference.
         try:
@@ -1171,8 +1145,23 @@ class FreecadMCPPlugin:
             if bypasses
             else "MCP: Client Python has full user permissions"
         )
+        status = self.get_status()
+        listeners = status["listeners"]
+        errors = status["listener_errors"]
+        if errors:
+            message += " (listener error)"
+        tooltip = "\n".join(
+            [
+                "Authorized clients can run Python with your full permissions, "
+                "including access to your files and network.",
+                f"Socket ({self._port}): {listeners['socket']}",
+                f"XML-RPC ({self._xmlrpc_port}): {listeners['xmlrpc']}",
+                *errors.values(),
+            ]
+        )
         if self._standalone_warning is not None:
             self._standalone_warning.setText(message)
+            self._standalone_warning.setToolTip(tooltip)
             return
         main_window = FreeCADGui.getMainWindow()
         status_bar = main_window.statusBar() if main_window else None
@@ -1181,10 +1170,7 @@ class FreecadMCPPlugin:
         _, QtWidgets = load_qt_core_widgets()
         label = QtWidgets.QLabel(message)
         label.setObjectName("mcp_bridge_standalone_warning")
-        label.setToolTip(
-            "Authorized clients can run Python with your full permissions, "
-            "including access to your files and network."
-        )
+        label.setToolTip(tooltip)
         label.setStyleSheet(
             "QLabel { background-color: #9a5700; color: white; "
             "padding: 2px 6px; border-radius: 3px; font-size: 11px; }"
@@ -1200,29 +1186,6 @@ class FreecadMCPPlugin:
             with contextlib.suppress(RuntimeError):
                 label.setParent(None)
                 label.deleteLater()
-
-    def _set_status_bar(self, message: str) -> None:
-        """Set the FreeCAD main window status bar message.
-
-        Args:
-            message: Message to display in status bar.
-        """
-        if not _freecad_gui_up():
-            return
-
-        try:
-            main_window = FreeCADGui.getMainWindow()
-            if main_window:
-                status_bar = main_window.statusBar()
-                if status_bar:
-                    if message:
-                        # Show message persistently (0 = no timeout)
-                        status_bar.showMessage(message, 0)
-                    else:
-                        status_bar.clearMessage()
-        except Exception:
-            # Silently ignore status bar errors
-            pass
 
     def _record_request(self) -> None:
         """Record that a request was processed (for status tracking)."""
@@ -1817,26 +1780,20 @@ class FreecadMCPPlugin:
                 data = await asyncio.wait_for(
                     reader.readline(), timeout=REQUEST_READ_TIMEOUT_SECONDS
                 )
-                if not data:
-                    break
-                if len(data) > MAX_BRIDGE_REQUEST_BYTES:
+                if not data or len(data) > MAX_BRIDGE_REQUEST_BYTES:
                     break
 
                 try:
-                    envelope = json.loads(data.decode("utf-8"))
-                    response = await self._process_socket_envelope(
-                        envelope, session_id, review_owners
-                    )
-                except (json.JSONDecodeError, UnicodeDecodeError) as e:
-                    response = {
-                        "jsonrpc": "2.0",
-                        "id": None,
-                        "error": {
-                            "code": -32700,
-                            "message": "Parse error",
-                            "data": str(e),
-                        },
-                    }
+                    envelope = _decode_socket_json(data)
+                except (ValueError, RecursionError):
+                    # No valid UTF-8 JSON framing. Do not reply to another protocol
+                    # or consume any further requests from this connection.
+                    break
+                response = await self._process_socket_envelope(
+                    envelope, session_id, review_owners
+                )
+                if response is None:
+                    break
 
                 response_data = json.dumps(response).encode("utf-8") + b"\n"
                 writer.write(response_data)
@@ -1868,8 +1825,10 @@ class FreecadMCPPlugin:
         envelope: Any,
         session_id: str | None = None,
         review_owners: set[str] | None = None,
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | None:
         """Authenticate a bounded socket envelope before parsing its request.
+
+        Return None to disconnect on malformed authenticated JSON.
 
         The unauthenticated challenge operation only issues a bounded one-use
         nonce. Every JSON-RPC request must provide a proof over its exact bytes.
@@ -1900,13 +1859,9 @@ class FreecadMCPPlugin:
         ):
             return {"error": "Bridge authentication required"}
         try:
-            request = json.loads(raw_body.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            return {
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32700, "message": "Parse error"},
-            }
+            request = _decode_socket_json(raw_body)
+        except (ValueError, RecursionError):
+            return None
         client_id = envelope["client"]
         owner = None
         if type(client_id) is str and session_id is not None:

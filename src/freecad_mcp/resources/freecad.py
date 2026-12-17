@@ -941,6 +941,20 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                             ],
                         },
                         {
+                            "name": "add_sketch_arc_ellipse",
+                            "description": "Add elliptical arc to sketch",
+                            "key_params": [
+                                "sketch_name",
+                                "center_x",
+                                "center_y",
+                                "major_angle",
+                                "major_radius",
+                                "minor_radius",
+                                "start_angle",
+                                "end_angle",
+                            ],
+                        },
+                        {
                             "name": "add_sketch_polygon",
                             "description": "Add regular polygon to sketch",
                             "key_params": [
@@ -1312,6 +1326,11 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                                 "Capture a 3D view screenshot (GUI only); "
                                 "successful responses contain base64-encoded PNG in data"
                             ),
+                            "key_params": ["view_angle", "width", "height", "doc_name"],
+                        },
+                        {
+                            "name": "get_screenshot_image",
+                            "description": "Inspect the 3D view as an MCP image (GUI only)",
                             "key_params": ["view_angle", "width", "height", "doc_name"],
                         },
                         {

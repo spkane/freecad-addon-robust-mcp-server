@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## Version 0.8.1 (2026-12-16)
+
+### Fixed
+
+- The bridge now updates only its dedicated warning widget. FreeCAD and other
+  workbenches retain their status messages during refresh and shutdown.
+  Listener state, client permissions and review bypasses remain visible.
+- Malformed UTF-8 or JSON in a socket frame or authenticated request closes
+  that connection without sending repeated parse errors. Other clients can
+  continue working. Existing pairing credentials remain valid.
+
 ## Version 0.8.0 (2026-11-23)
 
 Use with Robust MCP Server 0.8.0 for the file-review workflow. Existing paired
@@ -34,6 +45,9 @@ clients you trust.
 - Reclaim unclaimed document reservations when their capture connection closes.
   A queued review takes ownership of its reservation and renews its expiry.
   Pending reviews are cancelled if their own connection closes.
+
+See the [coordinated changelog since 0.7.0](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/RELEASE_NOTES.md#version-080-2026-11-23)
+for server changes and the full release comparisons.
 
 ## Version 0.7.2 (2026-11-07)
 

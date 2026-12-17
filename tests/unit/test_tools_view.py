@@ -1,10 +1,12 @@
 """Tests for view and GUI tools module."""
 
+import json
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from mcp.server.mcpserver import MCPServer
 
 from freecad_mcp.bridge.base import ExecutionResult, ScreenshotResult, WorkbenchInfo
 
@@ -43,6 +45,65 @@ class TestViewTools:
 
         register_view_tools(mock_mcp, get_bridge)
         return mock_mcp._registered_tools
+
+    @pytest.fixture
+    def server(self, mock_bridge):
+        """Register the actual tools so tests exercise MCP serialization."""
+        from freecad_mcp.tools.view import register_view_tools
+
+        async def get_bridge():
+            return mock_bridge
+
+        mcp = MCPServer("test")
+        register_view_tools(mcp, get_bridge)
+        mock_bridge.get_screenshot.return_value = ScreenshotResult(
+            success=True, data="aW1n", format="png", width=800, height=600
+        )
+        return mcp
+
+    @pytest.mark.asyncio
+    async def test_image_and_legacy_screenshot_contracts(self, server, mock_bridge):
+        """Image clients receive one image and scripts retain structured data."""
+        result = await server.call_tool("get_screenshot_image", {"doc_name": "Model"})
+        image, text = result.content
+        assert image.type == "image" and image.mime_type == "image/png"
+        assert image.data == "aW1n"
+        assert (
+            json.loads(text.text)
+            == result.structured_content
+            == {
+                "success": True,
+                "format": "png",
+                "width": 800,
+                "height": 600,
+            }
+        )
+        assert mock_bridge.get_screenshot.await_args.kwargs["doc_name"] == "Model"
+        legacy = await server.call_tool("get_screenshot", {})
+        assert legacy.structured_content["data"] == image.data
+        assert json.loads(legacy.content[0].text) == legacy.structured_content
+        assert mock_bridge.get_screenshot.await_count == 2
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("params", "message", "calls"),
+        [
+            ({}, "GUI unavailable", 1),
+            ({"view_angle": "Invalid"}, "Invalid view_angle", 0),
+        ],
+    )
+    async def test_screenshot_image_failure(
+        self, server, mock_bridge, params, message, calls
+    ):
+        """Invalid views and capture failures return no image."""
+        mock_bridge.get_screenshot.return_value = ScreenshotResult(
+            success=False, error="GUI unavailable"
+        )
+        result = await server.call_tool("get_screenshot_image", params)
+        assert result.is_error and len(result.content) == 1
+        assert result.content[0].type == "text"
+        assert message in result.content[0].text
+        assert mock_bridge.get_screenshot.await_count == calls
 
     @pytest.mark.asyncio
     async def test_get_screenshot_success(self, register_tools, mock_bridge):
