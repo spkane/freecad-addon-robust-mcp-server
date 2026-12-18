@@ -15,6 +15,12 @@ by themselves verify every published artifact or every client configuration.
 closed as completed; the reviewer accepted the 0.8.1 changes. Verify actual
 Addon Manager catalog discovery and installation independently.
 
+The DoF and Report view fixes were merged in
+[PR #220](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/220).
+Its live matrix passed on FreeCAD 1.0.2 / Qt5 and 1.1.4 / Qt6, as well as
+the 27.1 GUI integration checks. The older notes below describe the state
+before those tests completed.
+
 ## Reconciled next priorities
 
 1. **P0 — Confirm real installation and review behavior.** Verify catalog
@@ -47,7 +53,7 @@ Addon Manager catalog discovery and installation independently.
 
 **Next-task and status update, 2026-11-13:** The
 [prioritized AI-agent security work](#next-priorities-merged-ai-agent-guidance)
-below is the current order for new work. It supersedes the earlier proposal and
+below was the order for new work at that time. It supersedes the earlier proposal and
 approval-research status statements where they conflict; those sections remain
 as historical context. [Addon Academy PR #61](https://github.com/FreeCAD/Addon-Academy/pull/61)
 has merged. The local Python review and macro review changes merged in
