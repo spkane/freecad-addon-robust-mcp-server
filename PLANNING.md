@@ -1,9 +1,158 @@
 # FreeCAD Robust MCP Suite Release Plan
 
+**Reconciliation update, 2026-12-17:** This plan was restored from the
+November research work and reviewed against `main` at `559f654`. The dated
+priority lists and release-status statements below are historical; reassess
+each item against current code and releases before implementing it. In
+particular, the November 13 list is not the current order.
+
+The 0.8.0 release notes describe local Python, macro and supported file
+operation review, private screenshot and CAM scratch files, listener checks,
+generated-code hardening, and the DoF and Report view fixes. Both component
+release notes and the workbench manifest now record 0.8.1. These sources do not
+by themselves verify every published artifact or every client configuration.
+[Addon Index request #195](https://github.com/FreeCAD/Addons/issues/195) is
+closed as completed; the reviewer accepted the 0.8.1 changes. Verify actual
+Addon Manager catalog discovery and installation independently.
+
+The DoF and Report view fixes were merged in
+[PR #220](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/220).
+Its live matrix passed on FreeCAD 1.0.2 / Qt5 and 1.1.4 / Qt6, as well as
+the 27.1 GUI integration checks. The older notes below describe the state
+before those tests completed.
+
+## Reconciled next priorities
+
+1. **P0 — Confirm real installation and review behavior.** Verify catalog
+   discovery and clean installation of the released workbench and compatible
+   server; exercise pairing, review, denial and documented overrides using
+   supported clients and FreeCAD versions. Record actual artifact versions and
+   any gaps rather than repeating completed release work.
+2. **P1 — Assess transaction and timeout edge cases.** Compare existing tests
+   with user-owned transactions, rollback, cancellation and operations that
+   finish after a timeout. Add live regression coverage only for gaps that
+   remain, including explicit reporting of uncertain outcomes.
+3. **P1 — Reassess modeling diagnostics and reliability.** Compare the
+   research findings below with current tools and fixes, then reproduce and
+   prioritize actionable sketch, feature and attachment issues. Credit the
+   originating contributors when implementing their ideas.
+4. **P1 — Recheck security and compatibility boundaries.** Validate coverage of
+   supported file operations, listener exposure, generated code and temporary
+   artifacts against the 0.8.x implementation and its documented limitations.
+   Treat unsupported paths and direct bridge access according to their actual
+   trust boundaries; do not assume prior proposals are still unimplemented.
+5. **P2 — Evaluate additional research ideas.** Consider the GUI testing
+   harness, long-running job reporting and multi-instance discovery after
+   identifying a concrete regression or user workflow and reviewing the
+   cross-platform and security costs.
+
 **Audit date:** 2026-09-05  
 **MCP migration update:** 2026-09-14
 
 **Post-merge triage update:** 2026-10-29
+
+**Next-task and status update, 2026-11-13:** The
+[prioritized AI-agent security work](#next-priorities-merged-ai-agent-guidance)
+below was the order for new work at that time. It supersedes the earlier proposal and
+approval-research status statements where they conflict; those sections remain
+as historical context. [Addon Academy PR #61](https://github.com/FreeCAD/Addon-Academy/pull/61)
+has merged. The local Python review and macro review changes merged in
+[PR #229](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/229)
+and [PR #230](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/230),
+respectively. They are development-branch functionality, not evidence that the
+published workbench `0.7.2` and server `0.7.0` contain those protections. The
+[Index submission](https://github.com/FreeCAD/Addons/issues/195) is open; this
+is not a compliance or acceptance determination.
+
+**Priority and status update, 2026-11-09:** Start with the
+[client approval matrix](#prioritized-approval-and-accessible-remote-access-implementation),
+then use observed behavior to design fail-closed approval for dangerous
+operations. The research-informed list below remains the order for the other
+work, subject to this security priority. The sketch DoF and Report view fixes
+merged in [PR #220](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/220),
+the bridge permissions warning and risk annotations in
+[PR #221](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/221),
+and security documentation in
+[PR #226](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/226).
+Earlier descriptions of these changes as pending are historical. The
+[Addon Index request](https://github.com/FreeCAD/Addons/issues/195) remains
+open; this is not evidence of acceptance or policy compliance.
+
+**Planning update, 2026-11-07:** The local repository contains stable `0.7.0`
+tags for both components, and [PyPI lists the 0.7.0 server](https://pypi.org/project/freecad-robust-mcp/0.7.0/).
+The release notes and `package.xml` also record `0.7.0`. The November 3 release
+status, executive decision, and staged release roadmap below are historical;
+they must not be read as evidence that stable publication is still pending.
+The status of other distribution channels, exact published artifacts,
+independent testing, and Index review was not revalidated in this update.
+The research order is [Research-informed priorities](#research-informed-priorities),
+subject to the newer security priority above.
+
+**Verification update, 2026-11-07:** The checkout is now at `d9b75d3` with
+workbench `0.7.2`; server `0.7.0` remains the PyPI release. The local
+`robust-mcp-workbench-v0.7.2` tag and fetched `origin/released` have identical
+trees. Its manifest has matching package/workbench versions and dates and
+points the Addon Manager at `released`. The locally cached release ZIP matches
+the package rebuilt from checkout source, and the TAR and ZIP contain the same
+35 files; the ZIP SHA-256 matches its accompanying `cam-gate-v1.json`. This
+checks cached artifacts, not a fresh download or a new live installation.
+The locally downloaded server `0.7.0` wheel reports the expected package and
+license metadata; its 35 tracked package files match the server release tag,
+with an additional build-generated `_version.py`. Its SHA-256 was recorded as
+`9ee4ce4b0f752f244262943fe162e31c18e1ee38c86bd3a5d861a82c8709b740`;
+its provenance and checksum were not independently re-fetched from PyPI.
+
+Index inclusion was already submitted in
+[FreeCAD/Addons #195](https://github.com/FreeCAD/Addons/issues/195), which is
+open. The submission reports automated lifecycle checks on three platforms and
+manual Addon Manager testing; independent community feedback and public Index
+discovery were not yet verified there. Await the Index team's review, respond to
+any feedback, and verify public discovery after acceptance; do not submit a
+duplicate request. The older November 3 release and submission wording below is
+historical.
+
+FreeCAD's solver implementation and a regression using a controlled sketch
+object confirm that `solve()` returns solver status, not degrees of freedom.
+The in-progress change reads `DoF` and exposes sketch state, and adds live
+underconstrained/fully constrained regression coverage. It also proposes Report
+view capture and reports unavailable history rather than silently returning an
+empty log. GUI capture and the live sketch regression remain unverified: this
+execution environment denies FreeCAD bridge loopback connections. Queued and
+running timeout state tests and both clients' mocked timeout tests pass; real
+transport, late execution, and user-owned transaction scenarios remain to be
+tested against a running bridge. No transaction ownership redesign is implied.
+
+**Live bridge follow-up, 2026-11-07:** The connected FreeCAD MCP tools can reach
+FreeCAD 27.1's GUI over XML-RPC even though local shell processes still cannot
+connect. In a disposable document, a sketch with one unconstrained line had
+`fully_constrained: false` but the running server returned `dof: 0`. Adding a
+Block constraint made it fully constrained, and undo restored the original
+unconstrained state; the undo history included distinct sketch, line, and
+constraint operations. This reproduces the released server's DoF bug and
+provides a basic live undo check. The temporary document was closed. The running
+MCP server did not expose the edited source or arbitrary Python execution, so
+the proposed DoF/Report view fixes and user-owned/failed transaction behavior
+still require live tests with the changed server and accessible bridge.
+
+**User-run integration verification, 2026-11-07:** Against the running GUI
+bridge, the user ran `tests/integration/test_partdesign_external_geometry.py`,
+`test_console_output.py`, and `test_thread_safety.py`: 11 passed and the
+headless-only test was skipped. This verifies the new DoF and Report view tests
+on that GUI version and both console transports, and the existing live timeout
+checks. It does not establish behavior on older FreeCAD/Qt versions or cover
+user-owned transactions and rollback. The Safety wrapper printed Authlib
+deprecation warnings before pytest started; see the maintainer's shell Safety
+integration rather than treating these as FreeCAD or pytest failures.
+
+**Compatibility follow-up, 2026-11-07:** FreeCAD 1.0.2's
+[SketchObjectPy.xml](https://github.com/FreeCAD/FreeCAD/blob/1.0.2/src/Mod/Sketcher/App/SketchObjectPy.xml)
+declares the read-only `DoF` attribute, and its
+[ReportView.h](https://github.com/FreeCAD/FreeCAD/blob/1.0.2/src/Gui/ReportView.h)
+declares `ReportOutput` as a `QTextEdit`. Unit tests also exercise the QtGui
+fallback and headless history behavior. This is source-level and simulated
+evidence only: the modified integration tests still need to pass in the actual
+1.0.2/Qt5 and stable Qt6 CI lanes. This environment could not start Docker or
+write the Git index; no new matrix run or commit was made here.
 
 **Release status, 2026-11-03:** Server and workbench `0.7.0-rc.4` are
 published as GitHub prereleases; the server is also on TestPyPI, not production
@@ -52,7 +201,642 @@ refreshed on 2026-11-03.
 **Intended outcome:** Execute a secure, tested, repeatable public release of the
 MCP server and FreeCAD workbench
 
+## Next priorities: merged AI-agent guidance
+
+**Current assessment: 2026-11-13.** The merged
+[AI-agent guidance](https://github.com/FreeCAD/Addon-Academy/blob/main/Source/Topics/Addon-Index/Index/Qualities.md#ai-agents)
+is an initial baseline that may evolve. Prioritize practical protection against
+malicious instructions in documents and other model-readable data, and confirm
+interpretation with the FreeCAD maintainers rather than treating this plan as a
+compliance certification. Pairing prevents unauthorized connections; it does not
+prevent an authorized agent from following malicious instructions.
+
+**Design principle:** Give users secure, understandable defaults while preserving
+explicit user choice for automation and legitimate remote workflows. Do not
+remove existing user-controlled Python or macro review overrides, timed bypasses,
+or exact-version macro approvals merely to satisfy a literal reading of evolving
+guidance. Any additional override must be off by default, deliberately enabled
+by the user outside the agent's authority, accurately scoped, visibly warned,
+revocable, and tested. Approval remains meaningful only if the user sees the
+relevant action; annotations and unverified client behavior are not enforcement.
+Do not silently weaken client approval or imply a sandbox. Identify any real
+policy conflict and discuss it with the Index maintainers before changing user
+choices.
+
+1. [ ] **P0 — Protect model-selected file operations.** Inventory direct and
+   indirect file reads, writes, overwrite, and deletion, including document
+   open/save, import/export, CSV, CAM, macros, screenshots and generated files.
+   Distinguish a model-selected path from a fixed operation on the current
+   document and from a user-selected export destination. Design an approval
+   boundary that shows the actual operation and resolved path, indicates
+   overwrite where applicable, and binds the decision to the action. Test path
+   traversal, symlinks, replacements, changes between review and use, denial,
+   cancellation, expiry, concurrent requests, and a lost response. Confirm what
+   happens in GUI and headless modes and when an agent client does not offer a
+   reliable prompt. Test real supported client versions, including read-only
+   tools that a client may automatically approve. Preserve an explicit,
+   locally controlled automation override with a clear warning and scope; do
+   not permit an agent to enable it. Consider narrower directory or operation
+   scopes where they are enforceable and usable. Do not trust annotations or
+   elicitation alone as proof that a person approved an operation.
+2. [ ] **P0 — Harden listener exposure and browser boundaries.** Inventory the
+   separately installed MCP HTTP server and the FreeCAD socket and XML-RPC
+   listeners. Test authentication and handshake exceptions, malformed input,
+   DNS rebinding, `Host` and `Origin` checks, default and custom allowlists,
+   shutdown, and auto-start on supported platforms. The MCP HTTP bind address
+   can currently be configured and its default Origin allowlist includes
+   loopback origins; the XML-RPC handler needs explicit browser-header review.
+   Keep loopback and authenticated operation as safe defaults. Preserve an
+   intentional path for remote work: first document and test SSH forwarding and
+   verified TLS termination; investigate an opt-in direct listener only with a
+   specific user-selected address, visible per-address warning, mandatory
+   authentication, encryption and verified server identity. Verify real MCP
+   client support, proxy and container compatibility, and migration before
+   changing existing bind behavior. Do not silently enable wildcards, remove
+   user choice, or suggest disabling certificate verification.
+3. [ ] **P1 — Keep agent artifacts private.** Audit the screenshot paths,
+   temporary CAM files, client configuration, logs and other agent-facing
+   artifacts. Move screenshots and other sensitive intermediates out of shared
+   temporary locations into a private user-owned location where appropriate;
+   preserve intentional user-chosen output paths. Verify permissions, ownership,
+   symlinks, inherited ACLs, Qt/FreeCAD file-writing behavior, cleanup after
+   success and failure, and actual Windows and POSIX behavior. Assess macOS
+   Keychain and Linux Secret Service alongside the existing private POSIX
+   credential store and Windows Credential Manager; use compatible secure
+   storage where practical without claiming it prevents a malicious process
+   running as the same user.
+4. [ ] **P1 — Audit generated code and refresh security documentation.** Review
+   the fixed modeling tools' construction of Python, especially interpolation
+   of model- and document-supplied values, and add meaningful injection and
+   escaping regression tests. Keep fixed CAD operations usable without treating
+   every internal Python expression as model-supplied arbitrary code. Update the
+   tool risk inventory, which still describes `run_macro` as unavailable, and
+   check README and site guidance against the current implementation. Document
+   the remaining trust boundaries, including that pairing, approval and saved
+   macro checksums do not constrain changed arguments, imports or dependencies.
+5. [ ] **P1 — Prepare the next compatible release after the relevant fixes.**
+   Review and publish the workbench and server as a compatible pair, following
+   their established release, exact-artifact, CAM inventory, documentation,
+   review and CI gates. Verify the actual installed releases, user defaults,
+   client approval and FreeCAD dialog behavior on the supported Qt5/Qt6 matrix;
+   do not describe changes merged to `main` as already present in `0.7.2` or
+   `0.7.0`. Reconcile the Addon Index request after the release and communicate
+   the implemented security model without claiming approval from maintainers.
+
+**Scope and follow-up decisions:** The bridge does not select or contact an AI
+provider; the external client controls its provider and data transmission. Explain
+that boundary rather than adding a misleading provider-consent dialog; revisit it
+if an embedded agent or direct provider access is introduced. Retain and expand
+undo transactions where FreeCAD provides a meaningful document boundary, but do
+not imply they reverse filesystem or network effects or wrap arbitrary code
+blindly. Ask maintainers how the file-content display rule interacts with the
+existing explicitly selected exact-version approval and timed bypass. The
+60-day provision applies to addons already in the Index when introduced and
+notified; do not assume it sets a deadline for our still-open submission.
+
+## High-priority Addon Index AI-agent proposal assessment
+
+**Historical assessment: 2026-11-08.** The PR has since merged and the current
+priorities and implementation status above supersede this section. [Addon Academy PR #61](https://github.com/FreeCAD/Addon-Academy/pull/61)
+is open; its requirements are proposed, not adopted policy. This compares its
+current text and [chennes's remote-access clarification](https://github.com/FreeCAD/Addon-Academy/pull/61#issuecomment-6724619046)
+with the checked-out implementation, not a compliance certification. Confirm
+interpretations with the FreeCAD maintainers before claiming Index compliance.
+The separate MCP server is user-installed and launched; the workbench is a
+bridge, not an agent or a remote model provider. The model client and its own
+approval configuration are outside the bridge's control. Prompt injection in an
+untrusted document remains a risk even when transport authentication succeeds.
+
+### P0: Proposed Index requirements and security gaps
+
+- [ ] **Warn visibly when the bridge starts.** PR #221 added an in-FreeCAD
+  permissions warning and persistent status; PR #226 documents them. Verify
+  the final Index requirements and release these changes in a future workbench
+  release. The original acceptance criteria were: Add an in-FreeCAD warning that
+  paired clients can execute Python with the user's full permissions, including
+  access to local files and network resources. Cover manual start and persisted
+  auto-start without disruptive repeated dialogs; decide with the Index team
+  whether a persistent, conspicuous indicator plus a first-use acknowledgement
+  satisfies the proposed wording. Cover Qt5/Qt6, failures and headless behavior.
+  The original assessment that the start command lacked a visible warning
+  predates PR #221.
+- [ ] **Close the macro execution approval gap.** `run_macro` runs a file by
+  name; even if the MCP client displays the call, the call does not contain the
+  file's code. It is gated by `allow_unsafe_code` (default false), but that
+  opt-in alone does not meet the proposed bridge rule. Either remove/disable
+  file-based execution or show the complete exact bytes in FreeCAD for approval
+  before execution. If retaining it, prevent replacement between preview and
+  execution, default to deny, and test denial, modified files, Qt5/Qt6 and
+  headless behavior. Inventory any other code-from-file execution paths too.
+- [ ] **Audit client approval and file tools end to end.** Inventory tools that
+  execute code or read/write model-selected paths, including macros, imports,
+  exports and CAM outputs; test their registration, client-visible arguments,
+  risk annotations and denial behavior with representative MCP clients. Verify
+  generated client configuration never enables automatic approval and tool
+  descriptions never instruct the agent to bypass consent. Document that the
+  bridge cannot enforce or prove an external client's approval prompt. Ask the
+  Index maintainers how client configurations without reliable tool approval
+  should be supported; do not treat annotations or a README as enforcement.
+- [ ] **Verify listener and browser boundaries.** The FreeCAD bridge validates
+  literal loopback hosts and uses per-user challenge-response pairing; GUI and
+  headless auto-start are separate opt-ins. Test both listeners, authentication
+  and handshake exceptions, malformed input, shutdown and auto-start defaults on
+  every supported OS and FreeCAD version. The separate MCP HTTP server defaults
+  to loopback but `FREECAD_HTTP_HOST` is configurable and its default Origin
+  allowlist includes loopback browser origins; inspect middleware behavior and
+  test DNS rebinding, cross-origin requests, Host/Origin overrides, and whether
+  the proposal applies to a separately installed server. Implement the accepted
+  policy rather than assuming the current allowlists reject every browser.
+- [ ] **Audit sensitive files and credentials.** Map bridge pairing records,
+  exported client configurations, instructions, screenshots, CAM intermediate
+  files and logs across platforms; distinguish user-chosen export destinations
+  from files the add-on creates. Check ownership, symlink and inherited ACL
+  handling, temporary directory use, cleanup, and disclosure on errors. Existing
+  credential code uses private user-owned files on POSIX and Windows Credential
+  Manager on Windows; check whether macOS Keychain or Linux Secret Service is
+  available and appropriate for both separately packaged Python environments.
+  Include actual Windows ACL and POSIX mode tests and document failures; do not
+  claim all files are protected based only on the pairing store.
+- [ ] **Verify the remaining proposed requirements and record scope.** Confirm
+  the workbench does not install dependencies, contact a model provider, select
+  a service, reuse model credentials, or send prompts/telemetry; if a future
+  embedded agent does any of these, require in-FreeCAD per-service consent
+  before even model listing, disclose all automatically sent data, re-consent on
+  material changes, support revocation, and default to no service. Review
+  unofficial naming, icons and non-affiliation disclosures. Recheck the final
+  adopted text and coordinate with the [Index submission](https://github.com/FreeCAD/Addons/issues/195).
+
+### Prioritized approval and accessible remote-access implementation
+
+These tasks refine the P0 items above; they do not imply that MCP clients already
+support these behaviors or that the proposed Index rules have been adopted.
+
+**Approval research, 2026-11-09:** The released plan is now being refined
+against main at `b076fa6` and MCP Python SDK 2.3.0. The project already hides
+arbitrary Python and macro tools by default; enabling them currently dispatches
+without a server-enforced approval, and annotations are advisory. The bridge
+itself accepts authenticated Python independently of MCP tool registration.
+Consequently, a server-only check cannot enforce approval against another paired
+client or the other bridge entry points. Do not advertise it as a sandbox.
+
+The reproducible, harmless in-process probe is
+`uv run python tests/research/approval_matrix_probe.py`. It tests SDK behavior,
+not a client UI or actual code execution. With a synthetic callback, the
+resolver worked in legacy and modern sessions: accept plus `approved: true`
+reached the marker; false, decline, cancel, malformed content, missing
+capability, callback error and a client-side timeout did not. Legacy direct
+elicitation also reached the marker only for positive approval, but direct
+elicitation on a modern session returned `NoBackChannelError`. The timeout
+test checks a synthetic callback that attempts to return approval after
+cancellation; it did not reach the marker in the tested in-process sessions.
+This does not establish behavior for every transport or late-response race. A
+separate SDK-to-SDK stdio process test accepted and rejected the
+explicit boolean in both session modes. Re-run and extend these for the exact
+deployed SDK and transports.
+
+**Later prototype update, 2026-11-09:** The isolated checkout now enables its
+local review controller during a verified GUI-thread startup and routes MCP
+`execute_python` and `safe_execute` through the reviewed socket path. The
+client uses a dedicated connection, does not reconnect or replay a review, and
+reports an unknown outcome if a commit response is lost. Unsupported bridge
+modes and older bridges fail closed for these tools. Macro execution also
+fails closed until it can review and execute the same file bytes. The legacy
+raw bridge endpoint remains available to paired clients, and this is not a
+bridge-wide guard. A synthetic-host offscreen Qt probe exercises normal
+startup and the MCP execution tool's approval and denial; focused tests cover
+late approval, cancellation and lost commit responses. A separate-profile host
+probe programmatically accepted and denied requests on FreeCAD 1.0.2 / Qt
+5.15.15 in Docker and FreeCAD 27.1 / Qt 6.11.2 on macOS. This host probe does
+not establish what a human or MCP client sees. A later macOS host probe also
+exercised the actual MCP tool through SDK clients using stdio and streamable
+HTTP, including legacy and modern HTTP sessions. That disposable HTTP fixture
+does not exercise production authentication. A separate offscreen Qt probe
+does use the production HTTP server and confirms rejection without a bearer key
+and approval/denial with a key against a synthetic FreeCAD host. Cancelling an
+HTTP tool call while its dialog is open invalidated the request and a later
+reviewed call succeeded. This does not establish cancellation behavior for
+every MCP client or after Python has started. Experimental XML-RPC
+review methods were removed because they lacked session ownership and
+disconnect revocation. Interactive client tests are partially observed below.
+The isolated checkout also has a manual launcher using a temporary FreeCAD
+profile and random test credential. It prints non-persistent Codex and Claude
+configuration commands, restricts Python execution to a harmless fixed example,
+and offers a separate non-executing elicitation probe. Its startup, shutdown,
+MCP stdio request and input restriction have been tested.
+
+**Interactive screenshots, 2026-11-10:** The supplied screenshots show a
+client tool-permission prompt with Allow, session-wide allow, always allow and
+Cancel, and a separate MCP elicitation form displaying the supplied test text.
+One reported elicitation cancellation; another reported `PROBE_APPROVED`.
+The screenshots do not establish all client identities, settings, or whether
+the entire text is shown for long inputs. Both pictured Python calls were
+rejected by the fixture before execution: the submitted example used
+`result = 42`, but the fixture requires `_result_ = 42`. These results do not
+verify the FreeCAD approval dialog or approved/denied execution end to end.
+Retest both clients with the exact example in a fenced code block; record
+client identity, version, approval and denial outcomes, and visible prompts.
+
+**Codex interactive follow-up, 2026-11-10:** The user supplied screenshots
+showing Codex's `execute_python` permission prompt with the two-line example
+rendered on one line. A FreeCAD review dialog displayed both lines separately,
+and a call returned `42` and `Hello from FreeCAD`. A separate call was
+cancelled at the Codex tool-permission prompt and returned a cancellation
+error; this does not establish the result of choosing Deny in FreeCAD. The
+screenshots do not prove long-code rendering, expiry or late-response behavior.
+The user reported an API connection error in Claude Code. A separate Claude
+Code 2.1.322 request outside the sandbox, with an empty strict MCP configuration,
+also returned `ECONNRESET`; an unauthenticated HTTPS request reached the API
+host. This does not identify the source of the reset.
+
+**Claude Code interactive follow-up, 2026-11-11:** Screenshots show Claude's
+tool-permission prompt displaying the two-line code, a FreeCAD review dialog,
+and a successful result of `42` with the expected stdout. A separate call was
+interrupted, but the screenshot does not establish which approval stage was
+interrupted or whether FreeCAD received it. It does not verify FreeCAD Deny,
+expiry, long-code display or late-response behavior. The reported 23.5-second
+`execution_time_ms` included the review wait in the experimental socket
+client; the client has since been updated to use FreeCAD's execution timing
+for completed calls when available.
+
+**Interactive elicitation follow-up, 2026-11-11:** The user reports that
+Claude Code displayed a separate elicitation form and approved it; screenshots
+show the test text in the form and a `PROBE_APPROVED` result. In Codex, the
+user allowed the tool call but did not see a separate elicitation form; the
+probe returned an error reporting `elicitation was cancel`. This is a result
+for this resolver, client configuration and test, not proof that Codex never
+supports elicitation. Client tool permission and MCP elicitation are separate
+decisions. The probe does not execute its text, and these observations do not
+establish FreeCAD's Deny behavior or production elicitation safety.
+
+**Client denial follow-up, 2026-11-11:** The user confirmed that the pictured
+Codex and Claude `execute_python` denial tests were denied at each client's
+tool-permission prompt. The screenshots show cancellation or interruption;
+they do not test the separate FreeCAD Deny button. To test that path, permit
+the tool call in the client, deny it in FreeCAD, and capture the returned
+result and evidence of whether the code executed.
+
+**FreeCAD denial follow-up, 2026-11-11:** Screenshots from both Codex and
+Claude show the review result `Local review ended: denied`, no result and
+empty stdout after the user denied the FreeCAD dialog. The experimental
+implementation then labelled this `ReviewUnavailable`; it now returns
+`ReviewDenied` and treats it as a definite non-execution in `safe_execute`.
+Focused tests cover denial, expiry and ambiguous post-commit outcomes. Empty
+stdout alone does not prove the absence of every possible side effect; the
+broker's claim and commit invariants have separate automated tests.
+**Review preferences follow-up, 2026-11-11:** The temporary checkout was
+removed after an interruption. The saved copy was restored and is now the
+active uncommitted research checkout at
+`/Users/spkane/.codex/visualizations/2026/09/04/01a06b34-b56e-7df1-9b48-3bb75fefaeae/freecad-approval-guard`.
+The grouped Python-review preference defaults on. An independent preference
+enables a one-minute to eight-hour, in-memory bypass offered in the review
+dialog. The status indicator reports bypass, and a bypassed queued request
+cannot be claimed after its deadline. Changes require a bridge restart. Bypass
+deadlines use a sleep-inclusive monotonic clock on macOS and Linux; a separate
+claim-time check prevents a ticket approved before sleep from being claimed
+after its bypass expires. Other platforms fall back to their monotonic clock.
+The settings do not guard the legacy raw bridge or macro file operations and do
+not enable headless or XML-RPC reviewed execution. The full unit suite and
+quality checks passed; Qt6 offscreen tests covered the new dialog and settings,
+and an isolated FreeCAD 27.1 GUI test covered the existing approval/denial
+flow. The new preference and timed bypass have not been manually tested in a
+real FreeCAD host or on Qt5. A CodeRabbit review reported two timing-sensitive
+tests, which were fixed and rechecked locally.
+
+**Preferences and elicitation follow-up:** The isolated FreeCAD 27.1 host
+probe now has a `--preferences` step that constructs the actual workbench
+preferences page, verifies default values and saves/reloads both controls in a
+disposable FreeCAD profile. That step passed on Qt 6.11.2; Qt5 remains
+unverified. It also starts the bridge with the changed values, verifies that
+its policy reflects them, and restarts with the defaults before exercising
+approval and denial. It also checks the real FreeCAD timed-bypass dialog,
+including its unchecked default, an explicit grant and session clearing. The
+manual MCP fixture now exposes a direct back-channel
+elicitation probe and a protocol-version probe alongside the resolver probe.
+Direct acceptance and decline passed against a legacy Python SDK client.
+An SDK stdio client negotiating `2026-07-28` completed the resolver probe,
+but its direct back-channel request failed because that request context had no
+back-channel. The direct diagnostic now reports `PROBE_UNAVAILABLE` in that
+case rather than treating it as approval. This is an SDK-client observation,
+not evidence of Codex's negotiated version or interactive behavior.
+Interactive Codex behavior for the direct probe remains unverified; a
+cancelled resolver must never be silently treated as approval or retried as
+authorization through another mechanism.
+The following dated notes describe earlier stages of this work.
+
+**Transport and lifecycle follow-up, 2026-11-09:** A synthetic SDK client and
+server also exercised real loopback streamable HTTP in both legacy and modern
+session modes. Explicit acceptance reached a harmless marker; false, decline,
+cancel, malformed content, missing capability and a delayed acceptance after
+client cancellation did not. Concurrent sessions with different decisions did
+not authorize each other's requests. This is not a real agent UI or FreeCAD bridge
+test. The reproducible HTTP probe and initial approval lifecycle implementation
+are in the independent checkout `/private/tmp/freecad-approval-research` on
+branch `codex/approval-guard-research`; they are uncommitted and not yet wired
+into production. Its lifecycle tests cover immutable content, expiration,
+single consumption, cancellation, bounded admission and shutdown races. The
+prototype now queues inert approval tickets and claims the approved content only
+when a consumer starts work; tests cover queued cancellation, expiry, duplicate
+scheduling, queue saturation and shutdown. This has not been integrated with
+the bridge queue or a dialog, and it cannot stop already claimed work. The
+integration must preserve those properties across disconnect and shutdown
+before claiming a production guard. An unconnected FreeCAD review-dialog
+prototype now rejects unrepresentable or deceptive control characters, uses a
+read-only full-text widget and defaults to denial; unit tests and a real
+PySide6 offscreen accept/close probe pass. The probe is not an actual FreeCAD
+host, interactive review, Qt5, or production transport test. A bounded review
+coordinator now wakes transport workers on decision, timeout or shutdown and
+retains request IDs with execution tickets; its tests include duplicate waiters
+and late decisions. A controller can serialize local dialogs and retain an
+approved dialog until its ticket is consumed; stand-in and PySide6 offscreen
+tests cover its accept and close paths. The controller remains unconnected to
+the listener and FreeCAD's Qt event loop.
+
+**Bridge disconnect finding:** A loopback socket test against the current
+`_handle_socket_client` with a blocked, harmless handler shows that closing the
+client connection does not cancel the in-flight handler. This test replaces
+authentication and execution, so it establishes the socket-loop behavior, not
+end-to-end guard enforcement. The future reviewed-execution path must detect
+disconnect and invalidate its pending approval before execution; the existing
+handler cannot simply be reused with a blocking approval wait. XML-RPC also
+needs an independently verified cancellation design because its listener
+handles requests synchronously. Do not attach or advertise the new guard until
+these paths fail closed.
+
+One transport design to evaluate is a two-stage authenticated request: create a
+bounded local review without enqueuing executable work, then require a separate
+authenticated commit for that same immutable payload before its deadline. Bind
+the request to the authenticated client and consume it exactly once. This avoids
+blocking the synchronous XML-RPC listener during the dialog and prevents approval
+alone from executing after the initial connection disappears. It does not by
+itself detect a vanished client or revoke a previously approved request: define
+lease/cancellation and connection semantics explicitly, and do not advertise
+disconnect cancellation until it is tested. For JSON-RPC, compare this with
+monitoring the connection while approval is pending, including pipelined input.
+For either approach, an execution that has already started remains non-cancellable.
+
+The isolated checkout now has a two-stage broker prototype with bounded
+admission, authenticated-identity binding, explicit commit, expiry,
+cancellation and single-use concurrent commit tests. The default per-user pairing
+credential can be shared by multiple processes, so the same authenticated
+identity does not prove the same agent or process made both calls. The broker
+does not itself detect disconnect or solve that shared-credential limitation.
+The isolated checkout also has a tested XML-RPC authentication helper that can
+return the verified credential ID while consuming the challenge once.
+
+The isolated checkout also contains experimental socket and XML-RPC review
+routes that pass an identity only after verifying request-bound authentication.
+The XML-RPC listener clears the request-local identity when each request ends.
+Both routes are disabled unless a trusted local broker is explicitly installed;
+the current bridge startup does not install one. Tests exercise forged proofs,
+wrong-identity commits, replay, stale XML-RPC identity and real socket
+disconnects. The experimental socket path now binds reviews to a particular
+authenticated connection and cancels pending and scheduled tickets when the
+server observes its closure; tests also reject another connection using the
+same credential. A commit can still race detection of a network disconnect, and
+claimed Python cannot be stopped. XML-RPC has no equivalent connection-bound
+revocation yet. These routes are not a production guard: startup does not
+install the broker or GUI controller, and the legacy raw endpoint remains
+available. A queue pump in the isolated prototype claims the exact approved
+content once on the checked Qt GUI thread and retains a bounded result for its
+owner. Unit and socket tests use a simulated executor, not a FreeCAD host.
+An isolated, explicitly enabled PySide6 offscreen probe now exercises the Qt
+controller, authenticated socket and XML-RPC review, approval/denial, queue
+execution and result retrieval with a synthetic FreeCAD module. It found and
+fixed a denial-status issue. This is not an installed FreeCAD test or a
+production enablement; host-level cross-thread teardown, XML-RPC revocation and the
+legacy raw endpoint still need resolution.
+
+The experimental review controller now invalidates its broker synchronously
+on shutdown and uses a queued Qt signal to dispose of its dialog on the GUI
+thread when shutdown is requested elsewhere. A PySide6 offscreen probe covers
+the relay, and the combined synthetic-host probe exercises worker-requested
+review shutdown. This does not verify the broader bridge's existing timer and
+listener teardown from a worker, FreeCAD-host shutdown, or Qt5 behavior.
+
+| Client and transport | What has been observed | What remains unknown |
+| -------------------- | ---------------------- | -------------------- |
+| Python SDK 2.3.0 in-process, legacy | Resolver and direct calls reached the synthetic callback; denial and error cases did not reach the marker. | Real UI rendering, network transports, long/hostile text and late responses. |
+| Python SDK 2.3.0 in-process, modern | Resolver reached the synthetic callback; direct `Context.elicit` failed without a back channel. | Real harness support for input-required retries, persistence and UI behavior. |
+| Codex CLI 0.167.0, stdio, noninteractive `approval: never` | On a separately authorized unsandboxed launch, a destructive-annotated probe was blocked before the call. An actually read-only resolver probe returned an elicitation decline and did not report approval. | Interactive desktop/CLI display, negotiated protocol, truncation, explicit approval, cancellation, timeout and automatic approval. |
+| Claude Code 2.1.319, stdio, noninteractive `-p` | After login refresh, the default permission policy rejected the probe before execution. With a one-command allow rule for the harmless probe alone, the resolver returned `elicitation was cancel`; its body did not run. | Interactive display, negotiated protocol, explicit approval, denial, timeout, truncation and other settings. |
+
+The [SDK elicitation documentation](https://github.com/modelcontextprotocol/python-sdk/blob/main/docs/handlers/elicitation.md)
+describes both mechanisms and says a client can decide how to handle a request.
+For each real harness, record its version, transport, protocol, client settings,
+visible full code/path, actual response and whether the operation occurred;
+never infer a human approved it solely from an `accept` response.
+The same harmless probe can be started over stdio with `--serve`; its tools
+never execute the supplied text or connect to FreeCAD. The read-only tool is
+accurately annotated for the probe itself and must not be used to infer how a
+client treats a genuinely destructive tool. The Claude CLI runs reported
+session-start hook errors because the sandbox denied their session-directory
+creation; repeat outside that restriction before generalizing their results.
+
+**Proposed fail-closed design, pending the real-client matrix:**
+
+1. At the FreeCAD bridge's authenticated execution boundary, classify requests
+   before scheduling GUI work. Require a locally controlled approval policy for
+   model-supplied Python and macro execution. Inventory direct XML-RPC, socket,
+   embedded and startup-script paths so an alternate entry point cannot bypass
+   the policy. Preserve internally generated CAD operations and existing pairing;
+   distinguish their trust boundary from arbitrary client-supplied code.
+2. For interactive GUI sessions, show the complete action and exact code in a
+   FreeCAD-owned review dialog, defaulting to deny. Bind each decision to a
+   single immutable operation and payload; enforce a size limit and deny if
+   content cannot be displayed completely. Serialize or queue reviews safely,
+   expire requests, and deny on disconnect, shutdown, cancellation or timeout.
+   Do not enqueue executable work before approval. Keep headless execution
+   denied by default until an independently configured policy is designed.
+3. For files, open safely, display the exact bounded bytes and execute those
+   same bytes after approval; do not reopen a mutable path. Resolve encoding,
+   symlink handling, macro semantics and compatibility with FreeCAD before
+   implementing this. If identical-byte execution cannot preserve semantics,
+   leave the tool disabled rather than approve only a path.
+4. Elicitation and tool annotations can improve visibility and interoperability,
+   but neither attests that a human reviewed the content. Use the SDK resolver
+   rather than relying exclusively on `Context.elicit`; do not treat capability
+   advertisement, auto-approved clients or model-generated acceptance as a
+   trusted approval. Client-only approval may be a user-chosen workflow, not a
+   substitute for the FreeCAD-side gate.
+5. Design any unattended override separately: off by default, configured by the
+   human outside MCP, clearly visible, revocable and specific about scope. It
+   intentionally weakens the approval requirement and must not be silently
+   enabled by a client. Test both transports, GUI/headless, startup preferences,
+   exact-content binding, concurrent requests, race conditions and failures.
+
+This is a design direction, not an implemented guard. It requires resolving how
+the current bridge distinguishes internal generated Python from arbitrary
+client input without creating a bypass, and how remote/headless users opt in.
+A client-provided `trusted` flag or a second method using the same unrestricted
+pairing credential would not establish that distinction. Consider narrowly
+typed bridge operations and server-side validation, or enforce review for every
+Python request until a stronger boundary exists; either choice has compatibility
+and usability costs that need a separate design and tests. Both
+`src/freecad_mcp/bridge/xmlrpc.py` and `src/freecad_mcp/bridge/socket.py`
+currently use `execute_python` for routine bridge operations as well as the
+arbitrary-code tool, so an unconditional bridge-level prompt would affect normal
+modeling and even some status checks. A safe distinction cannot be inferred
+from the client-provided Python alone.
+
+**Implementation constraints from the current code:** Both authenticated
+transports converge on `_execute_via_queue`, which creates an
+`ExecutionRequest`; `_process_queue` marks it running and executes it on the
+FreeCAD thread. A queued timeout cancels work, but running Python cannot be
+cancelled. In XML-RPC, `get_view` also builds Python and calls this queue. The
+XML-RPC and socket `run_macro` implementations generate a wrapper that opens
+the file and executes its content inside FreeCAD. Approving that wrapper alone
+would not approve the macro's bytes; a secure implementation needs a dedicated
+bridge-side read-and-review operation that retains those bytes through execution.
+Embedded mode reads and runs the file separately and needs its own policy.
+
+Separate the approval deadline from the execution deadline: pending requests
+must not enter the executable queue, and a late approval must not revive an
+expired or disconnected request. Use an atomic state transition so only one
+approval can enqueue one immutable payload, and never report that running code
+was cancelled merely because its caller timed out. A GUI dialog must be
+scheduled on the Qt main thread without blocking the event loop that processes
+approval, and bounded pending requests must not exhaust listener threads. Test
+the actual GUI and both transport lifecycles rather than inferring these
+properties from the SDK probe.
+
+**Candidate delivery sequence:**
+
+1. Implement a default-deny gate for the MCP server's explicit arbitrary-code
+   tools. Until a trusted review channel exists, these operations remain
+   unavailable even when the unsafe profile is enabled; leave `run_macro`
+   unavailable until exact-byte review works. This is a narrower server-tool
+   guarantee: another paired
+   bridge client can still invoke the bridge's raw execution endpoint. Display
+   that limitation and do not claim bridge-wide approval enforcement. Test
+   every affected unsafe tool, including transactional execution and macro
+   creation/editing, rather than guarding only `execute_python`.
+2. Introduce a bridge-owned approval request and GUI dialog, using a bounded
+   one-time request with a unique ID, immutable action/code and expiry. Show
+   the full code and its permissions; default deny on window close, missing GUI,
+   shutdown, timeout, invalid response or inability to display the whole input.
+   The decision must be tied to the exact pending request, not a reusable token
+   controlled by the caller. Keep authentication and existing bridge execution
+   timeouts distinct from the approval deadline.
+3. Move the final raw-execution authorization into the workbench so separately
+   paired clients cannot bypass it. Initially review all raw execution or
+   disable that entry point. To avoid repeated prompts for routine modeling,
+   design constrained, typed bridge operations implemented and validated in
+   FreeCAD; each operation must have a deliberately bounded capability and
+   reject dynamic Python or unrestricted path/command parameters. Classifying
+   a request as typed alone does not make it safe. Assess the impact on the
+   supported legacy XML-RPC/socket interfaces and embedded mode before rollout.
+4. Add exact-byte macro review on the FreeCAD side only after defining encoding,
+   include/import behavior, argument semantics and safe file handling. The
+   approved bytes must be the bytes passed to the interpreter; this does not
+   sandbox imports or later file/network access. Do not restore the macro tool
+   until those invariants and the GUI/headless failure cases are verified.
+5. Evaluate optional client elicitation as additional context, using the
+   resolver path for mixed protocol versions. Its result cannot waive the
+   FreeCAD-side review. Any user-selected unattended mode needs a separate,
+   reviewed threat model and explicit control outside the agent's authority.
+
+For each stage, verify with integration tests that a rejected, expired, closed,
+disconnected, duplicated or late request causes no mutation, and that an
+approved request executes exactly once. Exercise concurrent approvals, queue
+saturation, GUI shutdown, both wire protocols, headless mode, and changes to a
+macro file between display and execution. Verify the supported FreeCAD/Qt
+matrix and representative real client UIs before claiming human review.
+
+1. [ ] **P0 — Establish the client approval matrix.** For supported harnesses
+   and negotiated MCP protocol versions, test tool-call approval and elicitation:
+   whether complete code and model-selected paths are visible without truncation,
+   client capability reporting, decline/cancel/timeout, and explicit user
+   auto-approval. Verify the installed Python SDK's support for both the older
+   elicitation flow and the newer input-required flow. Record versions and real
+   observations; descriptions and annotations are hints, not enforcement.
+2. [ ] **P0 — Make dangerous calls reviewable and fail closed.** Inventory
+   model-supplied Python, macro files and model-selected filesystem operations;
+   add accurate risk annotations and client-facing descriptions. Prototype
+   default-on elicitation with full exact code or relevant path and an explicit
+   approval response. Unsupported or unverified clients, errors, denial, and
+   timeout must not run the operation. Bind approval to exact content and action;
+   never truncate displayed code without blocking execution. Distinguish fixed CAD
+   operations implemented internally in Python from model-supplied executable code.
+3. [ ] **P0 — Provide a trusted fallback and explicit unattended opt-in.** If a
+   client cannot provide a verified approval experience, offer an in-FreeCAD
+   review dialog with default deny where GUI interaction is available, or keep
+   dangerous operations unavailable. Design an independently user-controlled,
+   off-by-default unattended override with an in-interface full-permissions
+   warning and visible active state; the agent must not be able to enable it via
+   an MCP call. Specify headless behavior, persistence, revocation, per-client
+   scope and migration. Elicitation depends on client behavior and cannot prove
+   a human saw the code; do not call it trusted against a malicious client.
+4. [ ] **P0 — Handle executable files without a review race.** Keep macro
+   execution gated until it can show the full exact file contents to the user in
+   FreeCAD or be removed from the exposed tool surface. Approve and execute the
+   same immutable bytes, guard against file replacement and symlink races, and
+   verify rejection, cancellation, oversized files and GUI/headless paths.
+   Verify with FreeCAD maintainers whether MCP elicitation alone meets their
+   proposed rule for code from a file; do not assume it does.
+5. [ ] **P0 — Communicate and test the actual trust boundary.** Add a visible
+   FreeCAD startup warning and persistent listening/unsafe-mode status; preserve
+   loopback, pairing and explicit opt-in for auto-start. Test startup, denial,
+   partial listener failures and user preferences across supported Qt/FreeCAD
+   versions, and ensure no generated client settings enable auto-approval.
+6. [ ] **P1 — Make remote use accessible without silent exposure.** Document and
+   test SSH forwarding and SSH-launched stdio first, then investigate a guided
+   setup that handles key-based login, host-key verification, connection status,
+   failure recovery and teardown without asking users to hand-build a tunnel.
+   Separately evaluate a direct, opt-in transport only if the Index permits it:
+   specific user-selected address, no wildcards, per-address confirmation,
+   mandatory authentication and encryption with verified server identity, usable
+   certificate provisioning/rotation, and tests against actual MCP clients. Keep
+   the FreeCAD listener loopback-only by default; pairing is not encryption and
+   neither control protects against an authorized malicious agent. Do not promise
+   remote support until client compatibility and the accepted policy are known.
+
+### P1: Alternatives, counterpoints and design decisions
+
+- **Remote access:** chennes recommends SSH local forwarding or an SSH-launched
+  stdio server. Document and test these with a concrete topology, user isolation,
+  teardown, host-key verification and pairing; no direct remote bridge listener
+  is needed for those cases. The proposed exception discussed later in the
+  thread is not yet in the PR: if maintainers adopt it, weigh an explicit
+  per-address consent, specific address (no wildcard), mandatory client-verified
+  encryption and authentication against operational complexity. HTTP MCP clients
+  may not support certificate pinning; verify actual client support rather than
+  assuming an unverified self-signed certificate is sufficient. Never silently
+  widen listener binding or treat authentication as protection from a compromised
+  authorized client.
+- **Approval scope:** The proposed bridge rule delegates review of inline code
+  and model-selected file paths to the agent client; it does not require an
+  in-FreeCAD dialog for every fixed CAD operation. Preserve practical autonomous
+  workflows under explicit client/user control, while making risky tool inputs
+  inspectable and providing a safer default profile. Do not claim that client
+  prompts prevent prompt injection or that an agent is safe merely because a
+  user clicked approval; clearly disclose auto-approval's risk and limits.
+- **Single undo transaction:** The PR describes this as best practice for
+  add-ons running approved code, not a mandatory bridge requirement. First test
+  user-owned transactions, nested transactions, rollback, multiple documents,
+  asynchronous execution and timeout/late completion. A blanket transaction
+  cannot undo filesystem/network effects or guarantee atomicity; prefer scoped
+  transactions for supported mutations and explicit partial-failure reporting,
+  with a user-visible undo boundary only where FreeCAD semantics support it.
+- **Sandbox and automatic filters:** A policy library may help with narrowly
+  defined tools, but arbitrary Python cannot be made safe by naming a setting
+  sandbox or filtering strings. Prefer a smaller exposed tool profile and
+  explicit client approval now; separately evaluate enforceable process/OS
+  isolation, resource limits and capability boundaries before making security
+  claims. Pairing protects the listener, not against a malicious paired client
+  or a process acting as the same user.
+- **Review overhead and proportionality:** The proposed service-consent rules
+  fit an add-on that actually contacts a provider; adding a provider picker or
+  storing vendor credentials in this bridge would introduce a new trust boundary
+  without addressing the external client's data flow. Document ownership and
+  user choices instead, and revisit if the architecture changes. Similarly,
+  require permission protection for add-on-created files without overriding a
+  user's deliberate choice of an export path; ask maintainers about any policy
+  wording that appears to conflate the two.
+
 ## Executive decision
+
+**Historical decision as of 2026-11-03:** The release proceeded after this
+snapshot. See the current planning update and priorities above before acting.
 
 Do not publish the current `main` branch as a stable release.
 
@@ -290,24 +1074,223 @@ as the source of the contributor's proposal and implementation context.
   Keep the workflow proportional to task complexity and measure whether clients
   actually consume MCP server instructions and resources.
 
+### Research-informed priorities
+
+**Decision date:** 2026-11-07. This is the execution order for the
+research and adjacent release work after the newer P0 security work above.
+Items 2 and 3 were addressed by PR #220; item 1 includes ongoing Index review.
+Earlier release-phase lists and numbered
+research findings preserve context; this list controls sequencing. Effort uses
+the XS/S/M/L/XL definitions in the issue triage above and is an estimate for
+the stated scope, including tests and documentation.
+
+| Order | Priority and effort | Work and decision | Completion evidence |
+| ----- | ------------------- | ----------------- | ------------------- |
+| 1 | P0, S-M | **Verify the published 0.7.0 and finish Index readiness.** Reconcile the actual channel and artifact state, then complete the existing #169 requirements: clean paired installation, graphical Addon Manager lifecycle, metadata and license review, and independent feedback. Address confirmed release or security regressions first. | Record versions, digests, OS/FreeCAD/client combinations, lifecycle results, outstanding gaps, and independent feedback. Submit to the Index only when its requirements are met; do not make unconfirmed research leads automatic submission blockers. |
+| 2 | P1, S | **Verify sketch DoF and fix any incorrect result and guidance.** Reproduce the suspected `solve()`/`DoF` mismatch in a real supported FreeCAD, then correct the tool, prompt, and resource if confirmed. | Underconstrained, fully constrained, and conflicting sketches distinguish degrees of freedom from solver status; cover supported versions and retain API compatibility. If not reproduced, record the evidence and close the lead. |
+| 3 | P1, S-M diagnosis; M fix if needed | **Make modeling failures observable.** Reproduce the missing Report view output and investigate recompute, sketch solver, attachment, and rollback diagnostics. Include the previously observed attachment warnings as a representative case. | A real GUI regression reports the relevant error or explicitly states capture is unavailable; structured results distinguish failed operations, invalid state, and rollback. Record Qt, headless, transport, privacy, and concurrency limitations. |
+| 4 | P1, S investigation; M-L only if confirmed | **Verify transaction ownership and late execution.** Exercise consecutive mutations, failed and no-change transactions, user-owned transactions, timeout races, and recovery on both bridge transports. | Record whether a current defect exists and add real-FreeCAD regressions for confirmed failures. Preserve the distinction between queued cancellation and code already running. Redesign transaction ownership only if evidence supports it. |
+| 5 | P1, S-M evaluation | **Prototype GUI-driven integration testing.** Evaluate MCP+'s Qt/task-panel approach for one Addon Manager lifecycle or representative task-panel regression using an isolated profile and disposable document. Compare it with existing integration tests and manual steps. | Demonstrate reproducible assertions on visible UI and document state, cleanup after failure, and behavior on at least one supported GUI platform. Document Qt5/Qt6 and macOS/Windows/Linux gaps; promote to the Index gate only if needed to close a specific unverified requirement. |
+| 6 | P1-P2, M | **Report busy or stuck FreeCAD independently of GUI work.** Use the timeout findings from item 4 to decide whether a new authenticated status operation is needed. | During a deliberately blocked or long GUI operation, a separate request reports a bounded, accurate state without waiting for the blocked GUI; cover both transports, restart, late completion, and no secrets in the response. |
+| 7 | P2, M | **Build a task-completion baseline.** Use representative modeling, attachment repair, measured-part, export/reopen, and CAM tasks to measure existing behavior before adopting workflow guides or changing tool profiles. | Record task definitions, success assertions, model/client and FreeCAD versions, failures, calls and context/cost where measurable; include at least one local and one hosted model when available. Use this as the baseline for items 8 and 9, not an Index prerequisite. |
+| 8 | P2, M-L | **Evaluate durable operation results and bounded output.** Build on item 6; compare MCP+/CREATeNG paging and neka-nat jobs. Specify operation state, retrieval, expiry, duplicate requests and restart semantics before implementation. | A design and prototype demonstrate retrieval after caller timeout, bounded storage, pairing enforcement and explicit unknown states. Never automatically replay a mutation; keep GUI/document operations on the GUI thread. Separate worker-process geometry isolation into its own proposal. |
+| 9 | P2, M | **Improve parametric verification and evaluate focused profiles.** Compare PR #112 and the print3d profile against item 7's baseline; test parameter variants and visual inspection on disposable copies. | Demonstrate measured improvement without breaking the existing tool catalog; verify geometry, dimensions, feature state, save/reopen and export. Treat image similarity as supporting evidence, not proof of fit. |
+| 10 | P2-P3, S evaluation; M implementation | **Compare additional CAM diagnostics.** Identify which MCP+ path, clearance, coverage and G-code comparison capabilities add value beyond our current inspection, check and voxel simulation tools. | A known-good/known-bad test set identifies any gap and FreeCAD version constraints. Do not represent approximate checks as proof of safe machining or holder clearance. |
+| 11 | P3, M-L | **Consider optional public GUI automation, physical input, and other expansions.** Use item 5's results to decide whether a public GUI tool surface is worthwhile. Separately assess multi-instance discovery, Desktop packaging and FEM when supported by a concrete user workflow. | Design includes explicit opt-in, capabilities and access control, dialog handling, thread and Qt lifetime safety, platform matrix, compatibility and maintenance cost. MCP+'s XTest physical input is Linux/X11-only; macOS and Windows need independent approaches. Do not treat its in-process Qt driver as a proven cross-platform implementation until tested. |
+
+Item 5 is a test-infrastructure evaluation, not a commitment to expose GUI
+control to MCP clients. Prioritize the Qt-level command and widget approach;
+physical mouse and keyboard simulation is a separate platform-specific option.
+The incomplete fork and non-default-branch inventory below remains research
+follow-up and should be continued when the required APIs are available, without
+blocking confirmed correctness or Index work.
+
+For each implementation, check upstream licenses and retained notices, credit
+the relevant projects and contributors, and link to the source revision. Create
+focused issues after confirming the problem and scope; do not bulk-import the
+research backlog or substitute a fork's implementation for compatibility and
+security review.
+
 ### Research related FreeCAD MCP projects and forks
 
-**Post-release feature research:** inventory this repository's forks and the
-FreeCAD MCP servers that inspired it, including their current branches,
-release activity, and relevant changes since they diverged. Compare their
-features, tooling, workflows, documentation, tests, and implementation
-approaches with the current server and bridge. Include the proposal in
-[PR #112](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/112)
-and its focused evaluation above in that comparison.
+**Research snapshot: 2026-11-07**, compared with local `main` at `5a5620e`.
+The findings below are research leads, not claims that external code has been
+tested or should be merged. The priority list above distinguishes confirmed
+release requirements from follow-up work.
+The PR #112 evaluation above remains the canonical plan for that redesign.
 
-Record promising candidates with links to their source, the user problem they
-solve, compatibility with supported FreeCAD versions and MCP clients, security
-and maintenance tradeoffs, and evidence from representative workflows. Check
-licenses, attribution, and contribution history before copying code; where
-appropriate, consider an independently implemented equivalent. Rank candidates
-by user value, effort, and risk, and turn worthwhile ideas into separately
-scoped issues after research. Treat inactive forks and speculative features as
-leads to evaluate, not commitments to implement.
+#### Scope and limitations
+
+GitHub repository search for the project name and description returned 63
+fork-labeled repositories, including renamed forks. Their default-branch tips
+and recent histories were inspected; three failed initially and their tips were
+retried. Most tips match historical upstream commits. Search is not the GitHub
+forks API: it may omit renamed, unindexed, private, or detached repositories.
+It also does not enumerate every non-default branch. Therefore this is not a
+complete audit of every fork or every commit. Review non-default branches and
+compare full histories using the GitHub forks/compare APIs when available; retain
+the snapshot date and record any additional candidates. Direct `gh api` access
+was unavailable during this review. MCP+ was found separately because GitHub
+does not identify it as a fork.
+
+The old [comparison](docs/COMPARISON.md) names five earlier projects. Their
+current READMEs and recent default-branch history were reviewed alongside MCP+,
+CREATeNG, blwfish and seansackowitz. These are source-level leads, not measured
+cross-project benchmarks. Check the exact revision, license, notices and authors
+before borrowing implementation; credit the specific contributors and upstream
+projects when implementing their ideas. blwfish identifies its license as
+LGPL-2.1; avoid copying its code into this MIT project without a license review.
+
+#### Research findings and candidate details
+
+The numbered entries below retain source links and analysis; the authoritative
+execution order and release gates are in the priority list above.
+
+1. **S: verify sketch degrees of freedom and correct guidance.**
+   [thopman's change](https://github.com/thopman/freecad-addon-robust-mcp-server/commit/23c03808d22b6c8357f988bdb45ac2a930870a6f)
+   replaces `sketch.solve()` with `sketch.DoF` for degrees of freedom. Current
+   `src/freecad_mcp/tools/partdesign.py` returns `sketch.solve()` as `dof`, and
+   the prompt and resource repeat that assumption. Verify the API semantics on
+   supported FreeCAD versions with underconstrained, fully constrained, and
+   conflicting sketches; use the actual DoF property where supported and
+   report solver status separately. Add real FreeCAD regressions and fix the
+   guidance. This is an identified suspect, not yet a reproduced failure.
+2. **M: diagnose failed models and capture the Report view.** Current
+   `validate_document` and `recompute_document` already report some invalid
+   objects, but the release notes above record a real empty console-log result
+   while the Report view contained messages. Evaluate the fork's
+   [recompute diagnosis](https://github.com/pepijndevos/freecad-addon-robust-mcp-server/commit/634acdd61d112ae27128ba5289e47f312a0ae257),
+   [solver feedback](https://github.com/pepijndevos/freecad-addon-robust-mcp-server/commit/6f07cc4587f02b88ba8c98fbb3ba23cff99d90f3),
+   and [console capture](https://github.com/pepijndevos/freecad-addon-robust-mcp-server/commit/2fcaff7afc5b9726bf960ba30d14daf36d2adda4),
+   as well as [blwfish's diagnostic workflow](https://github.com/blwfish/freecad-mcp/blob/main/docs/diagnostics.md).
+   Reproduce missing messages first; distinguish solver status, FreeCAD object
+   errors, Report view text, and actual rollback outcome. Test Qt5/Qt6, both
+   bridge transports, headless behavior, large output and concurrent calls.
+   Process-wide descriptor redirection could capture other threads or sensitive
+   data and destabilize FreeCAD; do not adopt it without isolation tests.
+3. **M: independently reachable busy/stuck status and timeout semantics.**
+   [MCP+](https://github.com/Connor9220/freecad-mcp-plus) exposes a status call
+   that can answer while GUI work is blocked; [neka-nat's execution guide](https://github.com/neka-nat/freecad-mcp/blob/main/docs/execution.md)
+   describes queue and execution budgets and reports a stuck GUI. Our bridge
+   already cancels a request that times out before it starts and reports when
+   started code may continue. Test the full XML-RPC/socket behavior when a
+   modal dialog or long operation blocks the GUI, including simultaneous status
+   calls, restarts and late completion. Add authenticated status with a bounded,
+   thread-safe snapshot and clear unknown/running states if the current behavior
+   cannot answer independently. Never claim an executing GUI operation was
+   cancelled merely because its caller timed out.
+4. **M-L: resumable long operations and bounded output.** MCP+ credits
+   [CREATeNG's paging design](https://github.com/CREATeNG/freecad-mcp-bridge)
+   for `job_token` and `get_output_page`; neka-nat separately provides job IDs,
+   bounded job history and subprocess headless execution. Design one consistent
+   protocol for queued/running/completed/failed/unknown jobs, retrieval after
+   client timeout, pagination, retention, cleanup and restart behavior. Preserve
+   existing tools and authentication, limit memory and output disclosure, and
+   never retry a mutation automatically. Test lost connections and duplicate
+   requests. Background workers must not touch FreeCAD documents or GUI objects
+   off the GUI thread. Investigate process isolation as a separate opt-in path;
+   file coordination and replacement of an open document need explicit safety.
+5. **M: stronger parametric and visual verification.** The
+   [borisyich fork](https://github.com/borisyich/freecad-addon-robust-mcp-server/commit/f2f54b9066ed19debdb21cdcabcedcb1d2216658)
+   adds parametric validation and image workflows; [pepijndevos](https://github.com/pepijndevos/freecad-addon-robust-mcp-server/commit/43c57de9c7256606fedd6a7b73c204533d09dcad)
+   tests that parameter changes affect geometry and identifies unused variables.
+   Existing validation checks shape validity and recompute state; it does not by
+   itself prove design intent or a useful parameter dependency. Prototype an
+   opt-in variant test on a disposable copy, with dimensions, volume, bounds,
+   feature-tree health and restored state; pair it with explicit multi-view
+   screenshots or support-normal views. Benchmark a measured mechanical part,
+   and distinguish visual similarity from verified dimensions and fit. Avoid
+   destructive parameter sweeps in the user's live document.
+6. **M: evaluate additional CAM analysis.** MCP+ documents path metrics,
+   G-code diffs, link-move gouge checking, coverage and geometry finders in its
+   [CAM tools](https://github.com/Connor9220/freecad-mcp-plus#cam-review-and-testing-11-tools).
+   Our `cam_inspect_path`, `cam_check_job`, and `cam_simulate` already offer
+   path summaries, job checks and approximate 3-axis voxel gouge/material-left
+   analysis. Compare actual coverage and limitations before adding anything:
+   prioritize rapid/link clearance statistics, face selection and repeatable
+   before/after G-code comparisons if they add value. Validate with known-good
+   and known-bad paths across supported CAM APIs. No coarse check establishes
+   machine safety, holder clearance, or absence of collisions.
+7. **M: compare focused tool profiles and workflow guidance.** Alongside
+   PR #112's 55-tool profile, evaluate [williamduong's print3d profile](https://github.com/williamduong/freecad-robust-mcp/commit/0bacb341d56957883cf9dba5960ada75716752ba)
+   and its printability and motion review guidance. Use the already planned
+   task-completion benchmark with both local and hosted models, schema size,
+   call counts, errors and compatibility as measures. Retain the existing
+   catalog and treat hard requirements for design briefs or machine-specific
+   file paths as optional guidance, not global gates.
+8. **S-M evaluation, L implementation: GUI interaction and crash diagnostics.** MCP+'s
+   [GuiDriver](https://github.com/Connor9220/freecad-mcp-plus/blob/main/freecad/MCPPlus/guidriver/README.md)
+   operates task panels, commands and allowlisted modal responses, and documents
+   dead Qt wrapper risks and CAM panel cleanup. Evaluate a small internal test
+   harness early for Addon Manager and task-panel regressions; a public MCP GUI
+   surface is a separate, later decision. GUI state, widget lifetime, unexpected
+   dialogs, data loss, platform differences and destructive commands make it a
+   high-maintenance control surface. Its XTest mouse helpers are Linux/X11-specific;
+   the Qt-based driver is documented as cross-platform but has not been verified
+   here. Separately, consider blwfish's
+   last-operation crash marker with opt-in, bounded and redacted metadata;
+   do not copy its automatic recovery-file deletion behavior.
+9. **M-L: multiple FreeCAD instances and packaging convenience.**
+   [blwfish](https://github.com/blwfish/freecad-mcp) describes per-instance
+   discovery for GUI and headless workers. Evaluate explicit instance selection
+   and authenticated, stale-safe discovery for testing multiple FreeCAD versions;
+   current fixed-port pairing must not accidentally connect to the wrong instance.
+   [CREATeNG](https://github.com/CREATeNG/freecad-mcp-bridge) also offers a
+   Claude Desktop extension; assess a supported optional bundle without replacing
+   the separate authenticated bridge and published server.
+
+#### Fork and related-project disposition
+
+- [MCP+](https://github.com/Connor9220/freecad-mcp-plus) diverged from upstream
+  `bde407c`; its main feature commit is
+  [`2af0749`](https://github.com/Connor9220/freecad-mcp-plus/commit/2af07490df).
+  It adds CAM review, GUI driving, job paging and status. Its own documentation
+  credits neka-nat and CREATeNG. It also carries older installation, Qt,
+  screenshot and PartDesign fixes; compare behavior with current `main` rather
+  than assuming its older fixes remain missing. Its token security choices are
+  not a reason to weaken this project's pairing and loopback controls.
+- [pepijndevos](https://github.com/pepijndevos/freecad-addon-robust-mcp-server)
+  extends the closed PR #112 design with solver diagnostics, console capture,
+  feature views, variable-dependency checks and progressive guides; see the
+  existing PR #112 backlog and items 2, 5 and 7 above.
+- [borisyich](https://github.com/borisyich/freecad-addon-robust-mcp-server)
+  has sketch attachment, hole, inspection, screenshot and validation changes.
+  External-geometry and symmetric-property problems overlap PRs #101 and #100;
+  separately reproduce hole and attachment edge cases before proposing fixes.
+- [rich-weight](https://github.com/rich-weight/freecad-robust-mcp) and
+  [Andrea-Bruno](https://github.com/Andrea-Bruno/freecad-addon-robust-mcp-server)
+  pursued compatibility, screenshot, pocket and installation fixes. The current
+  plan already records their successors in PRs #100, #101, #123, #160 and
+  #164; verify any remaining edge cases rather than duplicate completed work.
+- [LordBoos](https://github.com/LordBoos/freecad-addon-robust-mcp-server)
+  includes Windows startup, source-build and compatibility work. PR #165 and
+  subsequent packaging work overlap; separately verify source archives without
+  `.git` and the clean Windows user workflow. [heluca](https://github.com/heluca/freecad-addon-robust-mcp-server)
+  migrated to a different FastMCP package and adjusted imports; the current
+  server's MCP SDK migration and workbench import fixes already address related
+  problems, so no package replacement is proposed.
+- [thopman](https://github.com/thopman/freecad-addon-robust-mcp-server) has the
+  DoF lead above and an external-geometry fix superseded by PR #101.
+  [hedestructor](https://github.com/hedestructor/freecad-addon-robust-mcp-server)
+  adds an application-specific CAD workflow, useful as a possible evaluation
+  example rather than a general-purpose feature.
+- Of the original comparison projects, [neka-nat](https://github.com/neka-nat/freecad-mcp)
+  now documents long jobs, isolated headless execution and FEM. Consider FEM
+  only after a concrete user workflow and compatibility review. The current
+  [jango](https://github.com/jango-blockchained/mcp-freecad),
+  [contextform](https://github.com/contextform/freecad-mcp),
+  [ATOI-Ming](https://github.com/ATOI-Ming/FreeCAD-MCP), and
+  [bonninr](https://github.com/bonninr/freecad_mcp) material did not establish
+  a new higher-priority capability beyond the items above. The older comparison
+  contains historical claims and should not be used as a current feature matrix.
+- [seansackowitz](https://github.com/seansackowitz/mcp-freecad) makes screenshots
+  explicit and provides compact typed operations. This project's screenshots
+  are already explicit; use its approach as a benchmark input, not evidence that
+  a large catalog inherently costs a particular number of tokens in all clients.
+
+Create separately scoped issues only after confirming the behavior and value of
+each candidate. Record source revisions, contributor credit, compatibility,
+security tradeoffs and acceptance tests in each implementation proposal.
 
 ## Codebase map
 
@@ -953,6 +1936,11 @@ tag candidate
 
 ## Staged implementation roadmap
 
+**Historical roadmap:** Phases 0-4 were written before the stable `0.7.0`
+tags and PyPI publication. Use the current priority list to reconcile completed
+release work and remaining acceptance evidence before treating any historical
+phase item as outstanding.
+
 ### Phase 0: Record release policy and threat model
 
 **Goal:** Make product boundaries and trust assumptions explicit before changing
@@ -1109,6 +2097,10 @@ contract is explicit, and no P0/P1 release findings remain.
 - [ ] Partial-release recovery runbook has been exercised in a dry run.
 
 ## Recommended next work session
+
+**Historical session plan from the RC4 cycle.** Use the current
+[research-informed priorities](#research-informed-priorities) instead; retain
+the following as evidence of checks that may still need reconciliation.
 
 1. Complete hands-on RC4 testing with both published components, including
    installation into each intended FreeCAD profile, pairing, representative CAD
