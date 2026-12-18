@@ -1,0 +1,103 @@
+"""Run one of two isolated GUI bridges through two real status refreshes."""
+
+import json
+import os
+import traceback
+from pathlib import Path
+
+from PySide import QtCore
+
+profile = Path(os.environ["FREECAD_USER_DATA"])
+peer = Path(os.environ["MCP_TEST_PEER"])
+window = FreeCADGui.getMainWindow()  # noqa: F821
+message = "Unrelated FreeCAD status"
+ticks = 0
+plugin = None
+
+
+def finish(error=""):
+    """Stop this instance only and report any failure to pytest."""
+    try:
+        if plugin is not None:
+            plugin.stop()
+        if not error and window.statusBar().currentMessage() != message:
+            raise AssertionError("Shutdown cleared the status message")
+    except Exception:
+        error = traceback.format_exc()
+    finally:
+        (profile / "result.json").write_text(json.dumps(error))
+        window.close()
+
+
+def tick():
+    """Verify the other process has started while this one is still running."""
+    global ticks
+    try:
+        if not (peer / "ready").exists():
+            return
+        if not plugin.is_running or window.statusBar().currentMessage() != message:
+            raise AssertionError("Lost the bridge or status message during refresh")
+        ticks += 1
+        if ticks == 2:
+            QtCore.QTimer.singleShot(0, finish)
+    except Exception:
+        finish(traceback.format_exc())
+
+
+def check_conflict(server):
+    """A second instance must release its GUI timers when both ports are busy."""
+    socket_port, xmlrpc_port = json.loads((peer / "ready").read_text())
+    duplicate = server.FreecadMCPPlugin(
+        host="127.0.0.1", port=socket_port, xmlrpc_port=xmlrpc_port
+    )
+    try:
+        duplicate.start()
+    except RuntimeError as exc:
+        if "JSON-RPC" not in str(exc) or "XML-RPC" not in str(exc):
+            raise
+        if (
+            duplicate.is_running
+            or duplicate._timer is not None
+            or duplicate._status_timer is not None
+        ):
+            raise AssertionError("Failed bridge left GUI timers running") from exc
+    else:
+        duplicate.stop()
+        raise AssertionError("A second bridge captured an occupied port")
+
+
+def begin():
+    """Start both listeners on ephemeral ports and watch the real Qt timer."""
+    global plugin
+    try:
+        from freecad.RobustMCPBridge.freecad_mcp_bridge import server
+
+        data = Path(FreeCAD.getUserAppDataDir()).resolve()  # noqa: F821
+        if data != profile.resolve() or not Path(
+            server.__file__
+        ).resolve().is_relative_to(data):
+            raise AssertionError("FreeCAD loaded an unexpected profile or bridge")
+        if os.environ["MCP_TEST_ROLE"] == "second":
+            if not (peer / "ready").exists():
+                QtCore.QTimer.singleShot(100, begin)
+                return
+            check_conflict(server)
+        plugin = server.FreecadMCPPlugin(host="127.0.0.1", port=0, xmlrpc_port=0)
+        plugin.start()
+        if plugin._timer is None:
+            raise AssertionError("No GUI queue timer")
+        ports = [
+            plugin._socket_server.sockets[0].getsockname()[1],
+            plugin._xmlrpc_server.server_address[1],
+        ]
+        window.statusBar().showMessage(message)
+        plugin._status_timer.timeout.connect(tick)
+        pending = profile / "pending"
+        pending.write_text(json.dumps(ports))
+        pending.replace(profile / "ready")
+    except Exception:
+        finish(traceback.format_exc())
+
+
+QtCore.QTimer.singleShot(3000, begin)
+QtCore.QTimer.singleShot(45000, lambda: finish("Peer or status timer timed out"))

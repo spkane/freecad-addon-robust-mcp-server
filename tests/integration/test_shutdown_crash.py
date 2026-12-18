@@ -44,6 +44,7 @@ import subprocess
 import sys
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,18 @@ crashExitCodes = {
     128 + sigSegv,  # 139 - shell convention for SIGSEGV
     128 + sigAbrt,  # 134 - shell convention for SIGABRT
 }
+
+
+def _gui_profile(profile: Path) -> dict[str, str]:
+    """Keep installed add-ons out of tests even when macOS ignores HOME."""
+    return {
+        **os.environ,
+        "HOME": str(profile),
+        "FREECAD_USER_HOME": str(profile),
+        "FREECAD_USER_DATA": str(profile),
+        "FREECAD_USER_TEMP": str(profile),
+        "FREECAD_MCP_TESTING": "1",
+    }
 
 
 def _is_freecad_process_running() -> bool:
@@ -287,7 +300,7 @@ class TestShutdownCrash:
 
     @pytest.fixture(autouse=True)
     def check_no_existing_freecad(self) -> None:
-        """Skip if FreeCAD is already running (would cause initApplication crash)."""
+        """Keep standalone tests separate from existing user sessions and ports."""
         if _is_freecad_process_running():
             pytest.skip(
                 "A FreeCAD process is already running. "
@@ -423,9 +436,7 @@ class TestShutdownCrash:
             encoding="utf-8",
         )
         env = {
-            **os.environ,
-            "HOME": str(tmp_path),
-            "FREECAD_MCP_TESTING": "1",
+            **_gui_profile(tmp_path),
             "MCP_IMPORT_RESULT": str(result_path),
         }
         result = subprocess.run(  # noqa: S603 - discovered FreeCAD binary
@@ -510,9 +521,7 @@ class TestShutdownCrash:
             encoding="utf-8",
         )
         env = {
-            **os.environ,
-            "HOME": str(tmp_path),
-            "FREECAD_MCP_TESTING": "1",
+            **_gui_profile(tmp_path),
             "MCP_TEST_ADDON": str(addon),
             "MCP_TEST_RESULT": str(result_path),
         }
@@ -539,6 +548,49 @@ class TestShutdownCrash:
         assert all(Path(path).is_relative_to(addon) for path in loaded.values())
         assert (addon / "package.xml").is_file()
 
+    def test_concurrent_gui_status_refresh(
+        self, freecad_binary: str, tmp_path: Path
+    ) -> None:
+        """Two real GUIs must preserve unrelated messages and exit cleanly."""
+        root = Path(__file__).resolve().parents[2]
+        macro = root / "tests" / "fixtures" / "freecad_gui_concurrent.FCMacro"
+        profiles = [tmp_path / "first", tmp_path / "second"]
+
+        def run(profile: Path, peer: Path) -> None:
+            addon = profile / "Mod" / "MCP"
+            shutil.copytree(root / "freecad", addon / "freecad")
+            result = subprocess.run(  # noqa: S603 - discovered FreeCAD binary
+                [
+                    freecad_binary,
+                    "--user-cfg",
+                    str(profile / "user.cfg"),
+                    "--system-cfg",
+                    str(profile / "system.cfg"),
+                    "--module-path",
+                    str(addon),
+                    str(macro),
+                ],
+                env={
+                    **_gui_profile(profile),
+                    "MCP_TEST_PEER": str(peer),
+                    "MCP_TEST_ROLE": profile.name,
+                    "FREECAD_BRIDGE_CLIENT_ID": secrets.token_hex(16),
+                    "FREECAD_BRIDGE_SECRET": secrets.token_hex(32),
+                },
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=75,
+                check=False,
+            )
+            assert result.returncode == 0, (profile.name, result.returncode)
+            error = json.loads((profile / "result.json").read_text())
+            assert not error, error
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(run, profiles, reversed(profiles)))
+        ports = [json.loads((p / "ready").read_text()) for p in profiles]
+        assert len(set(ports[0] + ports[1])) == 4
+
     def test_gui_workbench_autostart_and_clean_shutdown(
         self, freecad_binary: str, tmp_path: Path
     ) -> None:
@@ -552,9 +604,7 @@ class TestShutdownCrash:
                 probe.bind(("127.0.0.1", 0))
                 ports.append(probe.getsockname()[1])
         env = {
-            **os.environ,
-            "HOME": str(tmp_path),
-            "FREECAD_MCP_TESTING": "1",
+            **_gui_profile(tmp_path),
             "FREECAD_BRIDGE_CLIENT_ID": secrets.token_hex(16),
             "FREECAD_BRIDGE_SECRET": secrets.token_hex(32),
             "MCP_TEST_REPO": str(root),
