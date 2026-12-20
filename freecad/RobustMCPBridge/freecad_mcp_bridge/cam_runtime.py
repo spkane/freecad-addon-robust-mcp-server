@@ -2319,13 +2319,17 @@ def _compare_with_model(
             "found": bool(gouges),
             "points": len(gouges),
             "area_mm2": round(len(gouges) * step * step, 2),
-            "max_depth": round(gouges[0][2], 3) if gouges else 0.0,
+            "max_depth": round(float(gouges[0][2]), 3) if gouges else 0.0,
             "worst": [
-                {"x": round(x, 2), "y": round(y, 2), "depth": round(d, 3)}
+                {
+                    "x": round(float(x), 2),
+                    "y": round(float(y), 2),
+                    "depth": round(float(d), 3),
+                }
                 for x, y, d in gouges[:10]
             ],
         },
-        "material_left_on_part_max": round(max(left_max, 0.0), 3),
+        "material_left_on_part_max": round(float(max(left_max, 0.0)), 3),
     }
 
 

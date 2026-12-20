@@ -547,6 +547,23 @@ async def test_simulate_full_circles(tools: Tools, doc: str, bare: bool) -> None
     assert result["removed_volume"] > 150
 
 
+async def test_simulate_reports_gouge(tools: Tools, doc: str) -> None:
+    """A cut into the part is reported with its worst locations."""
+    setup = await _job_with_tools(tools, doc)
+    gcode = ["G0 Z5", "G0 X30 Y5", "G1 Z-1 F150", "G1 X50 F600", "G0 Z5"]
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    result = await tools["cam_simulate"](doc_name=doc, resolution=0.5)
+    gouge = result["model_check"]["gouge"]
+    assert gouge["found"] is True
+    assert gouge["max_depth"] == pytest.approx(1, abs=0.3)
+    assert all(isinstance(w["depth"], float) for w in gouge["worst"])
+
+
 @pytest.mark.parametrize("dressup_type", ["LeadInOut", "RampEntry", "Dogbone"])
 async def test_more_dressups(
     tools: Tools, doc: str, caps: dict[str, Any], dressup_type: str
