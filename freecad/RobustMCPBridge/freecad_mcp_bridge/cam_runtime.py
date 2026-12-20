@@ -2369,6 +2369,11 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
     t0 = time.time()
     sim = PathSimulator.PathSim()
     sim.BeginSimulation(stock, res)
+    # the voxel grid is rounded up to whole cells, so it holds a little more
+    # than the stock: measure the uncut grid and take removal from that
+    uncut_outer, uncut_inner = sim.GetResultMesh()
+    uncut = Mesh.Mesh(uncut_outer)
+    uncut.addMesh(uncut_inner)
     rot = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 0)  # as FreeCAD's simulator
     pos = FreeCAD.Placement(FreeCAD.Vector(0, 0, sb.ZMax), rot)
     for op, tc in ops:
@@ -2383,12 +2388,13 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
     result = Mesh.Mesh(outer)
     result.addMesh(inner)
     sim_time = time.time() - t0
+    removed = uncut.Volume - result.Volume
     out: dict[str, Any] = {
         "operations": [op.Label for op, _tc in ops],
         "resolution": round(res, 4),
         "stock_volume": round(stock.Volume, 2),
-        "remaining_volume": round(result.Volume, 2),
-        "removed_volume": round(stock.Volume - result.Volume, 2),
+        "remaining_volume": round(stock.Volume - removed, 2),
+        "removed_volume": round(removed, 2),
         "simulation_seconds": round(sim_time, 2),
         "notes": [
             "Voxel simulation seen from above: material is removed along Z only "
