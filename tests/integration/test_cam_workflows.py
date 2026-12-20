@@ -513,6 +513,40 @@ async def test_simulate(tools: Tools, doc: str) -> None:
     assert result["model_check"]["gouge"]["found"] is False
 
 
+@pytest.mark.parametrize("bare", [False, True], ids=["xyz", "bare"])
+async def test_simulate_full_circles(tools: Tools, doc: str, bare: bool) -> None:
+    """A G3 that ends where it starts cuts a full circle.
+
+    After a move to X49.453 Y19.47 PathSim hands back a position rounded to
+    single precision; the circles must not depend on the sign of that error.
+    A "bare" arc names no X, Y or Z at all (it stays where it is).
+    """
+    setup = await _job_with_tools(tools, doc)
+    circles = (
+        ["G3 X49.453 Y19.47 Z-1 I-2.5 J0 F600", "G3 Z-2 I-2.5 J0", "G3 I-2.5 J0"]
+        if bare
+        else [
+            "G3 X49.453 Y19.47 Z-1 I-2.5 J0 F600",
+            "G3 X49.453 Y19.47 Z-2 I-2.5 J0",
+            "G3 X49.453 Y19.47 Z-2 I-2.5 J0",
+        ]
+    )
+    gcode = ["G0 Z5", "G0 X49.453 Y19.47", "G1 Z0 F150", *circles, "G0 Z5"]
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    result = await tools["cam_simulate"](
+        doc_name=doc, resolution=0.25, compare_with_model=False
+    )
+    # 4 mm cutter on a 2.5 mm radius: a ring from r 0.5 to 4.5, 3 mm deep from
+    # the stock top (Z1) is about 188 mm3 (a little of it in a hole); only the
+    # plunge (the bug) would be about 38 mm3
+    assert result["removed_volume"] > 150
+
+
 @pytest.mark.parametrize("dressup_type", ["LeadInOut", "RampEntry", "Dogbone"])
 async def test_more_dressups(
     tools: Tools, doc: str, caps: dict[str, Any], dressup_type: str

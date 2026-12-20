@@ -1916,6 +1916,10 @@ def set_operation_order(args: dict[str, Any]) -> dict[str, Any]:
 _MOVES = ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03")
 _CYCLES = ("G73", "G74", "G81", "G82", "G83", "G84", "G85", "G86", "G88", "G89")
 _ARCS = ("G2", "G02", "G3", "G03")
+# An arc that ends where it starts is a full circle. PathSim returns the
+# tool position in single precision, so the start can be a few 1e-6 mm off
+# the commanded end; the sweep must not depend on the sign of that error.
+_FULL_CIRCLE_TOLERANCE = 1e-4  # mm
 
 
 def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
@@ -2160,8 +2164,11 @@ def _sim_arc(sim: Any, pos: Any, cmd: Any, ccw: bool, resolution: float) -> Any:
     cx = pos.Base.x + (cmd.i or 0)
     cy = pos.Base.y + (cmd.j or 0)
     a0 = math.atan2(pos.Base.y - cy, pos.Base.x - cx)
-    da = math.atan2(cmd.y - cy, cmd.x - cx) - a0
-    da = da % (2 * math.pi) if ccw else -((-da) % (2 * math.pi))
+    if math.hypot(cmd.x - pos.Base.x, cmd.y - pos.Base.y) < _FULL_CIRCLE_TOLERANCE:
+        da = 2 * math.pi if ccw else -2 * math.pi  # end == start: a full circle
+    else:
+        da = math.atan2(cmd.y - cy, cmd.x - cx) - a0
+        da = da % (2 * math.pi) if ccw else -((-da) % (2 * math.pi))
     r = math.hypot(cmd.i or 0, cmd.j or 0)
     n = max(1, math.ceil(math.sqrt(r / resolution * da * da)))
     da /= n
@@ -2197,14 +2204,20 @@ def _sim_apply(sim: Any, pos: Any, commands: list[Any], resolution: float) -> An
     moves = _MOVES
     drills = _CYCLES
     first_drill = True
-    for i, cmd in enumerate(commands):
+    for cmd in commands:
         if cmd.Name in moves:
             first_drill = True
             arc = cmd.Name in _ARCS
-            j = i
-            while arc and cmd.z is None:  # arcs inherit Z from earlier moves
-                j -= 1
-                cmd.z = commands[j].z if j >= 0 else 0
+            if arc:
+                # an axis the arc does not name stays where it is (a Command
+                # without e.g. a Z word has no attribute z at all)
+                for axis, value in (
+                    ("X", pos.Base.x),
+                    ("Y", pos.Base.y),
+                    ("Z", pos.Base.z),
+                ):
+                    if axis not in cmd.Parameters:
+                        setattr(cmd, axis.lower(), value)
             if arc and (cmd.k or 0) == 0:
                 ccw = cmd.Name in ("G3", "G03")
                 pos = _sim_arc(sim, pos, cmd, ccw, resolution)
