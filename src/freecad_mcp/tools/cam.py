@@ -1012,7 +1012,10 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         result is compared with the model's top surface on a grid: material
         removed below the part's surface is reported as a gouge, material
         left above it as material_left_on_part_max. Points closer than two
-        grid cells to the part's outline or steps are not judged.
+        grid cells to the part's outline or steps are not judged. Heights
+        are exact to about one voxel: a gouge shallower than
+        model_check.tolerance (1.25 voxels) is not reported; use a finer
+        resolution to look closer.
 
         Args:
             job_name: Job. Optional if the document has exactly one job.
@@ -1028,8 +1031,9 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
 
         Returns:
             Dictionary with operations, resolution, stock/remaining/removed
-            volume, model_check (gouge found, points, area, max depth, worst
-            locations; material_left_on_part_max), result_file, result_object.
+            volume, model_check (tolerance; gouge found, points, area, max
+            depth, worst locations; material_left_on_part_max;
+            model_points_outside_stock), result_file, result_object.
         """
         return await run(
             "simulate",

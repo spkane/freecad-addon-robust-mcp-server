@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+### Fixed
+
+- `cam_simulate` cuts arcs that end where they start as full circles (helical
+  holes were skipped depending on their position), arcs given with `R`, and
+  moves written as `G00`..`G03`. Arcs and drill cycles keep the current value
+  of a word they do not name instead of failing.
+- `cam_simulate` no longer fails with "result contains an unsupported value"
+  when it finds a gouge, and `removed_volume` is measured against the voxel
+  grid (it came out too small, or negative for small jobs).
+- The model check allows for the height accuracy of the voxel result (about
+  one voxel) and reports it as `model_check.tolerance`; it reported gouges
+  that vanished at a finer resolution. Model points outside the stock are
+  counted in `model_points_outside_stock` instead of as cut through.
+- Path summaries include the extent of arcs in `cut_bound_box` and do not
+  warn about rapids below the stock top before the path names a Z.
+
 ## Version 0.8.1 (2026-12-16)
 
 ### Fixed
