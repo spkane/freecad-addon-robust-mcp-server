@@ -1970,9 +1970,14 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
             cut["Y"].append(pos["Y"])
             if "Z" in p:
                 cut["Z"].append(p["Z"])
-            if "R" in p and (retract_r or not z_known):
-                pos["Z"] = p["R"]
-                z_known = True
+            if "R" in p:
+                if retract_r:
+                    pos["Z"] = p["R"]
+                    z_known = True
+                elif z_known:
+                    # G98: back to the height before the cycle, or to R if
+                    # that is higher; unknown stays unknown
+                    pos["Z"] = max(pos["Z"], p["R"])
             continue
         if name in _MOVES:
             start = dict(pos)
@@ -2419,10 +2424,13 @@ def _compare_with_model(
         k = 2
         pad = np.pad(top, k, constant_values=np.nan)
         ok = ~np.isnan(top)
-        # where there is no stock nothing can be judged (not: cut through)
+        # where there is no stock nothing can be judged (not: cut through):
+        # beside the stock, above its top or below its bottom
         gx = (x0 + np.arange(nx) * step)[:, None]
         gy = (y0 + np.arange(ny) * step)[None, :]
         in_stock = (gx >= sb.XMin) & (gx <= sb.XMax) & (gy >= sb.YMin) & (gy <= sb.YMax)
+        with np.errstate(invalid="ignore"):  # NaN: no model there
+            in_stock = in_stock & (top >= sb.ZMin - 1e-6) & (top <= sb.ZMax + 1e-6)
         outside += int((ok & ~in_stock).sum())
         ok &= in_stock
         for dx, dy in ((k, 0), (-k, 0), (0, k), (0, -k)):

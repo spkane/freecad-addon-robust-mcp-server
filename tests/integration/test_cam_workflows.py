@@ -625,6 +625,46 @@ async def test_path_summary_rapid_heights(tools: Tools, doc: str) -> None:
     assert len(warnings[-2]) == 1
 
 
+@pytest.mark.parametrize(("mode", "expected"), [("G98", 0), ("G99", 1)])
+async def test_path_summary_rapid_after_drill(
+    tools: Tools, doc: str, mode: str, expected: int
+) -> None:
+    """After a drill cycle the height is R under G99, unknown under G98."""
+    setup = await _job_with_tools(tools, doc)
+    gcode = [mode, "G81 X8 Y8 Z-3 R-1 F150", "G80", "G0 X20"]
+    op = await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    assert len([w for w in op["path"]["warnings"] if "rapid" in w]) == expected
+
+
+async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
+    """Model surfaces above the stock are counted, not reported as gouges."""
+    setup = await _job_with_tools(tools, doc)
+    await tools["cam_set_stock"](
+        kind="box",
+        size=[64, 44, 7],
+        placement={"base": [-2, -2, -10]},
+        doc_name=doc,
+    )
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": ["G0 Z5", "G0 X5 Y5", "G0 Z5"]},
+    )
+    result = await tools["cam_simulate"](doc_name=doc, resolution=0.5)
+    check = result["model_check"]
+    # the block's top (Z0) is above the stock top (Z-3); the pocket floor
+    # (Z-4) is inside the stock and still judged
+    assert check["model_points_outside_stock"] > 1000
+    assert check["checked_points"] > 100
+    assert check["gouge"]["found"] is False
+
+
 async def test_path_summary_arc_extent(tools: Tools, doc: str) -> None:
     """A full circle counts with its whole extent, not only its end point."""
     setup = await _job_with_tools(tools, doc)
