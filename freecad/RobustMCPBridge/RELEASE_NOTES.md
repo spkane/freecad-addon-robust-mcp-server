@@ -6,8 +6,10 @@
 
 - `cam_simulate` cuts arcs that end where they start as full circles (helical
   holes were skipped depending on their position), arcs given with `R`, and
-  moves written as `G00`..`G03`. Arcs and drill cycles keep the current value
-  of a word they do not name instead of failing.
+  moves written as `G00`..`G03`. Arcs keep the current value of an X, Y or Z
+  word they do not name, drill cycles that of X, Y and R, instead of failing
+  (a drill cycle still needs its Z word). Drill cycles retract to the
+  initial height under G98 and to R under G99.
 - `cam_simulate` no longer fails with "result contains an unsupported value"
   when it finds a gouge, and `removed_volume` is measured against the voxel
   grid (it came out too small, or negative for small jobs).

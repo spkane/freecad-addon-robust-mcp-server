@@ -586,6 +586,45 @@ async def test_simulate_gcode_spellings(
     assert removed[1] == pytest.approx(removed[0], rel=0.02)
 
 
+async def test_simulate_drill_retract_plane(tools: Tools, doc: str) -> None:
+    """After a G98 drill cycle the tool is back at the height before it."""
+    setup = await _job_with_tools(tools, doc)
+    removed = {}
+    for mode in ("G98", "G99"):
+        gcode = [mode, "G0 Z5", "G0 X8 Y8", "G81 Z-3 R-1 F150", "G80", "G1 X28 F600"]
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        result = await tools["cam_simulate"](
+            doc_name=doc,
+            operations=[op["name"]],
+            resolution=0.25,
+            compare_with_model=False,
+        )
+        removed[mode] = result["removed_volume"]
+    # G99 stays at R (Z-1) and the feed move cuts a 20 mm slot; G98 is at Z5
+    assert removed["G99"] > removed["G98"] + 100
+
+
+async def test_path_summary_rapid_heights(tools: Tools, doc: str) -> None:
+    """A first rapid is judged by the Z it names, not by an unknown start."""
+    setup = await _job_with_tools(tools, doc)
+    warnings = {}
+    for z in (5, -2):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": [f"G0 X10 Y10 Z{z}", "G1 X20 F600"]},
+        )
+        warnings[z] = [w for w in op["path"]["warnings"] if "rapid" in w]
+    assert warnings[5] == []
+    assert len(warnings[-2]) == 1
+
+
 async def test_path_summary_arc_extent(tools: Tools, doc: str) -> None:
     """A full circle counts with its whole extent, not only its end point."""
     setup = await _job_with_tools(tools, doc)

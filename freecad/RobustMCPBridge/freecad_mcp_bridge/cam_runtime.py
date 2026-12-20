@@ -1929,6 +1929,7 @@ _MOVE_NAMES = {
 # An arc that ends where it starts is a full circle. Compared on the
 # commanded positions; the tolerance only covers arithmetic noise.
 _FULL_CIRCLE_TOLERANCE = 1e-6  # mm
+_PLANES = ("G17", "G18", "G19")
 
 
 def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
@@ -1949,12 +1950,15 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
     if job is not None and job.Stock is not None:
         stock_top = job.Stock.Shape.BoundBox.ZMax
     retract_r = False  # G98 (back to the initial Z) unless G99 is active
+    plane = "G17"  # arcs lie in the XY plane unless G18/G19 is active
     for c in cmds:
         name = c.Name
         counts[name] = counts.get(name, 0) + 1
         p = c.Parameters
         if name in ("G98", "G99"):
             retract_r = name == "G99"
+        if name in _PLANES:
+            plane = name
         if "F" in p and name not in ("G0", "G00"):  # G0 carries the rapid rate
             feeds.add(round(p["F"] * 60.0, 3))  # Path stores mm/s
         if name in _CYCLES:
@@ -1977,18 +1981,22 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
                     pos[k] = p[k]
             if name in ("G0", "G00"):
                 moved_xy = start["X"] != pos["X"] or start["Y"] != pos["Y"]
-                low = min(start["Z"], pos["Z"])
+                # heights this rapid is known to pass: its start once the
+                # path has named a Z, and its end if it names one
+                heights = [start["Z"]] if z_known else []
+                if "Z" in p:
+                    heights.append(pos["Z"])
                 if (
                     stock_top is not None
-                    and z_known
                     and moved_xy
-                    and low < stock_top - 1e-6
+                    and heights
+                    and min(heights) < stock_top - 1e-6
                 ):
                     rapid_low += 1
             else:
                 for k in "XYZ":
                     cut[k].append(pos[k])
-                if name in _ARCS and not p.get("K"):
+                if name in _ARCS and plane == "G17" and "K" not in p:
                     # an arc reaches further than its end points
                     with suppress(ValueError):
                         for x, y in _arc_extremes(
@@ -2272,15 +2280,21 @@ def _sim_arc(
     return pos
 
 
-def _sim_drill(sim: Any, pos: Any, hole: list[float], r: float, first: bool) -> Any:
-    """A drill cycle as moves: (to R,) over the hole, down, back to R."""
+def _sim_drill(
+    sim: Any, pos: Any, hole: list[float], r: float, retract: float, first: bool
+) -> Any:
+    """A drill cycle as moves: (to R,) over the hole, down, back up.
+
+    It retracts to R, or with G98 to the height before the cycles if that
+    is higher.
+    """
     import Path
 
     x, y, z = hole
     steps = [Path.Command("G0", {"Z": r})] if first else []
     steps.append(Path.Command("G0", {"X": x, "Y": y, "Z": r}))
     steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": z}))
-    steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": r}))
+    steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": retract}))
     for s in steps:
         pos = sim.ApplyCommand(pos, s)
     return pos
@@ -2295,13 +2309,21 @@ def _sim_apply(sim: Any, pos: Any, commands: list[Any], resolution: float) -> An
     """
     first_drill = True
     cur = [pos.Base.x, pos.Base.y, pos.Base.z]
+    plane = "G17"
+    retract_r = False  # G98 (back to the initial Z) unless G99 is active
+    initial_z = cur[2]  # the height before a series of drill cycles
+    modal_r: float | None = None
     for cmd in commands:
         words = cmd.Parameters
+        if cmd.Name in _PLANES:
+            plane = cmd.Name
+        if cmd.Name in ("G98", "G99"):
+            retract_r = cmd.Name == "G99"
         name = _MOVE_NAMES.get(cmd.Name)
         if name:
             first_drill = True
             end = [words.get(axis, cur[n]) for n, axis in enumerate("XYZ")]
-            if name in ("G2", "G3") and not words.get("K"):
+            if name in ("G2", "G3") and plane == "G17" and "K" not in words:
                 pos = _sim_arc(sim, pos, cur, end, cmd, name == "G3", resolution)
             else:
                 cmd.Name = name  # PathSim knows G0..G3 only, not G00..G03
@@ -2312,11 +2334,15 @@ def _sim_apply(sim: Any, pos: Any, commands: list[Any], resolution: float) -> An
         if cmd.Name in _CYCLES:
             if "Z" not in words:
                 raise ValueError(f"Drill cycle {cmd.toGCode()} has no Z word")
+            if first_drill:
+                initial_z = cur[2]
+                modal_r = None
+            modal_r = words.get("R", modal_r if modal_r is not None else cur[2])
             hole = [words.get("X", cur[0]), words.get("Y", cur[1]), words["Z"]]
-            r = words.get("R", cur[2])
-            pos = _sim_drill(sim, pos, hole, r, first_drill)
+            retract = modal_r if retract_r else max(initial_z, modal_r)
+            pos = _sim_drill(sim, pos, hole, modal_r, retract, first_drill)
             first_drill = False
-            cur = [hole[0], hole[1], r]
+            cur = [hole[0], hole[1], retract]
     return pos
 
 
@@ -2497,7 +2523,8 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
         "operations": [op.Label for op, _tc in ops],
         "resolution": round(res, 4),
         "stock_volume": round(stock.Volume, 2),
-        "remaining_volume": round(stock.Volume - removed, 2),
+        # the voxel grid holds a little more than the stock: never below 0
+        "remaining_volume": round(max(stock.Volume - removed, 0.0), 2),
         "removed_volume": round(removed, 2),
         "simulation_seconds": round(sim_time, 2),
         "notes": [
