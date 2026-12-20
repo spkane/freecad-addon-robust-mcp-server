@@ -1932,6 +1932,50 @@ _FULL_CIRCLE_TOLERANCE = 1e-6  # mm
 _PLANES = ("G17", "G18", "G19")
 
 
+class _DrillSeries:
+    """Retract heights of a series of drill cycles (G81 ... until G80 or a move).
+
+    One place for the rules, used by the path summary and the simulation:
+    R is modal within a series; under G99 a cycle ends at R, under G98 at
+    the height before the series, or at R if that is higher. A height that
+    is not known is None.
+    """
+
+    def __init__(self) -> None:
+        self.retract_r = False  # G98 unless G99 is active
+        self.active = False
+        self.initial_z: float | None = None
+        self.r: float | None = None
+
+    def mode(self, name: str) -> None:
+        """Note a G98 or G99 command."""
+        if name in ("G98", "G99"):
+            self.retract_r = name == "G99"
+
+    def end(self) -> None:
+        """A move or G80 ends the series."""
+        self.active = False
+
+    def cycle(
+        self, z_before: float | None, words: dict[str, float]
+    ) -> tuple[bool, float | None, float | None]:
+        """One cycle: (first of its series, R, the height it ends at)."""
+        first = not self.active
+        if first:
+            self.active = True
+            self.initial_z = z_before
+            self.r = None
+        if "R" in words:
+            self.r = words["R"]
+        elif self.r is None:
+            self.r = z_before  # no R word yet: the cycle starts where the tool is
+        if self.retract_r or self.r is None:
+            return first, self.r, self.r
+        if self.initial_z is None:
+            return first, self.r, None
+        return first, self.r, max(self.initial_z, self.r)
+
+
 def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
     op: Any, job: Any = None, gcode_lines: int = 0
 ) -> dict[str, Any]:
@@ -1949,14 +1993,15 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
     stock_top = None
     if job is not None and job.Stock is not None:
         stock_top = job.Stock.Shape.BoundBox.ZMax
-    retract_r = False  # G98 (back to the initial Z) unless G99 is active
+    drills = _DrillSeries()
     plane = "G17"  # arcs lie in the XY plane unless G18/G19 is active
     for c in cmds:
         name = c.Name
         counts[name] = counts.get(name, 0) + 1
         p = c.Parameters
-        if name in ("G98", "G99"):
-            retract_r = name == "G99"
+        drills.mode(name)
+        if name == "G80":
+            drills.end()
         if name in _PLANES:
             plane = name
         if "F" in p and name not in ("G0", "G00"):  # G0 carries the rapid rate
@@ -1970,16 +2015,13 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
             cut["Y"].append(pos["Y"])
             if "Z" in p:
                 cut["Z"].append(p["Z"])
-            if "R" in p:
-                if retract_r:
-                    pos["Z"] = p["R"]
-                    z_known = True
-                elif z_known:
-                    # G98: back to the height before the cycle, or to R if
-                    # that is higher; unknown stays unknown
-                    pos["Z"] = max(pos["Z"], p["R"])
+            _first, _r, z_after = drills.cycle(pos["Z"] if z_known else None, p)
+            z_known = z_after is not None
+            if z_after is not None:
+                pos["Z"] = z_after
             continue
         if name in _MOVES:
+            drills.end()
             start = dict(pos)
             for k in "XYZ":
                 if k in p:
@@ -2305,28 +2347,26 @@ def _sim_drill(
     return pos
 
 
-def _sim_apply(sim: Any, pos: Any, commands: list[Any], resolution: float) -> Any:
+def _sim_apply(
+    sim: Any, pos: Any, cur: list[float], commands: list[Any], resolution: float
+) -> tuple[Any, list[float]]:
     """Feed one operation's commands to PathSim like FreeCAD's simulator.
 
-    XY arcs become short G1 moves, drill cycles become moves. The commanded
-    position is tracked here in double precision; a word a command does not
-    name keeps its value (modal).
+    XY arcs become short G1 moves, drill cycles become moves. cur is the
+    commanded position in double precision; it is tracked here and handed
+    on to the next operation, because the position PathSim returns is in
+    single precision. A word a command does not name keeps its value.
     """
-    first_drill = True
-    cur = [pos.Base.x, pos.Base.y, pos.Base.z]
     plane = "G17"
-    retract_r = False  # G98 (back to the initial Z) unless G99 is active
-    initial_z = cur[2]  # the height before a series of drill cycles
-    modal_r: float | None = None
+    drills = _DrillSeries()
     for cmd in commands:
         words = cmd.Parameters
         if cmd.Name in _PLANES:
             plane = cmd.Name
-        if cmd.Name in ("G98", "G99"):
-            retract_r = cmd.Name == "G99"
+        drills.mode(cmd.Name)
         name = _MOVE_NAMES.get(cmd.Name)
         if name:
-            first_drill = True
+            drills.end()
             end = [words.get(axis, cur[n]) for n, axis in enumerate("XYZ")]
             if name in ("G2", "G3") and plane == "G17" and "K" not in words:
                 pos = _sim_arc(sim, pos, cur, end, cmd, name == "G3", resolution)
@@ -2335,20 +2375,18 @@ def _sim_apply(sim: Any, pos: Any, commands: list[Any], resolution: float) -> An
                 pos = sim.ApplyCommand(pos, cmd)
             cur = end
         if cmd.Name == "G80":
-            first_drill = True
+            drills.end()
         if cmd.Name in _CYCLES:
             if "Z" not in words:
                 raise ValueError(f"Drill cycle {cmd.toGCode()} has no Z word")
-            if first_drill:
-                initial_z = cur[2]
-                modal_r = None
-            modal_r = words.get("R", modal_r if modal_r is not None else cur[2])
+            first, r, retract = drills.cycle(cur[2], words)
+            # the height is always known here, so neither is None
+            r = cur[2] if r is None else r
+            retract = r if retract is None else retract
             hole = [words.get("X", cur[0]), words.get("Y", cur[1]), words["Z"]]
-            retract = modal_r if retract_r else max(initial_z, modal_r)
-            pos = _sim_drill(sim, pos, hole, modal_r, retract, first_drill)
-            first_drill = False
+            pos = _sim_drill(sim, pos, hole, r, retract, first)
             cur = [hole[0], hole[1], retract]
-    return pos
+    return pos, cur
 
 
 def _height_grid(mesh: Any, x0: float, y0: float, step: float, nx: int, ny: int) -> Any:
@@ -2514,14 +2552,14 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
     uncut.addMesh(uncut_inner)
     rot = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 0)  # as FreeCAD's simulator
     pos = FreeCAD.Placement(FreeCAD.Vector(0, 0, sb.ZMax), rot)
+    cur = [0.0, 0.0, sb.ZMax]  # the commanded position, carried across operations
     for op, tc in ops:
         shape = tc.Tool.Shape
         if shape.isNull() or not shape.isValid():
             raise ValueError(f"Tool shape of {tc.Label} is invalid")
         sim.SetToolShape(shape, 0.05 * res / (0.01 * maxlen))  # GUI: 0.05*accuracy
-        pos = _sim_apply(
-            sim, pos, list(PathUtils.getPathWithPlacement(op).Commands), res
-        )
+        commands = list(PathUtils.getPathWithPlacement(op).Commands)
+        pos, cur = _sim_apply(sim, pos, cur, commands, res)
     outer, inner = sim.GetResultMesh()
     result = Mesh.Mesh(outer)
     result.addMesh(inner)

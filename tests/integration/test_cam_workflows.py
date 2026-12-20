@@ -625,13 +625,39 @@ async def test_path_summary_rapid_heights(tools: Tools, doc: str) -> None:
     assert len(warnings[-2]) == 1
 
 
-@pytest.mark.parametrize(("mode", "expected"), [("G98", 0), ("G99", 1)])
+@pytest.mark.parametrize(
+    ("gcode", "expected"),
+    [
+        # G98 and no Z named before: the height after the cycle is unknown
+        (["G98", "G81 X8 Y8 Z-3 R-1 F150", "G80", "G0 X20"], 0),
+        # G99: the cycle ends at R, below the stock top
+        (["G99", "G81 X8 Y8 Z-3 R-1 F150", "G80", "G0 X20"], 1),
+        # R is modal: the G99 cycle without an R word ends at R-1 too
+        (
+            ["G98", "G81 X8 Y8 Z-3 R-1 F150", "G99", "G81 X12 Y8 Z-3", "G80", "G0 X20"],
+            1,
+        ),
+        # G98 goes back to the height before the series (Z-2), or R if higher
+        (
+            [
+                "G98",
+                "G0 Z-2",
+                "G81 X8 Y8 Z-5 R5",
+                "G81 X12 Y8 Z-5 R-1",
+                "G80",
+                "G0 X20",
+            ],
+            1,
+        ),
+        (["G98", "G0 Z5", "G81 X8 Y8 Z-5 R-1 F150", "G80", "G0 X20"], 0),
+    ],
+    ids=["g98-unknown", "g99", "modal-r", "series-initial", "g98-known"],
+)
 async def test_path_summary_rapid_after_drill(
-    tools: Tools, doc: str, mode: str, expected: int
+    tools: Tools, doc: str, gcode: list[str], expected: int
 ) -> None:
-    """After a drill cycle the height is R under G99, unknown under G98."""
+    """The rapid after drill cycles is judged by the height they end at."""
     setup = await _job_with_tools(tools, doc)
-    gcode = [mode, "G81 X8 Y8 Z-3 R-1 F150", "G80", "G0 X20"]
     op = await tools["cam_add_operation"](
         op_type="Custom",
         doc_name=doc,
@@ -639,6 +665,26 @@ async def test_path_summary_rapid_after_drill(
         properties={"Gcode": gcode},
     )
     assert len([w for w in op["path"]["warnings"] if "rapid" in w]) == expected
+
+
+async def test_simulate_full_circle_starts_operation(tools: Tools, doc: str) -> None:
+    """A full circle as an operation's first move starts where the last ended."""
+    setup = await _job_with_tools(tools, doc)
+    for gcode in (
+        ["G0 Z5", "G0 X49.453 Y19.47", "G1 Z0 F150"],
+        ["G3 X49.453 Y19.47 Z-1 I-2.5 J0 F600", "G0 Z5"],
+    ):
+        await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+    result = await tools["cam_simulate"](
+        doc_name=doc, resolution=0.25, compare_with_model=False
+    )
+    # the plunge alone is about 13 mm3, with the circle about 90
+    assert result["removed_volume"] > 60
 
 
 async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
