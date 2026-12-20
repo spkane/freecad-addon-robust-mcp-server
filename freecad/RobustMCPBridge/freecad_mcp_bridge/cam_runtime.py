@@ -2347,22 +2347,36 @@ def _sim_drill(
     return pos
 
 
+class _SimState:
+    """What carries over from one operation to the next in a simulation.
+
+    cur is the commanded position in double precision (the position PathSim
+    returns is in single precision); plane and the drill mode (G98/G99) are
+    modal in G-code and stay as the last operation left them.
+    """
+
+    def __init__(self, cur: list[float]) -> None:
+        self.cur = cur
+        self.plane = "G17"
+        self.drills = _DrillSeries()
+
+
 def _sim_apply(
-    sim: Any, pos: Any, cur: list[float], commands: list[Any], resolution: float
-) -> tuple[Any, list[float]]:
+    sim: Any, pos: Any, state: _SimState, commands: list[Any], resolution: float
+) -> Any:
     """Feed one operation's commands to PathSim like FreeCAD's simulator.
 
-    XY arcs become short G1 moves, drill cycles become moves. cur is the
-    commanded position in double precision; it is tracked here and handed
-    on to the next operation, because the position PathSim returns is in
-    single precision. A word a command does not name keeps its value.
+    XY arcs become short G1 moves, drill cycles become moves. A word a
+    command does not name keeps its value; state is updated in place.
     """
-    plane = "G17"
-    drills = _DrillSeries()
+    cur = state.cur
+    drills = state.drills
+    drills.end()  # a series of drill cycles does not reach into the next operation
     for cmd in commands:
         words = cmd.Parameters
         if cmd.Name in _PLANES:
-            plane = cmd.Name
+            state.plane = cmd.Name
+        plane = state.plane
         drills.mode(cmd.Name)
         name = _MOVE_NAMES.get(cmd.Name)
         if name:
@@ -2386,7 +2400,8 @@ def _sim_apply(
             hole = [words.get("X", cur[0]), words.get("Y", cur[1]), words["Z"]]
             pos = _sim_drill(sim, pos, hole, r, retract, first)
             cur = [hole[0], hole[1], retract]
-    return pos, cur
+        state.cur = cur
+    return pos
 
 
 def _height_grid(mesh: Any, x0: float, y0: float, step: float, nx: int, ny: int) -> Any:
@@ -2552,14 +2567,14 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
     uncut.addMesh(uncut_inner)
     rot = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 0)  # as FreeCAD's simulator
     pos = FreeCAD.Placement(FreeCAD.Vector(0, 0, sb.ZMax), rot)
-    cur = [0.0, 0.0, sb.ZMax]  # the commanded position, carried across operations
+    state = _SimState([0.0, 0.0, sb.ZMax])
     for op, tc in ops:
         shape = tc.Tool.Shape
         if shape.isNull() or not shape.isValid():
             raise ValueError(f"Tool shape of {tc.Label} is invalid")
         sim.SetToolShape(shape, 0.05 * res / (0.01 * maxlen))  # GUI: 0.05*accuracy
         commands = list(PathUtils.getPathWithPlacement(op).Commands)
-        pos, cur = _sim_apply(sim, pos, cur, commands, res)
+        pos = _sim_apply(sim, pos, state, commands, res)
     outer, inner = sim.GetResultMesh()
     result = Mesh.Mesh(outer)
     result.addMesh(inner)

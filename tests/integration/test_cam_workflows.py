@@ -687,6 +687,31 @@ async def test_simulate_full_circle_starts_operation(tools: Tools, doc: str) -> 
     assert result["removed_volume"] > 60
 
 
+async def test_simulate_drill_mode_across_operations(tools: Tools, doc: str) -> None:
+    """G99 set in one operation still holds for drill cycles in the next."""
+    setup = await _job_with_tools(tools, doc)
+    removed = {}
+    for mode in ("G98", "G99"):
+        names = []
+        for gcode in (
+            [mode, "G0 Z5", "G0 X8 Y8"],
+            ["G81 X8 Y8 Z-3 R-1 F150", "G80", "G1 X28 F600"],
+        ):
+            op = await tools["cam_add_operation"](
+                op_type="Custom",
+                doc_name=doc,
+                tool_controller=setup["endmill"]["name"],
+                properties={"Gcode": gcode},
+            )
+            names.append(op["name"])
+        result = await tools["cam_simulate"](
+            doc_name=doc, operations=names, resolution=0.25, compare_with_model=False
+        )
+        removed[mode] = result["removed_volume"]
+    # G99: the tool stays at R (Z-1) and the feed move cuts a slot
+    assert removed["G99"] > removed["G98"] + 100
+
+
 async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
     """Model surfaces above the stock are counted, not reported as gouges."""
     setup = await _job_with_tools(tools, doc)
