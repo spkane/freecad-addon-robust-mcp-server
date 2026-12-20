@@ -712,6 +712,33 @@ async def test_simulate_drill_mode_across_operations(tools: Tools, doc: str) -> 
     assert removed["G99"] > removed["G98"] + 100
 
 
+async def test_simulate_drill_series_across_operations(tools: Tools, doc: str) -> None:
+    """A drill series left open by one operation goes on in the next.
+
+    Under G98 the second cycle goes back to the height before the series
+    (Z-0.5, below the stock top), not to the first cycle's retract (R2):
+    the feed move after it cuts.
+    """
+    setup = await _job_with_tools(tools, doc)
+    names = []
+    for gcode in (
+        ["G98", "G0 Z5", "G0 X8 Y8", "G0 Z-0.5", "G81 X8 Y8 Z-3 R2 F150"],
+        ["G81 X12 Y8 Z-3 R-1", "G80", "G1 X32 F600"],
+    ):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        names.append(op["name"])
+    result = await tools["cam_simulate"](
+        doc_name=doc, operations=names, resolution=0.25, compare_with_model=False
+    )
+    # two holes are about 100 mm3; the 20 mm slot at Z-0.5 adds about 120
+    assert result["removed_volume"] > 170
+
+
 async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
     """Model surfaces above the stock are counted, not reported as gouges."""
     setup = await _job_with_tools(tools, doc)

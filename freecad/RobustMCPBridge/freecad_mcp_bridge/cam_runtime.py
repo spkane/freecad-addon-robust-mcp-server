@@ -2370,8 +2370,7 @@ def _sim_apply(
     command does not name keeps its value; state is updated in place.
     """
     cur = state.cur
-    drills = state.drills
-    drills.end()  # a series of drill cycles does not reach into the next operation
+    drills = state.drills  # an open series of drill cycles goes on (modal)
     for cmd in commands:
         words = cmd.Parameters
         if cmd.Name in _PLANES:
