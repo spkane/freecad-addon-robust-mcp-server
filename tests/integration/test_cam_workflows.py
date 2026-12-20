@@ -547,6 +547,58 @@ async def test_simulate_full_circles(tools: Tools, doc: str, bare: bool) -> None
     assert result["removed_volume"] > 150
 
 
+_SLOT = ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G1 X25 F600", "G0 Z5"]
+_HALF_CIRCLE = ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G2 X25 Y5 I10 J0 F600", "G0 Z5"]
+_PECK = ["G0 Z5", "G81 X8 Y8 Z-3 R2 F150", "G80", "G0 Z5"]
+
+
+@pytest.mark.parametrize(
+    ("reference", "variant"),
+    [
+        (_SLOT, ["G00 Z5", "G00 X5 Y5", "G01 Z0 F150", "G01 X25 F600", "G00 Z5"]),
+        (_HALF_CIRCLE, ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G2 X25 Y5 R10", "G0 Z5"]),
+        (_HALF_CIRCLE, ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G02 X25 I10", "G0 Z5"]),
+        (_PECK, ["G0 Z5", "G0 X8 Y8", "G0 Z2", "G81 Z-3 F150", "G80", "G0 Z5"]),
+    ],
+    ids=["leading-zero", "arc-R", "arc-modal-Y", "drill-modal-XYR"],
+)
+async def test_simulate_gcode_spellings(
+    tools: Tools, doc: str, reference: list[str], variant: list[str]
+) -> None:
+    """The same cut written in another valid way removes the same material."""
+    setup = await _job_with_tools(tools, doc)
+    removed = []
+    for gcode in (reference, variant):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        result = await tools["cam_simulate"](
+            doc_name=doc,
+            operations=[op["name"]],
+            resolution=0.25,
+            compare_with_model=False,
+        )
+        removed.append(result["removed_volume"])
+    assert removed[0] > 10
+    assert removed[1] == pytest.approx(removed[0], rel=0.02)
+
+
+async def test_path_summary_arc_extent(tools: Tools, doc: str) -> None:
+    """A full circle counts with its whole extent, not only its end point."""
+    setup = await _job_with_tools(tools, doc)
+    gcode = ["G0 Z5", "G0 X30 Y20", "G1 Z-1 F150", "G3 X30 Y20 I-5 J0 F600", "G0 Z5"]
+    op = await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    assert op["path"]["cut_bound_box"][:4] == pytest.approx([20, 30, 15, 25])
+
+
 async def test_simulate_reports_gouge(tools: Tools, doc: str) -> None:
     """A cut into the part is reported with its worst locations."""
     setup = await _job_with_tools(tools, doc)

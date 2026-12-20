@@ -1916,10 +1916,19 @@ def set_operation_order(args: dict[str, Any]) -> dict[str, Any]:
 _MOVES = ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03")
 _CYCLES = ("G73", "G74", "G81", "G82", "G83", "G84", "G85", "G86", "G88", "G89")
 _ARCS = ("G2", "G02", "G3", "G03")
-# An arc that ends where it starts is a full circle. PathSim returns the
-# tool position in single precision, so the start can be a few 1e-6 mm off
-# the commanded end; the sweep must not depend on the sign of that error.
-_FULL_CIRCLE_TOLERANCE = 1e-4  # mm
+_MOVE_NAMES = {
+    "G0": "G0",
+    "G00": "G0",
+    "G1": "G1",
+    "G01": "G1",
+    "G2": "G2",
+    "G02": "G2",
+    "G3": "G3",
+    "G03": "G3",
+}
+# An arc that ends where it starts is a full circle. Compared on the
+# commanded positions; the tolerance only covers arithmetic noise.
+_FULL_CIRCLE_TOLERANCE = 1e-6  # mm
 
 
 def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
@@ -1931,6 +1940,7 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
         return {"error": "object has no Path"}
     cmds = path.Commands
     pos = {"X": 0.0, "Y": 0.0, "Z": 0.0}
+    z_known = False  # until the path names a Z, the tool height is unknown
     counts: dict[str, int] = {}
     feeds: set[float] = set()
     cut: dict[str, list[float]] = {"X": [], "Y": [], "Z": []}
@@ -1956,8 +1966,9 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
             cut["Y"].append(pos["Y"])
             if "Z" in p:
                 cut["Z"].append(p["Z"])
-            if retract_r and "R" in p:
+            if "R" in p and (retract_r or not z_known):
                 pos["Z"] = p["R"]
+                z_known = True
             continue
         if name in _MOVES:
             start = dict(pos)
@@ -1967,11 +1978,28 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
             if name in ("G0", "G00"):
                 moved_xy = start["X"] != pos["X"] or start["Y"] != pos["Y"]
                 low = min(start["Z"], pos["Z"])
-                if stock_top is not None and moved_xy and low < stock_top - 1e-6:
+                if (
+                    stock_top is not None
+                    and z_known
+                    and moved_xy
+                    and low < stock_top - 1e-6
+                ):
                     rapid_low += 1
             else:
                 for k in "XYZ":
                     cut[k].append(pos[k])
+                if name in _ARCS and not p.get("K"):
+                    # an arc reaches further than its end points
+                    with suppress(ValueError):
+                        for x, y in _arc_extremes(
+                            [start["X"], start["Y"]],
+                            [pos["X"], pos["Y"]],
+                            c,
+                            name in ("G3", "G03"),
+                        ):
+                            cut["X"].append(x)
+                            cut["Y"].append(y)
+            z_known = z_known or "Z" in p
     out: dict[str, Any] = {
         "commands": len(cmds),
         "by_command": counts,
@@ -2159,38 +2187,100 @@ def _sim_ops(job: Any, names: list[str] | None, doc: Any) -> list[Any]:
     return out
 
 
-def _sim_arc(sim: Any, pos: Any, cmd: Any, ccw: bool, resolution: float) -> Any:
-    """An XY arc as short G1 moves (as FreeCAD's simulator does)."""
-    cx = pos.Base.x + (cmd.i or 0)
-    cy = pos.Base.y + (cmd.j or 0)
-    a0 = math.atan2(pos.Base.y - cy, pos.Base.x - cx)
-    if math.hypot(cmd.x - pos.Base.x, cmd.y - pos.Base.y) < _FULL_CIRCLE_TOLERANCE:
-        da = 2 * math.pi if ccw else -2 * math.pi  # end == start: a full circle
-    else:
-        da = math.atan2(cmd.y - cy, cmd.x - cx) - a0
-        da = da % (2 * math.pi) if ccw else -((-da) % (2 * math.pi))
-    r = math.hypot(cmd.i or 0, cmd.j or 0)
-    n = max(1, math.ceil(math.sqrt(r / resolution * da * da)))
-    da /= n
-    dz = (cmd.z - pos.Base.z) / n
-    cmd.Name = "G1"
-    for _k in range(n):
-        a0 += da
-        cmd.x = cx + r * math.cos(a0)
-        cmd.y = cy + r * math.sin(a0)
-        cmd.z = pos.Base.z + dz
-        pos = sim.ApplyCommand(pos, cmd)
+def _arc_centre(
+    start: list[float], end: list[float], cmd: Any, ccw: bool
+) -> tuple[float, float]:
+    """Centre of an XY arc: from I/J (relative to the start) or from R."""
+    words = cmd.Parameters
+    if "R" in words and "I" not in words and "J" not in words:
+        radius = words["R"]
+        dx, dy = end[0] - start[0], end[1] - start[1]
+        chord = math.hypot(dx, dy)
+        if chord < _FULL_CIRCLE_TOLERANCE or abs(radius) < chord / 2 - 1e-6:
+            raise ValueError(
+                f"Arc {cmd.toGCode()}: radius R does not fit its start and end point"
+            )
+        h = math.sqrt(max(radius * radius - chord * chord / 4, 0.0))
+        # R > 0: the arc of at most 180 deg, its centre is left of the chord
+        # for a counter-clockwise arc; R < 0: the longer arc, the other side
+        side = (1 if ccw else -1) * (1 if radius > 0 else -1)
+        return (
+            start[0] + dx / 2 - side * h * dy / chord,
+            start[1] + dy / 2 + side * h * dx / chord,
+        )
+    return start[0] + words.get("I", 0.0), start[1] + words.get("J", 0.0)
+
+
+def _arc_sweep(
+    start: list[float], end: list[float], cx: float, cy: float, ccw: bool
+) -> tuple[float, float]:
+    """Start angle and signed sweep (+ = counter-clockwise) of an XY arc."""
+    a0 = math.atan2(start[1] - cy, start[0] - cx)
+    if math.hypot(end[0] - start[0], end[1] - start[1]) < _FULL_CIRCLE_TOLERANCE:
+        return a0, 2 * math.pi if ccw else -2 * math.pi  # a full circle
+    da = math.atan2(end[1] - cy, end[0] - cx) - a0
+    return a0, da % (2 * math.pi) if ccw else -((-da) % (2 * math.pi))
+
+
+def _arc_extremes(
+    start: list[float], end: list[float], cmd: Any, ccw: bool
+) -> list[tuple[float, float]]:
+    """The points where an XY arc reaches furthest in +X, +Y, -X and -Y."""
+    cx, cy = _arc_centre(start, end, cmd, ccw)
+    a0, da = _arc_sweep(start, end, cx, cy, ccw)
+    r = math.hypot(start[0] - cx, start[1] - cy)
+    lo, hi = min(a0, a0 + da), max(a0, a0 + da)
+    quarter = math.pi / 2
+    return [
+        (cx + r * math.cos(k * quarter), cy + r * math.sin(k * quarter))
+        for k in range(math.ceil(lo / quarter), math.floor(hi / quarter) + 1)
+    ]
+
+
+def _sim_arc(
+    sim: Any,
+    pos: Any,
+    start: list[float],
+    end: list[float],
+    cmd: Any,
+    ccw: bool,
+    resolution: float,
+) -> Any:
+    """An XY arc from start to end as short G1 moves.
+
+    start and end are the commanded positions (double precision), not the
+    position PathSim returns (single precision): an arc that ends where it
+    starts is a full circle, and that must not depend on rounding.
+    """
+    import Path
+
+    cx, cy = _arc_centre(start, end, cmd, ccw)
+    a0, da = _arc_sweep(start, end, cx, cy, ccw)
+    r0 = math.hypot(start[0] - cx, start[1] - cy)
+    r1 = math.hypot(end[0] - cx, end[1] - cy)  # differs if the G-code is inexact
+    n = max(1, math.ceil(math.sqrt(max(r0, r1) / resolution * da * da)))
+    for k in range(1, n + 1):
+        f = k / n
+        if k == n:  # land exactly on the commanded end
+            x, y = end[0], end[1]
+        else:
+            r = r0 + (r1 - r0) * f
+            x = cx + r * math.cos(a0 + da * f)
+            y = cy + r * math.sin(a0 + da * f)
+        z = start[2] + (end[2] - start[2]) * f
+        pos = sim.ApplyCommand(pos, Path.Command("G1", {"X": x, "Y": y, "Z": z}))
     return pos
 
 
-def _sim_drill(sim: Any, pos: Any, cmd: Any, first: bool) -> Any:
+def _sim_drill(sim: Any, pos: Any, hole: list[float], r: float, first: bool) -> Any:
     """A drill cycle as moves: (to R,) over the hole, down, back to R."""
     import Path
 
-    steps = [Path.Command("G0", {"Z": cmd.r})] if first else []
-    steps.append(Path.Command("G0", {"X": cmd.x, "Y": cmd.y, "Z": cmd.r}))
-    steps.append(Path.Command("G1", {"X": cmd.x, "Y": cmd.y, "Z": cmd.z}))
-    steps.append(Path.Command("G1", {"X": cmd.x, "Y": cmd.y, "Z": cmd.r}))
+    x, y, z = hole
+    steps = [Path.Command("G0", {"Z": r})] if first else []
+    steps.append(Path.Command("G0", {"X": x, "Y": y, "Z": r}))
+    steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": z}))
+    steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": r}))
     for s in steps:
         pos = sim.ApplyCommand(pos, s)
     return pos
@@ -2199,35 +2289,34 @@ def _sim_drill(sim: Any, pos: Any, cmd: Any, first: bool) -> Any:
 def _sim_apply(sim: Any, pos: Any, commands: list[Any], resolution: float) -> Any:
     """Feed one operation's commands to PathSim like FreeCAD's simulator.
 
-    XY arcs become short G1 moves, drill cycles become moves.
+    XY arcs become short G1 moves, drill cycles become moves. The commanded
+    position is tracked here in double precision; a word a command does not
+    name keeps its value (modal).
     """
-    moves = _MOVES
-    drills = _CYCLES
     first_drill = True
+    cur = [pos.Base.x, pos.Base.y, pos.Base.z]
     for cmd in commands:
-        if cmd.Name in moves:
+        words = cmd.Parameters
+        name = _MOVE_NAMES.get(cmd.Name)
+        if name:
             first_drill = True
-            arc = cmd.Name in _ARCS
-            if arc:
-                # an axis the arc does not name stays where it is (a Command
-                # without e.g. a Z word has no attribute z at all)
-                for axis, value in (
-                    ("X", pos.Base.x),
-                    ("Y", pos.Base.y),
-                    ("Z", pos.Base.z),
-                ):
-                    if axis not in cmd.Parameters:
-                        setattr(cmd, axis.lower(), value)
-            if arc and (cmd.k or 0) == 0:
-                ccw = cmd.Name in ("G3", "G03")
-                pos = _sim_arc(sim, pos, cmd, ccw, resolution)
+            end = [words.get(axis, cur[n]) for n, axis in enumerate("XYZ")]
+            if name in ("G2", "G3") and not words.get("K"):
+                pos = _sim_arc(sim, pos, cur, end, cmd, name == "G3", resolution)
             else:
+                cmd.Name = name  # PathSim knows G0..G3 only, not G00..G03
                 pos = sim.ApplyCommand(pos, cmd)
+            cur = end
         if cmd.Name == "G80":
             first_drill = True
-        if cmd.Name in drills:
-            pos = _sim_drill(sim, pos, cmd, first_drill)
+        if cmd.Name in _CYCLES:
+            if "Z" not in words:
+                raise ValueError(f"Drill cycle {cmd.toGCode()} has no Z word")
+            hole = [words.get("X", cur[0]), words.get("Y", cur[1]), words["Z"]]
+            r = words.get("R", cur[2])
+            pos = _sim_drill(sim, pos, hole, r, first_drill)
             first_drill = False
+            cur = [hole[0], hole[1], r]
     return pos
 
 
@@ -2282,9 +2371,12 @@ def _compare_with_model(
     import numpy as np
 
     gouges: list[tuple[float, float, float]] = []
+    area = 0.0
     left_max = 0.0
     checked = 0
-    stock_bottom = job.Stock.Shape.BoundBox.ZMin
+    sb = job.Stock.Shape.BoundBox
+    stock_bottom = sb.ZMin
+    outside = 0
     for model in job.Model.Group:
         mesh = MeshPart.meshFromShape(Shape=model.Shape, LinearDeflection=step / 4)
         mb = model.Shape.BoundBox
@@ -2301,24 +2393,32 @@ def _compare_with_model(
         k = 2
         pad = np.pad(top, k, constant_values=np.nan)
         ok = ~np.isnan(top)
+        # where there is no stock nothing can be judged (not: cut through)
+        gx = (x0 + np.arange(nx) * step)[:, None]
+        gy = (y0 + np.arange(ny) * step)[None, :]
+        in_stock = (gx >= sb.XMin) & (gx <= sb.XMax) & (gy >= sb.YMin) & (gy <= sb.YMax)
+        outside += int((ok & ~in_stock).sum())
+        ok &= in_stock
         for dx, dy in ((k, 0), (-k, 0), (0, k), (0, -k)):
             near = pad[k + dx : k + dx + nx, k + dy : k + dy + ny]
-            ok &= ~np.isnan(near) & (np.abs(near - top) <= tol)
+            ok &= ~np.isnan(near) & (np.abs(near - top) <= step)
         checked += int(ok.sum())
         diff = np.where(ok, top - cut, np.nan)
         for ix, iy in zip(*np.nonzero(diff > tol), strict=True):
             gouges.append((x0 + ix * step, y0 + iy * step, float(diff[ix, iy])))
+            area += step * step
         left = np.where(ok, cut - top, np.nan)
         if ok.any():
             left_max = max(left_max, float(np.nanmax(left)))
     gouges.sort(key=lambda g: -g[2])
     return {
         "checked_points": checked,
+        "model_points_outside_stock": outside,
         "grid_step": round(step, 4),
         "gouge": {
             "found": bool(gouges),
             "points": len(gouges),
-            "area_mm2": round(len(gouges) * step * step, 2),
+            "area_mm2": round(area, 2),
             "max_depth": round(float(gouges[0][2]), 3) if gouges else 0.0,
             "worst": [
                 {
@@ -2402,12 +2502,20 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
         "simulation_seconds": round(sim_time, 2),
         "notes": [
             "Voxel simulation seen from above: material is removed along Z only "
-            "(3-axis); feeds, tool holder and collisions are not simulated."
+            "(3-axis); feeds, tool holder and collisions are not simulated.",
+            "Heights are exact to about one voxel (resolution): the model check "
+            "ignores smaller deviations, a floor thinner than that shows as cut "
+            "through, and volumes are a few percent high (cuts come out about "
+            "one voxel wider). Use a finer resolution to look closer.",
         ],
     }
     if args.get("compare_with_model", True):
         t1 = time.time()
-        out["model_check"] = _compare_with_model(result, job, res, res)
+        # PathSim's mesh joins neighbouring cells whose heights differ by up
+        # to one voxel into one flat patch: heights are only that exact
+        tol = 1.25 * res
+        out["model_check"] = _compare_with_model(result, job, res, tol)
+        out["model_check"]["tolerance"] = round(tol, 4)
         out["model_check"]["seconds"] = round(time.time() - t1, 2)
     if args.get("result_file"):
         path = FsPath(args["result_file"])
