@@ -2069,7 +2069,7 @@ class _MotionState:
         self.motion = ""
         self.initial_z = z
         self.r = z
-        self.depth = z
+        self.depth_word = math.nan
         self.feed: float | None = None
         self.error: str | None = None
 
@@ -2117,9 +2117,11 @@ class _MotionState:
             self.r = words["R"] + (self.initial_z if self.incremental else 0)
         elif new_cycle:
             self.r = self.cur[2]
-        if "Z" in words:
-            self.depth = words["Z"] + (self.r if self.incremental else 0)
-        if self.depth > self.r:
+        # Z is sticky as programmed. In G91 a changed R moves the bottom
+        # of the next hole even when the block has no new Z word.
+        self.depth_word = words.get("Z", self.depth_word)
+        depth = self.depth_word + (self.r if self.incremental else 0)
+        if depth > self.r:
             raise ValueError("Drill cycle depth is above the R plane")
         self.motion = name
         retract = self.r if self.retract_r else max(self.initial_z, self.r)
@@ -2133,7 +2135,7 @@ class _MotionState:
             x, y = self._coordinate(0, words), self._coordinate(1, words)
             yield self._move((x, y, z), True)
             yield self._move((x, y, self.r), True)
-            yield self._move((x, y, self.depth), False)
+            yield self._move((x, y, depth), False)
             yield self._move((x, y, retract), True)
 
     def _coordinate(self, axis: int, words: dict[str, float]) -> float:
@@ -2180,8 +2182,6 @@ class _MotionState:
 
     def moves(self, command: Any) -> Iterator[_Move]:
         """Resolve one command in the current job state."""
-        if self.error:
-            raise ValueError(self.error)
         motion, words = self._decode(command)
         if "F" in words and motion != "G0":
             self.feed = round(words["F"] * 60.0, 3)
@@ -2202,6 +2202,18 @@ class _MotionState:
             )
         self.motion = motion
         yield self._move(end, motion == "G0", arc)
+
+    def operation_moves(self, op: Any, commands: list[Any]) -> Iterator[_Move]:
+        """Preserve the source of an error when later paths depend on this one."""
+        if self.error:
+            raise ValueError(f"Unknown starting state after {self.error}")
+        try:
+            for command in commands:
+                yield from self.moves(command)
+        except ValueError as exc:
+            label = getattr(op, "Label", "operation")
+            self.error = f"{label}: {exc}"
+            raise ValueError(self.error) from exc
 
 
 def _path_commands(op: Any) -> list[Any]:
@@ -2224,9 +2236,8 @@ def _state_before(op: Any, job: Any) -> _MotionState:
                 getattr(prior, "Active", True)
                 and getattr(prior, "Path", None) is not None
             ):
-                for command in _path_commands(prior):
-                    for _move in state.moves(command):
-                        pass
+                for _move in state.operation_moves(prior, _path_commands(prior)):
+                    pass
     return state
 
 
@@ -2254,27 +2265,24 @@ def path_summary(  # noqa: PLR0912
     try:
         if state is None:
             state = _state_before(op, job)
-        for cmd in cmds:
-            for move in state.moves(cmd):
-                if move.rapid:
-                    rapid_low += int(move.low_rapid(stock_top))
-                    continue
-                cutting = True
-                if state.feed is not None:
-                    feeds.add(state.feed)
-                for point in (move.start, move.end):
-                    for i, value in enumerate(point):
-                        if math.isfinite(value):
-                            minima[i] = min(minima[i], value)
-                            maxima[i] = max(maxima[i], value)
-                if move.arc:
-                    for i, value in move.arc.extremes():
+        for move in state.operation_moves(op, cmds):
+            if move.rapid:
+                rapid_low += int(move.low_rapid(stock_top))
+                continue
+            cutting = True
+            if state.feed is not None:
+                feeds.add(state.feed)
+            for point in (move.start, move.end):
+                for i, value in enumerate(point):
+                    if math.isfinite(value):
                         minima[i] = min(minima[i], value)
                         maxima[i] = max(maxima[i], value)
+            if move.arc:
+                for i, value in move.arc.extremes():
+                    minima[i] = min(minima[i], value)
+                    maxima[i] = max(maxima[i], value)
     except ValueError as exc:
         # An invalid Custom operation must still be inspectable and editable.
-        if state is not None:
-            state.error = str(exc)
         warnings.append(f"Incomplete path analysis: {exc}")
     out: dict[str, Any] = {
         "commands": len(cmds),
@@ -2466,7 +2474,7 @@ def _sim_apply(
     sim: Any,
     pos: Any,
     state: _MotionState,
-    commands: list[Any],
+    op: Any,
     resolution: float,
     stock_top: float,
 ) -> tuple[Any, int]:
@@ -2474,19 +2482,16 @@ def _sim_apply(
     import Path
 
     rapid_low = 0
-    for cmd in commands:
-        for move in state.moves(cmd):
-            rapid_low += int(move.low_rapid(stock_top))
-            points = (
-                move.arc.points(move.start, move.end, resolution)
-                if move.arc
-                else (move.end,)
-            )
-            for x, y, z in points:
-                line = Path.Command(
-                    "G0" if move.rapid else "G1", {"X": x, "Y": y, "Z": z}
-                )
-                pos = sim.ApplyCommand(pos, line)
+    for move in state.operation_moves(op, _path_commands(op)):
+        rapid_low += int(move.low_rapid(stock_top))
+        points = (
+            move.arc.points(move.start, move.end, resolution)
+            if move.arc
+            else (move.end,)
+        )
+        for x, y, z in points:
+            line = Path.Command("G0" if move.rapid else "G1", {"X": x, "Y": y, "Z": z})
+            pos = sim.ApplyCommand(pos, line)
     return pos, rapid_low
 
 
@@ -2717,10 +2722,7 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
         if shape.isNull() or not shape.isValid():
             raise ValueError(f"Tool shape of {tc.Label} is invalid")
         sim.SetToolShape(shape, 0.05 * res / (0.01 * maxlen))  # GUI: 0.05*accuracy
-        try:
-            pos, count = _sim_apply(sim, pos, state, _path_commands(op), res, sb.ZMax)
-        except ValueError as exc:
-            raise ValueError(f"{op.Label}: {exc}") from exc
+        pos, count = _sim_apply(sim, pos, state, op, res, sb.ZMax)
         rapid_low += count
     outer, inner = sim.GetResultMesh()
     result = Mesh.Mesh(outer)

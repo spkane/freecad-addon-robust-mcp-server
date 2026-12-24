@@ -771,21 +771,27 @@ async def test_simulate_vertical_arc_across_operations(
     )
 
 
-async def test_simulate_repeated_drilling(tools: Tools, doc: str) -> None:
+@pytest.mark.parametrize("change_plane", [False, True])
+async def test_simulate_repeated_drilling(
+    tools: Tools, doc: str, change_plane: bool
+) -> None:
     """Omitted depths and incremental L repeats give the same three holes."""
     setup = await _job_with_tools(tools, doc)
     volumes = []
-    for holes in (
-        ["G81 X10 Z-3 R2 F150", "G81 X20", "G81 X30"],
-        ["G91", "G81 X10 Z-5 R-3 L3 F150"],
-    ):
+    absolute = ["G81 X10 Z-3 R2 F150", "G81 X20", "G81 X30"]
+    incremental = ["G91", "G81 X10 Z-5 R-3 L3 F150"]
+    if change_plane:
+        absolute[-1] = "G81 X30 Z-4 R1"
+        incremental = ["G91", "G99", "G81 X10 Z-5 R-3 L2 F150", "G81 X10 R-4"]
+    for holes in (absolute, incremental):
         op = await tools["cam_add_operation"](
             op_type="Custom",
             doc_name=doc,
             tool_controller=setup["endmill"]["name"],
             properties={"Gcode": ["G0 Z5", "G0 X0 Y8", *holes, "G80", "G90"]},
         )
-        assert op["path"]["cut_bound_box"] == pytest.approx([10, 30, 8, 8, -3, 2])
+        depth = -4 if change_plane else -3
+        assert op["path"]["cut_bound_box"] == pytest.approx([10, 30, 8, 8, depth, 2])
         result = await tools["cam_simulate"](
             doc_name=doc,
             operations=[op["name"]],

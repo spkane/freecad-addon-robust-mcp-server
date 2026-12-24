@@ -1844,3 +1844,39 @@ def test_cam_volumes(runtime: Any) -> None:
         assert volumes["remaining_volume"] == 100 - expected
     with pytest.raises(ValueError, match="volume"):
         runtime._simulation_volumes(100.0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("mode", "r1", "r2", "expected"), [("G91", -3, -4, -4), ("G90", 2, 1, -5)]
+)
+def test_cam_sticky_depth_with_new_retract_plane(
+    runtime: Any, mode: str, r1: float, r2: float, expected: float
+) -> None:
+    """A sticky incremental Z tracks R while an absolute depth stays fixed."""
+    state = runtime._MotionState(5)
+    for cmd in (_command(mode), _command("G99"), _command("G81", X=10, Z=-5, R=r1)):
+        list(state.moves(cmd))
+    second = list(state.moves(_command("G81", X=10, R=r2)))
+    assert second[-2].end[2] == expected
+    assert second[-1].end[2] == 1
+
+
+def test_cam_prior_error_attribution(runtime: Any) -> None:
+    """Job inspection and single path replay both identify the original error."""
+    broken = SimpleNamespace(
+        Label="Broken arc",
+        Path=SimpleNamespace(Commands=[_command("G2", R=2)]),
+        PropertiesList=[],
+    )
+    later = SimpleNamespace(
+        Label="Later cut",
+        Path=SimpleNamespace(Commands=[_command("G1", X=2)]),
+        PropertiesList=[],
+    )
+    job = SimpleNamespace(Operations=SimpleNamespace(Group=[broken, later]), Stock=None)
+    state = runtime._MotionState()
+    runtime.path_summary(broken, job, state=state)
+    for shared in (state, None):
+        path = runtime.path_summary(later, job, state=shared)
+        assert "Broken arc" in path["warnings"][0]
+        assert "cut_bound_box" not in path

@@ -1018,8 +1018,9 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         Compare the visible top surfaces of the model and remaining stock.
         Gouges must exceed model_check.tolerance (1.25 voxels). Samples
         outside the stock and near edges or steps are excluded. If status
-        is inconclusive, no surface points could be checked. Use a finer
-        resolution to investigate small features.
+        is inconclusive, no surface points could be checked. Narrow cuts
+        may fall between samples. Check grid_step since the 250,000-point
+        limit can make sample spacing coarser than the voxel size.
 
         Args:
             job_name: Job. Optional if the document has exactly one job.

@@ -518,12 +518,17 @@ operations such as Drilling from a script (`hole-op-create`).
    comparing the uncut and cut voxel meshes.
 3. Read `model_check.status` and `checked_points` before interpreting
    `gouge.found`. An `inconclusive` check had no comparable samples. Check
-   placement, `model_points_outside_stock` and the actual `grid_step`. Samples
-   near outlines and steps are excluded. Overlapping parts share a single
-   top surface. `material_left_on_part_max` reports the largest excess height.
+   placement and `model_points_outside_stock`. Points outside stock or near
+   outlines and steps are excluded from both gouge and material-left results.
+   Even a `checked` result can cover only part of the model. Overlapping parts
+   share a single top surface. `material_left_on_part_max` reports the largest
+   excess height.
 4. For small features, rerun with finer `resolution`. A gouge must exceed
    `model_check.tolerance` (1.25 times the voxel size). At 0.2 mm resolution,
-   the threshold is 0.25 mm. `gouge.worst` lists up to ten locations in mm.
+   the vertical threshold is 0.25 mm. Narrow cuts can fall between samples.
+   The grid is capped at 250,000 points, so reducing the voxel size may leave
+   the horizontal spacing (`grid_step`) unchanged on large models.
+   `gouge.worst` lists up to ten locations in mm.
 
 FreeCAD simulates a vertical tool from above. XY, ZX and YZ arcs and helices
 are approximated with line segments. Drilling cycles model the hole envelope,
