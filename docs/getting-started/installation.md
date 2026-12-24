@@ -49,8 +49,8 @@ provides platform-specific commands for a dedicated pip environment.
 #### FreeCAD workbench bridge
 
 In FreeCAD, open **Tools > Addon Manager**, find **Robust MCP Bridge**, and
-install it. Restart FreeCAD. If a manually installed copy exists in the active
-profile, remove it so FreeCAD does not load two copies. See the
+install it. If a manually installed copy exists in the active profile, quit
+FreeCAD and remove it before restarting so FreeCAD does not load two copies. See the
 [workbench installation options](#installing-the-robust-mcp-bridge-workbench)
 for source and release-archive alternatives.
 
@@ -219,9 +219,9 @@ The Robust MCP Bridge Workbench runs inside FreeCAD and provides the connection 
 ### Using the FreeCAD Addon Manager
 
 In FreeCAD, open **Tools > Addon Manager**, search for **Robust MCP Bridge**,
-and install it. Restart FreeCAD. Use the Addon Manager to check for and install
-updates. If you previously installed the bridge manually, remove the old copy
-from the active profile so FreeCAD does not load two copies.
+and install it. If you previously installed the bridge manually, quit FreeCAD
+and remove the old copy from the active profile before restarting so FreeCAD
+does not load two copies. Use the Addon Manager to check for and install updates.
 
 ### From the same source checkout
 
@@ -362,7 +362,9 @@ MCP Bridge started!
 
 ### Step 3: Verify the Robust MCP Server
 
-Test that the Robust MCP Server command is available:
+Test that the Robust MCP Server command is available. If the executable is not
+on `PATH`, replace `freecad-mcp` with the absolute executable path printed by
+the quick start (in PowerShell, prefix a quoted path with `&`):
 
 ```bash
 # With pip installation
@@ -384,7 +386,9 @@ freecad-mcp --check
 uv run freecad-mcp --check
 ```
 
-A successful response indicates the bridge is working correctly.
+Use the same connection mode, host, and port as your assistant configuration.
+For example, pass `--mode xmlrpc --port 9875` if the assistant uses XML-RPC on
+that port. A successful response indicates the selected bridge listener works.
 
 ---
 

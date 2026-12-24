@@ -20,12 +20,13 @@ execute Python with your FreeCAD user's permissions.
 ## 1. Install the MCP server
 
 Use pip to install the server in a dedicated Python environment. Open Terminal
-on macOS/Linux or PowerShell on Windows. Python 3.11 or newer is required.
+on macOS/Linux or PowerShell on Windows. The examples use Python 3.11;
+substitute an installed Python 3.11 or newer if needed.
 
 On macOS or Linux:
 
 ```bash
-python3 -m venv "$HOME/.freecad-robust-mcp"
+python3.11 -m venv "$HOME/.freecad-robust-mcp"
 "$HOME/.freecad-robust-mcp/bin/python" -m pip install --upgrade freecad-robust-mcp
 echo "$HOME/.freecad-robust-mcp/bin/freecad-mcp"
 ```
@@ -33,7 +34,7 @@ echo "$HOME/.freecad-robust-mcp/bin/freecad-mcp"
 In Windows PowerShell:
 
 ```powershell
-py -3 -m venv "$HOME\.freecad-robust-mcp"
+py -3.11 -m venv "$HOME\.freecad-robust-mcp"
 & "$HOME\.freecad-robust-mcp\Scripts\python.exe" -m pip install --upgrade freecad-robust-mcp
 Join-Path $HOME '.freecad-robust-mcp\Scripts\freecad-mcp.exe'
 ```
@@ -45,11 +46,12 @@ candidates, see the [installation guide](installation.md).
 ## 2. Install the FreeCAD workbench
 
 1. In FreeCAD, open **Tools > Addon Manager** and search for **Robust MCP Bridge**.
-2. Select it and install it, then restart FreeCAD.
-3. If you previously installed the bridge manually, remove the old copy from
+2. Select it and install it.
+3. If you previously installed the bridge manually, quit FreeCAD and remove the old copy from
    the active FreeCAD profile so that FreeCAD does not load two copies. For
    profile locations and manual installation, see the
    [installation guide](installation.md#manual-installation-from-a-release-archive).
+4. Restart FreeCAD.
 
 When updating, use the Addon Manager to update the bridge and update the server
 using the pip command above in the same environment. Restart FreeCAD and reconnect your assistant. Keep both components on

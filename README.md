@@ -18,12 +18,13 @@ An [MCP (Model Context Protocol)](https://modelcontextprotocol.io/) server that 
 The **Robust MCP Bridge** runs inside FreeCAD; the **Robust MCP Server** runs
 on the same computer and connects your assistant to the bridge. You need
 FreeCAD 1.0.2 or newer (1.1.4 or newer recommended), Python 3.11 or newer,
-and an MCP-compatible assistant.
+and an MCP-compatible assistant. The commands below use Python 3.11; substitute
+an installed Python 3.11 or newer if needed.
 
 1. **Install the bridge:** In FreeCAD, open **Tools > Addon Manager**, search
-   for **Robust MCP Bridge**, and install it. Restart FreeCAD. If you previously
-   installed the bridge manually, remove the old copy from the active FreeCAD
-   profile so that FreeCAD does not load two copies. See the
+   for **Robust MCP Bridge**, and install it. If you previously installed the
+   bridge manually, quit FreeCAD and remove the old copy from the active
+   profile before restarting, so FreeCAD does not load two copies. See the
    [installation guide](docs/getting-started/installation.md#installing-the-robust-mcp-bridge-workbench).
 2. **Install the server:** Open Terminal on macOS/Linux or PowerShell on
    Windows. These commands install it with pip in its own environment and pair
@@ -34,7 +35,7 @@ and an MCP-compatible assistant.
    <summary>macOS or Linux</summary>
 
    ```bash
-   python3 -m venv "$HOME/.freecad-robust-mcp"
+   python3.11 -m venv "$HOME/.freecad-robust-mcp"
    "$HOME/.freecad-robust-mcp/bin/python" -m pip install --upgrade freecad-robust-mcp
    "$HOME/.freecad-robust-mcp/bin/freecad-mcp" --pair-bridge
    echo "$HOME/.freecad-robust-mcp/bin/freecad-mcp"
@@ -46,7 +47,7 @@ and an MCP-compatible assistant.
    <summary>Windows PowerShell</summary>
 
    ```powershell
-   py -3 -m venv "$HOME\.freecad-robust-mcp"
+   py -3.11 -m venv "$HOME\.freecad-robust-mcp"
    & "$HOME\.freecad-robust-mcp\Scripts\python.exe" -m pip install --upgrade freecad-robust-mcp
    & "$HOME\.freecad-robust-mcp\Scripts\freecad-mcp.exe" --pair-bridge
    Join-Path $HOME '.freecad-robust-mcp\Scripts\freecad-mcp.exe'
@@ -184,7 +185,8 @@ console history depends on the session and is unavailable in embedded mode.
 
 The bridge accepts Python from paired clients and runs it with the FreeCAD
 user's permissions, including access to files and the network. Bridge listeners
-are limited to loopback and require pairing in workbench 0.7.0 and later. Stop
+are limited to loopback. The bridge requires pairing before accepting Python
+execution in workbench 0.7.0 and later. Stop
 the bridge when it is not needed. Pairing does not protect against malicious
 software running as the same user or malicious instructions followed by a
 trusted assistant.
@@ -216,8 +218,8 @@ installation. Other supported workflows and details are in:
 - [Workbench guide](docs/guide/workbench.md): bridge controls and preferences.
 
 The [Docker image](https://hub.docker.com/r/spkane/freecad-robust-mcp) contains
-only the server. The host bridge listens on loopback and needs pairing. Docker
-Desktop can forward to the host socket, but container credential provisioning
+only the server. The host bridge listens on loopback and needs pairing. Docker Desktop
+can forward to the host socket, but container credential provisioning
 has not yet been validated as a portable standard setup. Docker Engine on Linux
 cannot reach the host-loopback bridge through its host gateway. Run the server
 on the host for the standard setup; do not expose the bridge on `0.0.0.0`.

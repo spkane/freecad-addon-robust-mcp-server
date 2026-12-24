@@ -70,7 +70,7 @@ def prepare_package(destination: Path, root: Path = ROOT) -> str:
         f"# Robust MCP Bridge Workbench {version}\n\n"
         "Extract this directory into your FreeCAD Mod directory and restart FreeCAD. "
         "Select the Robust MCP Bridge workbench, then pair the MCP server and bridge.\n\n"
-        "The workbench is not currently listed in the public Addon Manager catalog. "
+        "For stable installations, Robust MCP Bridge is also available in FreeCAD Addon Manager. "
         "See the [installation guide](https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/).\n\n"
         "See LICENSE-CODE, LICENSE-MIT, LICENSE-ICON, and NOTICE for license and attribution details.\n",
         encoding="utf-8",
