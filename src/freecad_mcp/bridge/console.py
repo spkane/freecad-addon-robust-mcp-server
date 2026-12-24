@@ -1,16 +1,24 @@
 """Build FreeCAD-side code for reading available console diagnostics."""
 
 from freecad_mcp.bridge.base import ExecutionResult
+from freecad_mcp.errors import (
+    CONNECTION_ERRORS,
+    BridgeConnectionError,
+    BridgeFailure,
+    BridgeStateError,
+    BridgeTimeout,
+    failure_reason,
+)
 
 
-class ConsoleHistoryUnavailableError(RuntimeError):
+class ConsoleHistoryUnavailableError(BridgeStateError):
     """FreeCAD cannot provide console history in this session."""
 
 
 def validate_console_lines(lines: int) -> None:
     """Reject invalid limits consistently across connection modes."""
     if isinstance(lines, bool) or not isinstance(lines, int) or not 1 <= lines <= 1000:
-        raise ValueError("lines must be an integer between 1 and 1000")
+        raise BridgeFailure("lines must be an integer between 1 and 1000")
 
 
 def console_output_from_result(result: ExecutionResult) -> list[str]:
@@ -21,21 +29,12 @@ def console_output_from_result(result: ExecutionResult) -> list[str]:
         raise ConsoleHistoryUnavailableError(
             "FreeCAD console history is unavailable in this session"
         )
-    message = (
-        result.error_traceback or result.stderr or "FreeCAD console capture failed"
-    )
+    message = failure_reason(result, "FreeCAD console capture failed")
     if result.error_type in {"TimeoutError", "RequestNotSentError"}:
-        raise TimeoutError(message)
-    if result.error_type in {
-        "ConnectionError",
-        "ConnectionRefusedError",
-        "ConnectionResetError",
-        "ConnectionAbortedError",
-        "BrokenPipeError",
-        "RemoteDisconnected",
-    }:
-        raise ConnectionError(message)
-    raise RuntimeError(message)
+        raise BridgeTimeout(message)
+    if result.error_type in CONNECTION_ERRORS:
+        raise BridgeConnectionError(message)
+    raise BridgeStateError(message)
 
 
 def build_console_output_code(lines: int) -> str:

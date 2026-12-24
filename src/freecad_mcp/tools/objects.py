@@ -7,6 +7,8 @@ creating, editing, deleting, and inspecting objects.
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.errors import ToolFailure, failure_reason
+
 
 def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
     """Register object-related tools with the Robust MCP Server.
@@ -513,7 +515,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
         }
 
         if operation not in operation_map:
-            raise ValueError(f"Invalid operation: {operation}. Use: fuse, cut, common")
+            raise ToolFailure("Invalid operation. Use: fuse, cut, common")
 
         op_type = operation_map[operation]
         result_name = result_name or f"{operation.capitalize()}"
@@ -557,7 +559,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Boolean operation failed")
+        raise ToolFailure(failure_reason(result, "Boolean operation failed"))
 
     @mcp.tool()
     async def set_placement(
@@ -622,7 +624,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Set placement failed")
+        raise ToolFailure(failure_reason(result, "Set placement failed"))
 
     @mcp.tool()
     async def scale_object(
@@ -701,7 +703,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Scale operation failed")
+        raise ToolFailure(failure_reason(result, "Scale operation failed"))
 
     @mcp.tool()
     async def rotate_object(
@@ -777,7 +779,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Rotate operation failed")
+        raise ToolFailure(failure_reason(result, "Rotate operation failed"))
 
     @mcp.tool()
     async def copy_object(
@@ -852,7 +854,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Copy operation failed")
+        raise ToolFailure(failure_reason(result, "Copy operation failed"))
 
     @mcp.tool()
     async def mirror_object(
@@ -886,7 +888,7 @@ _result_ = {{
         }
 
         if plane not in plane_map:
-            raise ValueError(f"Invalid plane: {plane}. Use: XY, XZ, YZ")
+            raise ToolFailure("Invalid plane. Use: XY, XZ, YZ")
 
         normal = plane_map[plane]
 
@@ -934,7 +936,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Mirror operation failed")
+        raise ToolFailure(failure_reason(result, "Mirror operation failed"))
 
     @mcp.tool()
     async def get_selection(doc_name: str | None = None) -> list[dict[str, Any]]:
@@ -971,7 +973,7 @@ else:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        return []
+        raise ToolFailure(failure_reason(result, "Failed to get selection"))
 
     @mcp.tool()
     async def set_selection(
@@ -1018,7 +1020,7 @@ else:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Set selection failed")
+        raise ToolFailure(failure_reason(result, "Set selection failed"))
 
     @mcp.tool()
     async def clear_selection() -> dict[str, Any]:
@@ -1042,7 +1044,7 @@ else:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Clear selection failed")
+        raise ToolFailure(failure_reason(result, "Clear selection failed"))
 
     # =========================================================================
     # Part Primitives - Additional shapes
@@ -1106,7 +1108,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Create line failed")
+        raise ToolFailure(failure_reason(result, "Create line failed"))
 
     @mcp.tool()
     async def create_plane(
@@ -1347,7 +1349,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Shell operation failed")
+        raise ToolFailure(failure_reason(result, "Shell operation failed"))
 
     @mcp.tool()
     async def offset_3d(
@@ -1412,7 +1414,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "3D offset failed")
+        raise ToolFailure(failure_reason(result, "3D offset failed"))
 
     @mcp.tool()
     async def slice_shape(
@@ -1490,7 +1492,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Slice operation failed")
+        raise ToolFailure(failure_reason(result, "Slice operation failed"))
 
     @mcp.tool()
     async def section_shape(
@@ -1522,7 +1524,7 @@ except Exception:
         }
 
         if plane not in plane_normals:
-            raise ValueError(f"Invalid plane: {plane}. Use: XY, XZ, YZ")
+            raise ToolFailure("Invalid plane. Use: XY, XZ, YZ")
 
         normal = plane_normals[plane]
         point = [n * offset for n in normal]
@@ -1599,7 +1601,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Make compound failed")
+        raise ToolFailure(failure_reason(result, "Make compound failed"))
 
     @mcp.tool()
     async def explode_compound(
@@ -1664,7 +1666,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Explode compound failed")
+        raise ToolFailure(failure_reason(result, "Explode compound failed"))
 
     @mcp.tool()
     async def fuse_all(
@@ -1736,7 +1738,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Fuse all failed")
+        raise ToolFailure(failure_reason(result, "Fuse all failed"))
 
     @mcp.tool()
     async def common_all(
@@ -1805,7 +1807,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Common all failed")
+        raise ToolFailure(failure_reason(result, "Common all failed"))
 
     # =========================================================================
     # Part Wire/Face Operations
@@ -1882,7 +1884,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Make wire failed")
+        raise ToolFailure(failure_reason(result, "Make wire failed"))
 
     @mcp.tool()
     async def make_face(
@@ -1950,7 +1952,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Make face failed")
+        raise ToolFailure(failure_reason(result, "Make face failed"))
 
     @mcp.tool()
     async def extrude_shape(
@@ -2014,7 +2016,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Extrude shape failed")
+        raise ToolFailure(failure_reason(result, "Extrude shape failed"))
 
     @mcp.tool()
     async def revolve_shape(
@@ -2087,7 +2089,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Revolve shape failed")
+        raise ToolFailure(failure_reason(result, "Revolve shape failed"))
 
     # =========================================================================
     # Part Loft and Sweep
@@ -2171,7 +2173,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Part loft failed")
+        raise ToolFailure(failure_reason(result, "Part loft failed"))
 
     @mcp.tool()
     async def part_sweep(
@@ -2257,4 +2259,4 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Part sweep failed")
+        raise ToolFailure(failure_reason(result, "Part sweep failed"))

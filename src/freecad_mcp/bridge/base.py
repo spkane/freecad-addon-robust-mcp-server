@@ -88,6 +88,7 @@ class ExecutionResult:
         execution_time_ms: Time taken in milliseconds.
         error_type: Type of exception if failed, None otherwise.
         error_traceback: Full traceback if failed, None otherwise.
+        error_message: FreeCAD exception message, separate from captured stderr.
     """
 
     success: bool
@@ -97,6 +98,7 @@ class ExecutionResult:
     execution_time_ms: float
     error_type: str | None = None
     error_traceback: str | None = None
+    error_message: str | None = None
 
 
 @dataclass

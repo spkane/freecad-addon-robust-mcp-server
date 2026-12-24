@@ -10,6 +10,7 @@ may fail or create invalid geometry.
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.errors import failure_reason
 from freecad_mcp.tools._registration import unsafe_tool
 
 
@@ -171,7 +172,7 @@ else:
         return {
             "valid": False,
             "object_name": object_name,
-            "error_messages": [result.error_traceback or "Validation failed"],
+            "error_messages": [failure_reason(result, "Validation failed")],
             "shape_valid": False,
             "has_errors": True,
             "state": [],
@@ -312,7 +313,7 @@ else:
             "objects_with_errors": [],
             "objects_needing_recompute": [],
             "recompute_needed": False,
-            "summary": result.error_traceback or "Validation failed",
+            "summary": failure_reason(result, "Validation failed"),
         }
 
     @mcp.tool()
@@ -455,7 +456,7 @@ else:
             "undone": False,
             "invalid_objects": [],
             "objects_with_errors": [],
-            "message": result.error_traceback or "Operation failed",
+            "message": failure_reason(result, "Operation failed"),
             "validation_after": None,
         }
 

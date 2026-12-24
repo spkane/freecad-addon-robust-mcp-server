@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+
+- MCP tools and resources now report expected FreeCAD failures without sending
+  Python tracebacks. A failed document or object listing no longer looks like a
+  successful empty result. Timeout messages distinguish cancelled requests from
+  operations that may still be running. Thanks to @Pablomonte for the report,
+  proposed fix and client regression test in
+  [#310](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/310).
+
 ## Version 0.8.1 (2026-12-16)
 
 ### Added

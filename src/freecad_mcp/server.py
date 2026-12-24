@@ -54,6 +54,7 @@ from freecad_mcp.config import (
     TransportType,
     get_config,
 )
+from freecad_mcp.errors import CONNECTION_HINT, BridgeStateError
 
 if TYPE_CHECKING:
     from freecad_mcp.bridge.base import FreecadBridge
@@ -89,8 +90,7 @@ async def get_bridge() -> "FreecadBridge":
         RuntimeError: If bridge is not initialized.
     """
     if _bridge is None:
-        msg = "FreeCAD bridge not initialized"
-        raise RuntimeError(msg)
+        raise BridgeStateError(f"FreeCAD bridge not initialized. {CONNECTION_HINT}")
     return _bridge
 
 
@@ -182,7 +182,13 @@ async def lifespan(_server: MCPServer[Any]) -> AsyncIterator[None]:
             "Using socket bridge: %s:%d", config.socket_host, config.socket_port
         )
 
-    await _bridge.connect()
+    try:
+        await _bridge.connect()
+    except ConnectionError:
+        _bridge = None
+        if config.mode != FreecadMode.EMBEDDED:
+            logger.error(CONNECTION_HINT)
+        raise
     logger.info("FreeCAD bridge connected")
 
     # Log FreeCAD version

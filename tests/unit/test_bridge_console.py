@@ -194,5 +194,5 @@ async def test_console_bridge_preserves_transport_failures(
             False, None, "", "transport failed", 0, error_type=error_type
         )
     )
-    with pytest.raises(exception, match="transport failed"):
+    with pytest.raises(exception, match=r"Not connected|timed out|not executed"):
         await bridge.get_console_output()
