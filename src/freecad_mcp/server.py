@@ -32,18 +32,22 @@ Example:
 """
 
 import argparse
+import functools
+import inspect
 import logging
 import os
 import secrets
 import sys
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as distribution_version
 from typing import TYPE_CHECKING, Any
 
+from mcp import MCPError
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 
 from freecad_mcp.bridge.authentication import credentials_from_config
@@ -206,8 +210,53 @@ async def lifespan(_server: MCPServer[Any]) -> AsyncIterator[None]:
             _bridge = None
 
 
+def _report_reason(function: Callable[..., Any]) -> Callable[..., Any]:
+    """Convert the exceptions of a tool to ``ToolError``, keeping their text.
+
+    Args:
+        function: Synchronous or asynchronous tool function.
+
+    Returns:
+        An asynchronous function with the signature of the original one.
+    """
+
+    @functools.wraps(function)
+    async def reported(*args: Any, **kwargs: Any) -> Any:
+        try:
+            result = function(*args, **kwargs)
+            return await result if inspect.isawaitable(result) else result
+        except (MCPError, ToolError):
+            raise
+        except Exception as exc:
+            # The SDK logs a ToolError without its traceback.
+            logger.exception("Tool %s failed", function.__name__)
+            raise ToolError(str(exc) or type(exc).__name__) from exc
+
+    return reported
+
+
+class FreecadMCPServer(MCPServer[Any]):
+    """MCP server that reports why a tool failed.
+
+    Since version 2.2, the MCP SDK sends clients only the text of a ``ToolError``.
+    For any other exception, they receive ``Error executing tool <name>``. The
+    tools raise ``ValueError`` and other exceptions with the FreeCAD error, which
+    clients need in order to correct the model.
+    """
+
+    def add_tool(self, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> None:
+        """Register a tool whose exceptions keep their text.
+
+        Args:
+            fn: Function to register as a tool.
+            *args: Positional arguments of ``MCPServer.add_tool``.
+            **kwargs: Keyword arguments of ``MCPServer.add_tool``.
+        """
+        super().add_tool(_report_reason(fn), *args, **kwargs)
+
+
 # Create the Robust MCP Server instance with lifespan
-mcp = MCPServer(
+mcp = FreecadMCPServer(
     name="freecad-mcp",
     title="FreeCAD Robust MCP Server",
     description="Connect AI assistants to FreeCAD through a robust bridge.",

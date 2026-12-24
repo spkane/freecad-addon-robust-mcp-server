@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Report why a tool failed. Since the migration to MCP Python SDK 2.2, clients
+  received only `Error executing tool <name>` for most failures, without the
+  FreeCAD error or the instructions to start the bridge.
+
 ## Version 0.8.1 (2026-12-16)
 
 ### Added
