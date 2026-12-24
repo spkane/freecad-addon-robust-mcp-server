@@ -6,20 +6,17 @@ This guide gets you up and running quickly. For comprehensive documentation, vis
 
 The FreeCAD Robust MCP Suite consists of two components:
 
-| Component              | Purpose                                            |
-| ---------------------- | -------------------------------------------------- |
-| **Robust MCP Bridge**  | FreeCAD workbench that exposes FreeCAD via XML-RPC |
-| **Robust MCP Server**  | MCP server that connects AI assistants to FreeCAD  |
+- **Robust MCP Bridge:** FreeCAD workbench providing bridge connections.
+- **Robust MCP Server:** MCP server connecting AI assistants to FreeCAD.
 
 ## Quick Start
 
 ### 1. Install the server and workbench
 
-The workbench is not yet in the public FreeCAD Addon Manager catalog. Follow
-our [stable Quick Start](https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/quickstart/)
-to install both the MCP server and the compatible workbench archive. Use
-version 0.7.0 or later of both components for pairing. The guide covers
-versioned FreeCAD profiles, Windows, and source checkout installation.
+Install **Robust MCP Bridge** from **Tools > Addon Manager** in FreeCAD and
+restart FreeCAD. Install the server separately; the [stable Quick Start](https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/quickstart/)
+covers installation, pairing, and updates. Both components must be version
+0.7.0 or later for pairing.
 
 ### 2. Pair and start the bridge
 
@@ -36,7 +33,7 @@ for Claude Desktop/CLI, Codex Desktop/CLI, and other MCP clients.
 
 ```bash
 freecad-mcp --version
-freecad-mcp --mode xmlrpc --check
+freecad-mcp --check
 ```
 
 For development from a source checkout, prefix these commands and the pairing
@@ -56,8 +53,8 @@ Your AI assistant can now:
 
 | Mode     | Description                      | Best For                    |
 | -------- | -------------------------------- | --------------------------- |
-| `xmlrpc` | XML-RPC connection (port 9875)   | Most users (recommended)    |
-| `socket` | JSON-RPC socket (port 9876)      | Alternative protocol        |
+| `xmlrpc` | XML-RPC connection (port 9875)   | Alternative protocol        |
+| `socket` | JSON-RPC socket (port 9876)      | Default (recommended)       |
 
 ## Verify Installation
 
@@ -66,7 +63,7 @@ Your AI assistant can now:
 freecad-mcp --version
 
 # Check connection status (with FreeCAD running)
-freecad-mcp --mode xmlrpc --check
+freecad-mcp --check
 ```
 
 ## Full Documentation

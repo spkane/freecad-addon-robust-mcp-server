@@ -209,8 +209,8 @@ jobs:
 
           ### Installation
 
-          Download and extract the workbench archive into your FreeCAD Mod directory.
-          The workbench is not currently listed in the public Addon Manager catalog.
+          Install Robust MCP Bridge using FreeCAD Addon Manager, or download and
+          extract this workbench archive into your FreeCAD Mod directory.
 
           ### What's Included
 

@@ -33,7 +33,8 @@ def test_installation_guide_distinguishes_archive_and_source_layouts() -> None:
     text = (ROOT / "docs/getting-started/installation.md").read_text(encoding="utf-8")
     assert "Mod/RobustMCPBridge/package.xml" in text
     assert "archive's top-level package directory" in text
-    assert "not currently in the public Addon Manager catalog" in text
+    assert "Tools > Addon Manager" in text
+    assert "not currently in the public Addon Manager catalog" not in text
 
 
 def test_public_guidance_avoids_obsolete_installation_instructions() -> None:
