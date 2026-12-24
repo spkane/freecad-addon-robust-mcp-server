@@ -44,7 +44,7 @@ freecad-mcp --version
 On Windows, `py -m pip` can be used in place of `python -m pip`. If the
 executable is not on your PATH, configure the assistant with its full path in
 that Python environment. The [Quick Start](quickstart.md#1-install-the-mcp-server)
-provides an alternative using `uv`.
+provides platform-specific commands for a dedicated pip environment.
 
 #### FreeCAD workbench bridge
 
@@ -378,10 +378,10 @@ With FreeCAD running and the bridge started, you can verify connectivity:
 
 ```bash
 # With pip installation
-freecad-mcp --check --mode xmlrpc
+freecad-mcp --check
 
 # From the source checkout
-uv run freecad-mcp --check --mode xmlrpc
+uv run freecad-mcp --check
 ```
 
 A successful response indicates the bridge is working correctly.
