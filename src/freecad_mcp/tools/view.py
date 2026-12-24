@@ -12,6 +12,7 @@ from typing import Any
 from mcp_types import CallToolResult, ImageContent, TextContent
 
 from freecad_mcp.bridge.file_review import file_review_new_document
+from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -286,7 +287,7 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Set visibility failed",
+            "error": failure_reason(result, "Set visibility failed"),
         }
 
     @mcp.tool()
@@ -335,7 +336,7 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Set display mode failed",
+            "error": failure_reason(result, "Set display mode failed"),
         }
 
     @mcp.tool()
@@ -387,7 +388,7 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Set color failed",
+            "error": failure_reason(result, "Set color failed"),
         }
 
     @mcp.tool()
@@ -433,7 +434,7 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Zoom in failed",
+            "error": failure_reason(result, "Zoom in failed"),
         }
 
     @mcp.tool()
@@ -479,7 +480,7 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Zoom out failed",
+            "error": failure_reason(result, "Zoom out failed"),
         }
 
     @mcp.tool()
@@ -539,7 +540,7 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Set camera position failed",
+            "error": failure_reason(result, "Set camera position failed"),
         }
 
     @mcp.tool()
@@ -572,7 +573,7 @@ else:
         return {
             "success": False,
             "can_undo": False,
-            "error": result.error_traceback or "Undo failed",
+            "error": failure_reason(result, "Undo failed"),
         }
 
     @mcp.tool()
@@ -605,7 +606,7 @@ else:
         return {
             "success": False,
             "can_redo": False,
-            "error": result.error_traceback or "Redo failed",
+            "error": failure_reason(result, "Redo failed"),
         }
 
     @mcp.tool()
@@ -638,7 +639,7 @@ else:
         if result.success and result.result:
             return result.result
         return {
-            "error": result.error_traceback or "Get undo/redo status failed",
+            "error": failure_reason(result, "Get undo/redo status failed"),
             "undo_count": 0,
             "redo_count": 0,
             "undo_names": [],
@@ -689,7 +690,7 @@ _result_ = parts
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        return []
+        raise ToolFailure(failure_reason(result, "Failed to list library parts"))
 
     @file_tool(mcp, get_bridge=get_bridge, allow_new_document=True)
     async def insert_part_from_library(
@@ -795,7 +796,7 @@ except Exception:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Insert part from library failed",
+            "error": failure_reason(result, "Insert part from library failed"),
         }
 
     @mcp.tool()
@@ -859,6 +860,6 @@ else:
             return result.result
         return {
             "success": False,
-            "error": result.error_traceback or "Recompute failed",
+            "error": failure_reason(result, "Recompute failed"),
             "touch_count": 0,
         }

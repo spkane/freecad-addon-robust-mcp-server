@@ -25,6 +25,7 @@ from freecad_mcp.bridge.file_review import (
     file_review_target,
     release_document_reservation,
 )
+from freecad_mcp.errors import ToolFailure, failure_reason, public_message
 from freecad_mcp.tools._registration import file_tool
 from freecad_mcp.tools.utils import wrap_with_transaction
 
@@ -80,13 +81,6 @@ def _drop_none(args: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in args.items() if v is not None}
 
 
-def _error_message(result: Any) -> str:
-    """Shorten a FreeCAD traceback to its final error line plus the traceback."""
-    tb = result.error_traceback or result.stderr or "CAM operation failed"
-    last = tb.strip().splitlines()[-1] if tb.strip() else tb
-    return f"{last}\n\n{tb}"
-
-
 def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
     """Register CAM workbench tools with the Robust MCP Server.
 
@@ -115,21 +109,14 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
                 and isinstance(result.result, dict)
                 and "reviewed_legacy_tool_error" in result.result
             ):
-                raise ValueError(str(result.result["reviewed_legacy_tool_error"]))
-            return result.result
-        detail = result.error_traceback or result.stderr or ""
-        last = detail.strip().splitlines()[-1] if detail.strip() else ""
-        prefix = "RuntimeError: "
-        if last.startswith(prefix):
-            message = last.removeprefix(prefix)
-            if message.startswith(
-                (
-                    "Incompatible CAM interface:",
-                    "CAM requires an updated Robust MCP Bridge;",
+                raise ToolFailure(
+                    public_message(
+                        str(result.result["reviewed_legacy_tool_error"]),
+                        "CAM tool controller failed",
+                    )
                 )
-            ):
-                raise ToolError(message)
-        raise ValueError(_error_message(result))
+            return result.result
+        raise ToolFailure(failure_reason(result, "CAM operation failed"))
 
     @mcp.tool()
     async def cam_get_capabilities() -> dict[str, Any]:
@@ -253,7 +240,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
                 ):
                     selected = await bridge.capture_review_document(doc_name)
                     if selected is None:
-                        raise ValueError("No active document")
+                        raise ToolFailure("No active document")
                     doc_name = selected["name"]
                     reservation = selected["token"]
                     document_context = file_review_document.set(doc_name)
@@ -406,7 +393,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         ):
             shape = tool["shape"]
             if not isinstance(shape, str) or not shape:
-                raise ValueError("Tool shape must be a nonempty string")
+                raise ToolFailure("Tool shape must be a nonempty string")
             shape_file = shape if shape.endswith(".fcstd") else shape + ".fcstd"
             bridge = await get_bridge()
             resolution = await bridge.execute_python(
@@ -452,7 +439,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
                 if isinstance(bridge, SocketBridge):
                     selected = await bridge.capture_review_document(doc_name)
                     if selected is None:
-                        raise ValueError("No active document")
+                        raise ToolFailure("No active document")
                     doc_name = selected["name"]
                     reservation = selected["token"]
                     document_context = file_review_document.set(doc_name)
@@ -462,7 +449,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
                 elif not doc_name:
                     active = await bridge.get_active_document()
                     if active is None:
-                        raise ValueError("No active document")
+                        raise ToolFailure("No active document")
                     doc_name = active.name
                 tool = {**tool, "name": tool.get("name") or shape, "shape": path}
                 token = file_review_target.set((path, "read", "path"))

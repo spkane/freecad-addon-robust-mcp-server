@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.bridge.file_review import file_review_new_document
+from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -50,11 +51,11 @@ def _validate_vector(
     if value is None:
         return default
     if len(value) != expected_len:
-        raise ValueError(
+        raise ToolFailure(
             f"{name} must have exactly {expected_len} elements, got {len(value)}"
         )
     if not allow_zero and all(v == 0 for v in value):
-        raise ValueError(f"{name} cannot be a zero vector")
+        raise ToolFailure(f"{name} cannot be a zero vector")
     return value
 
 
@@ -229,7 +230,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to create ShapeString")
+        raise ToolFailure(failure_reason(result, "Failed to create ShapeString"))
 
     @mcp.tool()
     async def draft_list_fonts() -> dict[str, Any]:
@@ -311,7 +312,7 @@ _result_ = {
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to list fonts")
+        raise ToolFailure(failure_reason(result, "Failed to list fonts"))
 
     @mcp.tool()
     async def draft_shapestring_to_sketch(
@@ -467,8 +468,8 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(
-            result.error_traceback or "Failed to convert ShapeString to sketch"
+        raise ToolFailure(
+            failure_reason(result, "Failed to convert ShapeString to sketch")
         )
 
     @mcp.tool()
@@ -583,8 +584,8 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(
-            result.error_traceback or "Failed to convert ShapeString to face"
+        raise ToolFailure(
+            failure_reason(result, "Failed to convert ShapeString to face")
         )
 
     @file_tool(mcp, get_bridge=get_bridge)
@@ -819,7 +820,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to create text on surface")
+        raise ToolFailure(failure_reason(result, "Failed to create text on surface"))
 
     @mcp.tool()
     async def draft_extrude_shapestring(
@@ -952,4 +953,4 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to extrude ShapeString")
+        raise ToolFailure(failure_reason(result, "Failed to extrude ShapeString"))

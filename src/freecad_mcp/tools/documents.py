@@ -13,6 +13,7 @@ from freecad_mcp.bridge.file_review import (
     file_review_target,
     release_document_reservation,
 )
+from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -128,7 +129,10 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
             ValueError: If the file is not a valid FreeCAD document.
         """
         bridge = await get_bridge()
-        doc = await bridge.open_document(path)
+        try:
+            doc = await bridge.open_document(path)
+        except FileNotFoundError as exc:
+            raise ToolFailure("File not found. Check the document path.") from exc
         return {
             "name": doc.name,
             "label": doc.label,
@@ -176,13 +180,13 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
             finally:
                 file_review_target.reset(lookup_token)
             if selected is None:
-                raise ValueError("No active document")
+                raise ToolFailure("No active document")
             doc_name = selected["name"]
             reservation = selected["token"]
             if not path:
                 path = selected["path"]
                 if not path:
-                    raise ValueError("No saved path for the requested document")
+                    raise ToolFailure("No saved path for the requested document")
         else:
             if path and doc_name is None:
                 lookup_token = file_review_target.set(None)
@@ -191,7 +195,7 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
                 finally:
                     file_review_target.reset(lookup_token)
                 if active is None:
-                    raise ValueError("No active document")
+                    raise ToolFailure("No active document")
                 doc_name = active.name
             if not path:
                 doc = (
@@ -207,7 +211,7 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
                     )
                 )
                 if doc is None or not doc.path:
-                    raise ValueError("No saved path for the requested document")
+                    raise ToolFailure("No saved path for the requested document")
                 doc_name, path = doc.name, doc.path
         path = _document_save_path(path)
         token = file_review_target.set((path, "write", "path"))
@@ -233,10 +237,8 @@ _result_ = save_path
 """
                 result = await bridge.execute_python(code)
                 if not result.success:
-                    raise ValueError(
-                        result.error_traceback
-                        or result.stderr
-                        or "Failed to save and close document"
+                    raise ToolFailure(
+                        failure_reason(result, "Failed to save and close document")
                     )
                 saved_path = result.result
             else:
@@ -296,7 +298,7 @@ _result_ = save_path
             if doc_name is None:
                 active = await bridge.get_active_document()
                 if active is None:
-                    raise ValueError("No active document")
+                    raise ToolFailure("No active document")
                 doc_name = active.name
             await _save_document(doc_name, close_after=True)
             saved = True
@@ -344,5 +346,5 @@ _result_ = {{'success': not invalid, 'invalid_objects': invalid}}
             }
         return {
             "success": False,
-            "error": result.error_traceback or "Failed to verify recompute result",
+            "error": failure_reason(result, "Failed to verify recompute result"),
         }

@@ -10,13 +10,14 @@ macro-centric workflow with templates and validation.
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.errors import ToolFailure, failure_reason, public_message
 from freecad_mcp.tools._registration import file_tool, unsafe_tool
 
 
 def _validate_macro_name(name: str) -> None:
     """Reject path-like names before any bridge operation is dispatched."""
     if not name or name in {".", ".."} or any(c in name for c in "/\\:\0\r\n"):
-        raise ValueError("Macro name must be a single file name, not a path")
+        raise ToolFailure("Macro name must be a single file name, not a path")
 
 
 def register_macro_tools(
@@ -168,7 +169,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Read macro failed")
+        raise ToolFailure(failure_reason(result, "Read macro failed"))
 
     @file_tool(mcp)
     async def delete_macro(macro_name: str) -> dict[str, Any]:
@@ -207,7 +208,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Delete macro failed")
+        raise ToolFailure(failure_reason(result, "Delete macro failed"))
 
     @unsafe_tool(mcp, allow_unsafe_code)
     async def create_macro_from_template(
@@ -338,8 +339,9 @@ else:
         }
 
         if template not in templates:
-            raise ValueError(
-                f"Unknown template: {template}. Available: {list(templates.keys())}"
+            requested = public_message(template, "(invalid name)")
+            raise ToolFailure(
+                f"Unknown template: {requested}. Available: {list(templates)}"
             )
 
         bridge = await get_bridge()

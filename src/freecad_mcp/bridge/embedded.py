@@ -41,6 +41,7 @@ from freecad_mcp.bridge.console import (
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
 from freecad_mcp.bridge.private_scratch import private_scratch_directory
 from freecad_mcp.bridge.screenshot import build_screenshot_code
+from freecad_mcp.errors import BridgeFailure, BridgeStateError, failure_reason
 
 
 class EmbeddedBridge(FreecadBridge):
@@ -160,6 +161,7 @@ class EmbeddedBridge(FreecadBridge):
                 stderr=str(e),
                 execution_time_ms=0,
                 error_type="ValueError",
+                error_message=str(e),
                 error_traceback=None,
             )
 
@@ -301,6 +303,7 @@ class EmbeddedBridge(FreecadBridge):
                 execution_time_ms=elapsed,
                 error_type=type(e).__name__,
                 error_traceback=traceback.format_exc(),
+                error_message=str(e),
             )
 
     async def get_documents(self) -> list[DocumentInfo]:
@@ -319,7 +322,9 @@ for doc in FreeCAD.listDocuments().values():
 """
         )
 
-        if result.success and result.result:
+        if not result.success:
+            raise BridgeFailure(failure_reason(result, "Failed to list documents"))
+        if result.result:
             return [DocumentInfo(**doc) for doc in result.result]
         return []
 
@@ -342,10 +347,8 @@ else:
         )
 
         if not result.success:
-            raise RuntimeError(
-                result.error_traceback
-                or result.stderr
-                or "Active document lookup failed"
+            raise BridgeStateError(
+                failure_reason(result, "Active document lookup failed")
             )
         if result.result:
             return DocumentInfo(**result.result)
@@ -372,8 +375,7 @@ else:
         if result.success and result.result:
             return ObjectInfo(**result.result)
 
-        error_msg = result.error_traceback or result.stderr or "Failed to get object"
-        raise ValueError(error_msg)
+        raise BridgeFailure(failure_reason(result, "Failed to get object"))
 
     async def get_console_output(
         self,
@@ -404,7 +406,11 @@ _result_ = {
 """
         )
 
-        if result.success and result.result:
+        if not result.success:
+            raise BridgeStateError(
+                failure_reason(result, "Failed to get FreeCAD version")
+            )
+        if result.result:
             return result.result
 
         return {
@@ -420,7 +426,11 @@ _result_ = {
         result = await self.execute_python(
             "_result_ = hasattr(FreeCAD, 'GuiUp') and FreeCAD.GuiUp"
         )
-        return bool(result.success and result.result)
+        if not result.success:
+            raise BridgeStateError(
+                failure_reason(result, "Failed to check GUI availability")
+            )
+        return bool(result.result)
 
     async def ping(self) -> float:
         """Ping FreeCAD to check connection and measure latency.
@@ -511,8 +521,7 @@ _result_ = {{
         if result.success and result.result:
             return DocumentInfo(**result.result)
 
-        error_msg = result.error_traceback or "Failed to create document"
-        raise ValueError(error_msg)
+        raise BridgeFailure(failure_reason(result, "Failed to create document"))
 
     async def open_document(self, path: str) -> DocumentInfo:
         """Open an existing document.
@@ -547,8 +556,7 @@ _result_ = {{
         if result.success and result.result:
             return DocumentInfo(**result.result)
 
-        error_msg = result.error_traceback or "Failed to open document"
-        raise ValueError(error_msg)
+        raise BridgeFailure(failure_reason(result, "Failed to open document"))
 
     async def save_document(
         self,
@@ -585,8 +593,7 @@ _result_ = save_path
         if result.success and result.result:
             return result.result
 
-        error_msg = result.error_traceback or "Failed to save document"
-        raise ValueError(error_msg)
+        raise BridgeFailure(failure_reason(result, "Failed to save document"))
 
     async def close_document(self, doc_name: str | None = None) -> None:
         """Close a document.
@@ -609,8 +616,7 @@ _result_ = True
         result = await self.execute_python(code)
 
         if not result.success:
-            error_msg = result.error_traceback or "Failed to close document"
-            raise ValueError(error_msg)
+            raise BridgeFailure(failure_reason(result, "Failed to close document"))
 
     # =========================================================================
     # Object Management
@@ -646,7 +652,9 @@ _result_ = objects
 """
         result = await self.execute_python(code)
 
-        if result.success and result.result:
+        if not result.success:
+            raise BridgeFailure(failure_reason(result, "Failed to list objects"))
+        if result.result:
             return [ObjectInfo(**obj) for obj in result.result]
         return []
 
@@ -697,8 +705,7 @@ _result_ = {{
         if result.success and result.result:
             return ObjectInfo(**result.result)
 
-        error_msg = result.error_traceback or "Failed to create object"
-        raise ValueError(error_msg)
+        raise BridgeFailure(failure_reason(result, "Failed to create object"))
 
     async def edit_object(
         self,
@@ -749,8 +756,7 @@ _result_ = {{
         if result.success and result.result:
             return ObjectInfo(**result.result)
 
-        error_msg = result.error_traceback or "Failed to edit object"
-        raise ValueError(error_msg)
+        raise BridgeFailure(failure_reason(result, "Failed to edit object"))
 
     async def delete_object(
         self,
@@ -781,8 +787,7 @@ _result_ = True
         result = await self.execute_python(code)
 
         if not result.success:
-            error_msg = result.error_traceback or "Failed to delete object"
-            raise ValueError(error_msg)
+            raise BridgeFailure(failure_reason(result, "Failed to delete object"))
 
     # =========================================================================
     # View and Screenshot
@@ -837,7 +842,7 @@ _result_ = True
 
         return ScreenshotResult(
             success=False,
-            error=result.error_traceback or "Failed to capture screenshot",
+            error=failure_reason(result, "Failed to capture screenshot"),
             width=width,
             height=height,
             view_angle=view_angle,
@@ -889,7 +894,9 @@ elif view_type == "Right":
 
 _result_ = True
 """
-        await self.execute_python(code)
+        result = await self.execute_python(code)
+        if not result.success:
+            raise BridgeFailure(failure_reason(result, "Failed to set view"))
 
     # =========================================================================
     # Macros
@@ -1010,7 +1017,7 @@ _result_ = True
             file_review_target.get() is not None
             and not get_config().allow_unreviewed_file_operations
         ):
-            raise ValueError("Local file review is unavailable in embedded mode")
+            raise BridgeFailure("Local file review is unavailable in embedded mode")
         macro_path = self._get_macro_path()
         macro_path.mkdir(parents=True, exist_ok=True)
 
@@ -1086,7 +1093,9 @@ _result_ = workbenches
 """
         result = await self.execute_python(code)
 
-        if result.success and result.result:
+        if not result.success:
+            raise BridgeFailure(failure_reason(result, "Failed to list workbenches"))
+        if result.result:
             return [WorkbenchInfo(**wb) for wb in result.result]
         return []
 
@@ -1114,5 +1123,4 @@ except Exception as e:
         result = await self.execute_python(code)
 
         if not result.success:
-            error_msg = result.error_traceback or "Failed to activate workbench"
-            raise ValueError(error_msg)
+            raise BridgeFailure(failure_reason(result, "Failed to activate workbench"))

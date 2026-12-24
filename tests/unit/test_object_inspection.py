@@ -200,12 +200,13 @@ async def test_bridge_inspection_uses_common_program_and_propagates_errors(
             success=False,
             result=None,
             stdout="",
-            stderr="transport failed",
+            stderr="private details",
+            error_type="ConnectionError",
             execution_time_ms=0,
         )
     )
     try:
-        with pytest.raises(ValueError, match="transport failed"):
+        with pytest.raises(ValueError, match="Not connected to FreeCAD"):
             await bridge.get_object(
                 "Object", "Doc", include_properties=False, include_shape=False
             )

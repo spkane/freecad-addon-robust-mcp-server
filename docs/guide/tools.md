@@ -3,7 +3,8 @@
 The FreeCAD Robust MCP Server provides 150+ tools for CAD operations. This page provides a quick reference organized by category.
 
 !!! tip "Transaction Support"
-    All MCP operations are wrapped in FreeCAD transactions for undo support. After any operation, you can use `undo` to revert changes. This makes it safe for AI agents to experiment and recover from mistakes.
+    Many modeling tools use FreeCAD transactions. Check the undo history before
+    calling `undo`. File writes and other external effects can persist.
 
 For detailed documentation including parameters and examples, see [MCP Tools Reference](../MCP_TOOLS_REFERENCE.md).
 
@@ -472,8 +473,8 @@ by the current user or root and must not be writable by other users unless the
 sticky bit is set. If needed, export to a private directory and copy the
 verified program to the destination.
 Split output is prepared before publication. Publication is not atomic as a
-group; if it fails, the error lists files already published. Inspect the output
-directory before using any of the files.
+group. If publication fails partway through, some files may already exist.
+Inspect the output directory before using any of the files.
 If a filesystem cannot publish a new file atomically without replacing an
 existing one, select another output location and copy the verified program.
 
@@ -534,6 +535,24 @@ operations such as Drilling from a script (`hole-op-create`).
 | `insert_part_from_library` | Insert part from library    |
 
 ---
+
+## Handling failures
+
+Check the MCP result's `isError` flag (`is_error` in the Python SDK). For
+example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
+not found: 'Base'`. Use `list_objects` to check the internal object name and
+supply the intended `doc_name`. A failed list request does not mean the document
+is empty. For tools with a structured status such as `get_screenshot`, also
+check the returned `success` and `error` fields.
+
+- **Connection failure** — Start the Robust MCP Bridge in FreeCAD, check the
+  mode and pairing, and run `freecad-mcp --check`.
+- **Timeout** — A request that expired before sending or was cancelled while
+  queued did not execute. If execution may have started, inspect the model and
+  any output files before retrying. The server cannot guarantee a rollback.
+- **Unexpected failure** — Check the server logs. Ordinary tool failures omit
+  Python traceback frames. Explicit code and macro execution tools can return
+  diagnostic output, including local paths.
 
 ## GUI vs Headless Mode
 

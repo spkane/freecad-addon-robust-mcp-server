@@ -862,13 +862,10 @@ class TestSocketBridgeDocuments:
 
     @pytest.mark.asyncio
     async def test_get_documents_when_not_connected(self):
-        """get_documents should return empty list when not connected."""
-        bridge = SocketBridge()
-
-        # This will fail to send request, should return empty
-        docs = await bridge.get_documents()
-
-        assert docs == []
+        """An unavailable bridge must not look like a session with no documents."""
+        bridge = SocketBridge(auto_reconnect=False)
+        with pytest.raises(ValueError, match="Start the Robust MCP Bridge"):
+            await bridge.get_documents()
 
     @pytest.mark.asyncio
     async def test_get_active_document_when_not_connected(self):
@@ -879,12 +876,10 @@ class TestSocketBridgeDocuments:
 
     @pytest.mark.asyncio
     async def test_is_gui_available_when_not_connected(self):
-        """is_gui_available should return False when not connected."""
-        bridge = SocketBridge()
-
-        result = await bridge.is_gui_available()
-
-        assert result is False
+        """A disconnected bridge gives no information about GUI capability."""
+        bridge = SocketBridge(auto_reconnect=False)
+        with pytest.raises(RuntimeError, match="Not connected"):
+            await bridge.is_gui_available()
 
 
 class TestSocketBridgeVersionInfo:
@@ -892,13 +887,10 @@ class TestSocketBridgeVersionInfo:
 
     @pytest.mark.asyncio
     async def test_get_version_when_not_connected(self):
-        """get_freecad_version should return unknown when not connected."""
-        bridge = SocketBridge()
-
-        version = await bridge.get_freecad_version()
-
-        assert version["version"] == "unknown"
-        assert version["gui_available"] is False
+        """A failed version query must not look like a working headless session."""
+        bridge = SocketBridge(auto_reconnect=False)
+        with pytest.raises(RuntimeError, match="Not connected"):
+            await bridge.get_freecad_version()
 
 
 class TestSocketBridgeScreenshotCodegen:

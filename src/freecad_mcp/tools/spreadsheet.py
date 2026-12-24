@@ -7,6 +7,7 @@ parametric design through cell values that can drive model dimensions.
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -97,7 +98,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to create spreadsheet")
+        raise ToolFailure(failure_reason(result, "Failed to create spreadsheet"))
 
     @mcp.tool()
     async def spreadsheet_set_cell(
@@ -184,7 +185,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to set cell")
+        raise ToolFailure(failure_reason(result, "Failed to set cell"))
 
     @mcp.tool()
     async def spreadsheet_get_cell(
@@ -270,7 +271,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to get cell")
+        raise ToolFailure(failure_reason(result, "Failed to get cell"))
 
     @mcp.tool()
     async def spreadsheet_set_alias(
@@ -348,7 +349,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to set alias")
+        raise ToolFailure(failure_reason(result, "Failed to set alias"))
 
     @mcp.tool()
     async def spreadsheet_get_aliases(
@@ -415,7 +416,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to get aliases")
+        raise ToolFailure(failure_reason(result, "Failed to get aliases"))
 
     @mcp.tool()
     async def spreadsheet_clear_cell(
@@ -485,7 +486,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to clear cell")
+        raise ToolFailure(failure_reason(result, "Failed to clear cell"))
 
     @mcp.tool()
     async def spreadsheet_bind_property(
@@ -584,7 +585,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to bind property")
+        raise ToolFailure(failure_reason(result, "Failed to bind property"))
 
     @mcp.tool()
     async def spreadsheet_get_cell_range(
@@ -689,7 +690,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to get cell range")
+        raise ToolFailure(failure_reason(result, "Failed to get cell range"))
 
     @file_tool(mcp, get_bridge=get_bridge)
     async def spreadsheet_import_csv(
@@ -804,7 +805,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to import CSV")
+        raise ToolFailure(failure_reason(result, "Failed to import CSV"))
 
     @file_tool(mcp, get_bridge=get_bridge)
     async def spreadsheet_export_csv(
@@ -958,4 +959,4 @@ else:
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
-        raise ValueError(result.error_traceback or "Failed to export CSV")
+        raise ToolFailure(failure_reason(result, "Failed to export CSV"))

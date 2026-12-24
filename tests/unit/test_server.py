@@ -868,85 +868,28 @@ class TestStdioProtocolCleanliness:
                 proc.kill()
 
 
-class TestToolErrorReasons:
-    """Clients receive the reason of a tool failure, not only the tool name."""
+@pytest.mark.asyncio
+async def test_sync_tool_keeps_worker_thread_and_schema() -> None:
+    """Error reporting must leave sync scheduling and tool metadata to the SDK."""
+    import threading
 
-    @staticmethod
-    async def _call(error: Exception) -> tuple[bool, str]:
-        """Call a tool that raises an error, through the MCP protocol."""
-        from mcp import Client
-        from mcp_types import TextContent
+    from mcp import Client
 
-        from freecad_mcp.server import FreecadMCPServer
+    from freecad_mcp.server import mcp
 
-        server = FreecadMCPServer("test")
+    server = type(mcp)("test")
+    event_loop_thread = threading.get_ident()
 
-        @server.tool()
-        async def pad() -> str:
-            raise error
+    @server.tool()
+    def double(value: int) -> int:
+        """Double a value."""
+        assert threading.get_ident() != event_loop_thread
+        return value * 2
 
-        async with Client(server) as client:
-            result = await client.call_tool("pad", {})
-        content = result.content[0]
-        assert isinstance(content, TextContent)
-        return bool(result.is_error), content.text
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        ("error", "reason"),
-        [
-            (ValueError("Sketch not found: 'Base'"), "Sketch not found: 'Base'"),
-            (RuntimeError("FreeCAD bridge not initialized"), "not initialized"),
-            (ConnectionError("refused"), "refused"),
-            (TimeoutError(), "TimeoutError"),
-        ],
-    )
-    async def test_client_receives_the_reason(self, error, reason) -> None:
-        """The text of an exception, or at least its type, reaches the client."""
-        is_error, text = await self._call(error)
-        assert is_error
-        assert reason in text
-
-    @pytest.mark.asyncio
-    async def test_tool_error_is_not_repeated(self) -> None:
-        """A tool can still raise ToolError with its own message."""
-        from mcp.server.mcpserver.exceptions import ToolError
-
-        _, text = await self._call(ToolError("ReviewDenied"))
-        assert text.count("ReviewDenied") == 1
-
-    @pytest.mark.asyncio
-    async def test_traceback_stays_in_the_server_log(self, caplog) -> None:
-        """The server logs the traceback, which the client does not receive."""
-        _, text = await self._call(ValueError("reason"))
-        assert "Traceback" not in text
-        record = next(r for r in caplog.records if r.name == "freecad_mcp.server")
-        assert record.exc_info is not None
-
-    @pytest.mark.asyncio
-    async def test_sync_tools_and_schemas_are_preserved(self) -> None:
-        """The registered tool keeps its description, arguments, and result."""
-        from mcp import Client
-
-        from freecad_mcp.server import FreecadMCPServer
-
-        server = FreecadMCPServer("test")
-
-        @server.tool()
-        def double(value: int) -> int:
-            """Double a value."""
-            return value * 2
-
-        async with Client(server) as client:
-            (tool,) = (await client.list_tools()).tools
-            result = await client.call_tool("double", {"value": 4})
-        assert tool.name == "double"
-        assert tool.description == "Double a value."
-        assert tool.input_schema["properties"]["value"]["type"] == "integer"
-        assert result.structured_content == {"result": 8}
-
-    def test_the_server_reports_reasons(self) -> None:
-        """The FreeCAD tools are registered in this type of server."""
-        import freecad_mcp.server as server_module
-
-        assert isinstance(server_module.mcp, server_module.FreecadMCPServer)
+    async with Client(server) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("double", {"value": 4})
+    assert tool.name == "double"
+    assert tool.description == "Double a value."
+    assert tool.input_schema["properties"]["value"]["type"] == "integer"
+    assert result.structured_content == {"result": 8}
