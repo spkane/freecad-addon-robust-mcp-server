@@ -494,8 +494,7 @@ fallback to the material's generic surface speed; `"none"` turns it off.
 `cam_add_operation` also creates Comment, Stop, Copy, Array and SimpleCopy
 (`source_operations=[...]`); `cam_add_dressup` also Boundary2, Mirror and
 PlungeMilling (FreeCAD 26.3+, GUI only). LeadInOut, RampEntry, Dragknife,
-AxisMap and ZCorrect also require the GUI. `cam_simulate` uses FreeCAD's voxel
-simulator (3-axis, from above).
+AxisMap and ZCorrect also require the GUI.
 
 FreeCAD versions: the CAM tools are tested with FreeCAD 1.0, 1.1, 26.3 and
 the weekly builds. FreeCAD 1.0 keeps tool bits as files, so it takes
@@ -505,6 +504,34 @@ import/export need FreeCAD 1.1+. Known FreeCAD bugs are reported in
 FreeCAD before 26.3 cannot add an operation to a job with several tool
 controllers (`tc-console-mode`), and FreeCAD 1.0 cannot create hole
 operations such as Drilling from a script (`hole-op-create`).
+
+### Checking CAM paths and simulated cuts
+
+1. Run `cam_inspect_job` or `cam_inspect_path`. The tool follows active
+   operations in job order to recover the starting position, plane, feed and
+   drill retract mode. `cut_bound_box` covers the tool center along feed moves,
+   including arc extrema. Investigate any incomplete analysis or rapid XY
+   move below the stock top. A low traverse may pass through a cleared pocket.
+2. Run `cam_simulate` on the whole job first. When selecting operations,
+   include any setup moves they depend on, in execution order. The simulator
+   starts at X0 Y0 at the stock top. It estimates removed volume in mm³ by
+   comparing the uncut and cut voxel meshes.
+3. Read `model_check.status` and `checked_points` before interpreting
+   `gouge.found`. An `inconclusive` check had no comparable samples. Check
+   placement, `model_points_outside_stock` and the actual `grid_step`. Samples
+   near outlines and steps are excluded. Overlapping parts share a single
+   top surface. `material_left_on_part_max` reports the largest excess height.
+4. For small features, rerun with finer `resolution`. A gouge must exceed
+   `model_check.tolerance` (1.25 times the voxel size). At 0.2 mm resolution,
+   the threshold is 0.25 mm. `gouge.worst` lists up to ten locations in mm.
+
+FreeCAD simulates a vertical tool from above. XY, ZX and YZ arcs and helices
+are approximated with line segments. Drilling cycles model the hole envelope,
+including G98/G99 retract heights, without individual pecks or dwell time.
+Unsupported motion stops simulation. The comparison cannot assess undercuts,
+internal voids, tool holders or machine collisions. Verify the posted program
+separately before machining. Update the Robust MCP Bridge in FreeCAD's Addon
+Manager and restart FreeCAD to pick up changes to the simulation engine.
 
 ---
 

@@ -4,21 +4,21 @@
 
 ### Fixed
 
-- `cam_simulate` cuts arcs that end where they start as full circles (helical
-  holes were skipped depending on their position), arcs given with `R`, and
-  moves written as `G00`..`G03`. Arcs keep the current value of an X, Y or Z
-  word they do not name, drill cycles that of X, Y and R, instead of failing
-  (a drill cycle still needs its Z word). Drill cycles retract to the
-  initial height under G98 and to R under G99.
-- `cam_simulate` no longer fails with "result contains an unsupported value"
-  when it finds a gouge, and `removed_volume` is measured against the voxel
-  grid (it came out too small, or negative for small jobs).
-- The model check allows for the height accuracy of the voxel result (about
-  one voxel) and reports it as `model_check.tolerance`; it reported gouges
-  that vanished at a finer resolution. Model points outside the stock are
-  counted in `model_points_outside_stock` instead of as cut through.
-- Path summaries include the extent of arcs in `cut_bound_box` and do not
-  warn about rapids below the stock top before the path names a Z.
+- `cam_simulate` and path summaries share motion handling across operations.
+  Full circles and helices retain the programmed coordinates even when
+  FreeCAD rounds the simulated position. Arcs support signed radii, center
+  words, multiple turns and all three principal planes. Bounds include arc
+  extrema. Invalid geometry produces an inspection warning and stops simulation.
+- Leading zeros, omitted axes, incremental moves and repeated vertical drilling
+  cycles now work consistently. G98 returns to the initial height or R if
+  higher. G99 returns to R. Low XY rapid warnings use known heights.
+- `cam_simulate` measures removal against uncut voxels and returns serializable
+  gouge locations. The model check reports its tolerance (1.25 voxels),
+  excludes surfaces outside stock, samples overlapping models once and marks
+  results `inconclusive` when no points can be checked.
+
+Thanks to [@kkunzelm](https://github.com/kkunzelm) for the original fixes and
+regression cases in [#305](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/305).
 
 ## Version 0.8.1 (2026-12-16)
 

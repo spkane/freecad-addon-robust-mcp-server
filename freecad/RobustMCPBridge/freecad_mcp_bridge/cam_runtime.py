@@ -33,9 +33,12 @@ import traceback
 import warnings
 from contextlib import suppress
 from pathlib import Path as FsPath
-from typing import Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import FreeCAD
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 try:
     import FreeCADGui
@@ -1913,188 +1916,396 @@ def set_operation_order(args: dict[str, Any]) -> dict[str, Any]:
 # Inspection
 # ---------------------------------------------------------------------------
 
-_MOVES = ("G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03")
+# Interpret FreeCAD Path commands once for both inspection and simulation.
+# The axes are right handed when viewed from the positive normal. G18 is
+# therefore ZX, not XZ. The third index is the direction of helical travel.
+_PLANES = {"G17": (0, 1, 2), "G18": (2, 0, 1), "G19": (1, 2, 0)}
 _CYCLES = ("G73", "G74", "G81", "G82", "G83", "G84", "G85", "G86", "G88", "G89")
-_ARCS = ("G2", "G02", "G3", "G03")
-_MOVE_NAMES = {
-    "G0": "G0",
-    "G00": "G0",
-    "G1": "G1",
-    "G01": "G1",
-    "G2": "G2",
-    "G02": "G2",
-    "G3": "G3",
-    "G03": "G3",
-}
-# An arc that ends where it starts is a full circle. Compared on the
-# commanded positions; the tolerance only covers arithmetic noise.
-_FULL_CIRCLE_TOLERANCE = 1e-6  # mm
-_PLANES = ("G17", "G18", "G19")
+_MOVES = ("G0", "G1", "G2", "G3")
+_ALIASES = {"G00": "G0", "G01": "G1", "G02": "G2", "G03": "G3"}
+_FULL_CIRCLE_TOLERANCE = 1e-9  # mm, on commanded coordinates only
+_MAX_ARC_SEGMENTS = 100_000
+_MAX_CYCLE_REPEATS = 10_000
+_Point = tuple[float, float, float]
 
 
-class _DrillSeries:
-    """Retract heights of a series of drill cycles (G81 ... until G80 or a move).
+def _repeat_count(words: dict[str, float], key: str, limit: int) -> int:
+    """Bound expansion before iterating over a user-supplied P or L word."""
+    count = words.get(key, 1)
+    if not 1 <= count <= limit or int(count) != count:
+        raise ValueError(f"{key} must be an integer from 1 to {limit}")
+    return int(count)
 
-    One place for the rules, used by the path summary and the simulation:
-    R is modal within a series; under G99 a cycle ends at R, under G98 at
-    the height before the series, or at R if that is higher. A height that
-    is not known is None.
-    """
 
-    def __init__(self) -> None:
-        self.retract_r = False  # G98 unless G99 is active
-        self.active = False
-        self.initial_z: float | None = None
-        self.r: float | None = None
+def _radius_center(
+    x: float, y: float, dx: float, dy: float, radius: float, ccw: bool
+) -> tuple[float, float]:
+    """Select the minor (positive R) or major (negative R) circular arc."""
+    chord = math.hypot(dx, dy)
+    if radius == 0 or chord < _FULL_CIRCLE_TOLERANCE or abs(radius) < chord / 2 - 1e-6:
+        raise ValueError(
+            "Arc radius R does not fit the endpoints. Use center offsets for a full circle."
+        )
+    h = math.sqrt(max(radius * radius - chord * chord / 4, 0.0))
+    side = (1 if ccw else -1) * (1 if radius > 0 else -1)
+    return x + dx / 2 - side * h * dy / chord, y + dy / 2 + side * h * dx / chord
 
-    def mode(self, name: str) -> None:
-        """Note a G98 or G99 command."""
-        if name in ("G98", "G99"):
-            self.retract_r = name == "G99"
 
-    def end(self) -> None:
-        """A move or G80 ends the series."""
-        self.active = False
+class _Arc:
+    """One planar or helical arc, in the active plane's coordinates."""
 
-    def cycle(
-        self, z_before: float | None, words: dict[str, float]
-    ) -> tuple[bool, float | None, float | None]:
-        """One cycle: (first of its series, R, the height it ends at)."""
-        first = not self.active
-        if first:
-            self.active = True
-            self.initial_z = z_before
-            self.r = None
+    def __init__(
+        self,
+        start: _Point,
+        end: _Point,
+        words: dict[str, float],
+        plane: str,
+        ccw: bool,
+        absolute_center: bool,
+    ) -> None:
+        self.axes = u, v, _w = _PLANES[plane]
+        a, b, normal = ("IJK"[axis] for axis in self.axes)
+        x, y = start[u], start[v]
+        dx, dy = end[u] - x, end[v] - y
+        if not math.isfinite(dx) or not math.isfinite(dy):
+            raise ValueError(
+                f"{plane} arc needs a known starting position in its plane"
+            )
+        if words.get(normal, 0) != 0:
+            raise ValueError(f"{normal} is outside the {plane} arc plane")
         if "R" in words:
-            self.r = words["R"]
-        elif self.r is None:
-            self.r = z_before  # no R word yet: the cycle starts where the tool is
-        if self.retract_r or self.r is None:
-            return first, self.r, self.r
-        if self.initial_z is None:
-            return first, self.r, None
-        return first, self.r, max(self.initial_z, self.r)
+            if a in words or b in words:
+                raise ValueError("Specify either arc center words or R, not both")
+            cx, cy = _radius_center(x, y, dx, dy, words["R"], ccw)
+        elif absolute_center:
+            if a not in words or b not in words:
+                raise ValueError(f"G90.1 arc requires both {a} and {b}")
+            cx, cy = words[a], words[b]
+        else:
+            cx, cy = x + words.get(a, 0), y + words.get(b, 0)
+        self.center = cx, cy
+        self.radius = r = math.hypot(x - cx, y - cy)
+        self.end_radius = math.hypot(end[u] - cx, end[v] - cy)
+        if not r or not math.isfinite(r) or not math.isfinite(self.end_radius):
+            raise ValueError(f"Arc requires a finite nonzero radius in {plane}")
+        # Allow for rounded coordinates, but never silently convert a malformed
+        # arc to a spiral or a straight cut.
+        if abs(r - self.end_radius) > min(0.5, max(0.005, 0.001 * r)):
+            raise ValueError("Arc start and end radii differ. Check center and plane.")
+        self.angle = math.atan2(y - cy, x - cx)
+        direction = 1 if ccw else -1
+        sweep = (
+            direction * (math.atan2(end[v] - cy, end[u] - cx) - self.angle)
+        ) % math.tau
+        if math.hypot(dx, dy) < _FULL_CIRCLE_TOLERANCE:
+            sweep = math.tau
+        turns = _repeat_count(words, "P", _MAX_ARC_SEGMENTS // 4)
+        self.sweep = direction * (sweep + (turns - 1) * math.tau)
+
+    def extremes(self) -> Iterator[tuple[int, float]]:
+        """Yield the in-plane cardinal extrema covered by the signed sweep."""
+        for k in range(4):
+            angle = k * math.pi / 2
+            offset = (angle - self.angle) if self.sweep > 0 else (self.angle - angle)
+            if offset % math.tau <= abs(self.sweep) + 1e-12:
+                axis = k % 2
+                radius = max(self.radius, self.end_radius)
+                yield (
+                    self.axes[axis],
+                    self.center[axis] + (radius if k < 2 else -radius),
+                )
+
+    def points(self, start: _Point, end: _Point, resolution: float) -> Iterator[_Point]:
+        """Subdivide at voxel scale with at least one chord per quadrant."""
+        u, v, w = self.axes
+        scale = math.sqrt(max(self.radius, self.end_radius) / resolution)
+        steps = abs(self.sweep) * max(2 / math.pi, scale)
+        if steps > _MAX_ARC_SEGMENTS:
+            raise ValueError(
+                "Arc needs too many segments. Check radius, turns and resolution."
+            )
+        n = max(1, math.ceil(steps))
+        for k in range(1, n):
+            f = k / n
+            r = self.radius + (self.end_radius - self.radius) * f
+            angle = self.angle + self.sweep * f
+            point = list(start)
+            point[u] = self.center[0] + r * math.cos(angle)
+            point[v] = self.center[1] + r * math.sin(angle)
+            point[w] += (end[w] - start[w]) * f
+            yield point[0], point[1], point[2]
+        yield end  # exactly the programmed endpoint, including helical travel
 
 
-def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
-    op: Any, job: Any = None, gcode_lines: int = 0
+class _Move(NamedTuple):
+    """A resolved move in job coordinates. Inspection may have an unknown Z."""
+
+    start: _Point
+    end: _Point
+    rapid: bool
+    arc: _Arc | None = None
+
+    def low_rapid(self, stock_top: float | None) -> bool:
+        """Test known heights only. This is a clearance warning, not a collision."""
+        return (
+            self.rapid
+            and self.start[:2] != self.end[:2]
+            and stock_top is not None
+            and (self.start[2] < stock_top - 1e-6 or self.end[2] < stock_top - 1e-6)
+        )
+
+
+class _MotionState:
+    """Modal state in commanded precision, independent of PathSim's float placement."""
+
+    def __init__(self, z: float = math.nan) -> None:
+        # Inspection has no initial Z. NaN is internal only and propagates
+        # through relative moves until an absolute height is established.
+        self.cur: _Point = (0.0, 0.0, z)
+        self.plane = "G17"
+        self.incremental = False
+        self.absolute_center = False
+        self.retract_r = False
+        self.motion = ""
+        self.initial_z = z
+        self.r = z
+        self.depth = z
+        self.feed: float | None = None
+        self.error: str | None = None
+
+    def _mode(self, name: str) -> None:
+        """Set an independent modal group without cancelling an open drill series."""
+        if name in _PLANES:
+            self.plane = name
+        elif name in ("G90", "G91"):
+            self.incremental = name == "G91"
+        elif name in ("G90.1", "G91.1"):
+            self.absolute_center = name == "G90.1"
+        elif name in ("G98", "G99"):
+            self.retract_r = name == "G99"
+        elif name == "G80":
+            self.motion = ""
+        elif name.startswith("G") and name not in (
+            "G4",
+            "G04",
+            "G21",
+            "G40",
+            "G49",
+            "G54",
+            "G61",
+            "G64",
+            "G94",
+        ):
+            raise ValueError(f"Unsupported CAM command {name}")
+
+    def _move(self, end: _Point, rapid: bool, arc: _Arc | None = None) -> _Move:
+        """Advance the exact position even if the simulator rounds its return value."""
+        move = _Move(self.cur, end, rapid, arc)
+        self.cur = end
+        return move
+
+    def _cycle(self, name: str, words: dict[str, float]) -> Iterator[_Move]:
+        """Expand the cutting envelope of a vertical drilling series."""
+        if self.plane != "G17":
+            raise ValueError("Only G17 drilling cycles are supported")
+        new_cycle = name != self.motion
+        if self.motion not in _CYCLES:
+            self.initial_z = self.cur[2]
+        if new_cycle and "Z" not in words:
+            raise ValueError(f"Drill cycle {name} has no Z word")
+        if "R" in words:
+            self.r = words["R"] + (self.initial_z if self.incremental else 0)
+        elif new_cycle:
+            self.r = self.cur[2]
+        if "Z" in words:
+            self.depth = words["Z"] + (self.r if self.incremental else 0)
+        if self.depth > self.r:
+            raise ValueError("Drill cycle depth is above the R plane")
+        self.motion = name
+        retract = self.r if self.retract_r else max(self.initial_z, self.r)
+        for _ in range(_repeat_count(words, "L", _MAX_CYCLE_REPEATS)):
+            # Raise before traversing if below R. Never descend to a recessed
+            # R plane until the tool is over the hole.
+            x, y, z = self.cur
+            if z < self.r:
+                z = self.r
+                yield self._move((x, y, z), True)
+            x, y = self._coordinate(0, words), self._coordinate(1, words)
+            yield self._move((x, y, z), True)
+            yield self._move((x, y, self.r), True)
+            yield self._move((x, y, self.depth), False)
+            yield self._move((x, y, retract), True)
+
+    def _coordinate(self, axis: int, words: dict[str, float]) -> float:
+        """Resolve one absolute or incremental endpoint, retaining omitted axes."""
+        key = "XYZ"[axis]
+        if key not in words:
+            return self.cur[axis]
+        return words[key] + (self.cur[axis] if self.incremental else 0)
+
+    def _decode(self, command: Any) -> tuple[str, dict[str, float]]:
+        """Decode Path.Command, including a second G word and axis-only blocks."""
+        words = dict(command.Parameters)
+        name = command.Name
+        if name[:1] in ("X", "Y", "Z") and name[1:]:
+            words[name[0]] = float(name[1:])
+            name = ""
+        if not all(math.isfinite(value) for value in words.values()):
+            raise ValueError("Non-finite CAM command parameter")
+        names = [name]
+        if "G" in words:
+            names.append(f"G{words['G']:g}")
+        motion = ""
+        for raw in names:
+            code = _ALIASES.get(raw, raw)
+            if code in _MOVES or code in _CYCLES:
+                if motion:
+                    raise ValueError("Multiple motion codes in one CAM command")
+                motion = code
+            else:
+                self._mode(code)
+        if name in ("G4", "G04") and not motion:
+            return "", words
+        if any(words.get(k, 0) for k in "ABCUVW"):
+            raise ValueError("Only three-axis XYZ motion is supported")
+        if (
+            not motion
+            and any(k in words for k in "XYZ")
+            and (not name or name.startswith("G"))
+        ):
+            motion = self.motion
+            if not motion:
+                raise ValueError("Axis words without an active motion mode")
+        return motion, words
+
+    def moves(self, command: Any) -> Iterator[_Move]:
+        """Resolve one command in the current job state."""
+        if self.error:
+            raise ValueError(self.error)
+        motion, words = self._decode(command)
+        if "F" in words and motion != "G0":
+            self.feed = round(words["F"] * 60.0, 3)
+        if not motion:
+            return
+        if motion in _CYCLES:
+            yield from self._cycle(motion, words)
+            return
+        end = (
+            self._coordinate(0, words),
+            self._coordinate(1, words),
+            self._coordinate(2, words),
+        )
+        arc = None
+        if motion in ("G2", "G3"):
+            arc = _Arc(
+                self.cur, end, words, self.plane, motion == "G3", self.absolute_center
+            )
+        self.motion = motion
+        yield self._move(end, motion == "G0", arc)
+
+
+def _path_commands(op: Any) -> list[Any]:
+    """Use the same placed commands for both inspection and simulation."""
+    if hasattr(op, "Placement") and not op.Placement.isIdentity():
+        from PathScripts import PathUtils
+
+        return PathUtils.getPathWithPlacement(op).Commands
+    return op.Path.Commands
+
+
+def _state_before(op: Any, job: Any) -> _MotionState:
+    """Replay earlier active operations for an individual job-path inspection."""
+    state = _MotionState()
+    if job is not None and hasattr(job, "Operations") and op in job.Operations.Group:
+        for prior in job.Operations.Group:
+            if prior == op:
+                break
+            if (
+                getattr(prior, "Active", True)
+                and getattr(prior, "Path", None) is not None
+            ):
+                for command in _path_commands(prior):
+                    for _move in state.moves(command):
+                        pass
+    return state
+
+
+def path_summary(  # noqa: PLR0912
+    op: Any, job: Any = None, gcode_lines: int = 0, *, state: _MotionState | None = None
 ) -> dict[str, Any]:
-    """Statistics and plausibility warnings for one operation/dressup."""
+    """Statistics and plausibility warnings for one operation or dressup."""
     path = getattr(op, "Path", None)
     if path is None:
         return {"error": "object has no Path"}
-    cmds = path.Commands
-    pos = {"X": 0.0, "Y": 0.0, "Z": 0.0}
-    z_known = False  # until the path names a Z, the tool height is unknown
+    cmds = _path_commands(op)
     counts: dict[str, int] = {}
     feeds: set[float] = set()
-    cut: dict[str, list[float]] = {"X": [], "Y": [], "Z": []}
+    minima = [math.inf] * 3
+    maxima = [-math.inf] * 3
     rapid_low = 0
+    cutting = False
     stock_top = None
     if job is not None and job.Stock is not None:
         stock_top = job.Stock.Shape.BoundBox.ZMax
-    drills = _DrillSeries()
-    plane = "G17"  # arcs lie in the XY plane unless G18/G19 is active
-    for c in cmds:
-        name = c.Name
-        counts[name] = counts.get(name, 0) + 1
-        p = c.Parameters
-        drills.mode(name)
-        if name == "G80":
-            drills.end()
-        if name in _PLANES:
-            plane = name
-        if "F" in p and name not in ("G0", "G00"):  # G0 carries the rapid rate
-            feeds.add(round(p["F"] * 60.0, 3))  # Path stores mm/s
-        if name in _CYCLES:
-            # drill cycles end at R (G99) or the initial Z (G98), not at the bottom
-            for k in "XY":
-                if k in p:
-                    pos[k] = p[k]
-            cut["X"].append(pos["X"])
-            cut["Y"].append(pos["Y"])
-            if "Z" in p:
-                cut["Z"].append(p["Z"])
-            _first, _r, z_after = drills.cycle(pos["Z"] if z_known else None, p)
-            z_known = z_after is not None
-            if z_after is not None:
-                pos["Z"] = z_after
-            continue
-        if name in _MOVES:
-            drills.end()
-            start = dict(pos)
-            for k in "XYZ":
-                if k in p:
-                    pos[k] = p[k]
-            if name in ("G0", "G00"):
-                moved_xy = start["X"] != pos["X"] or start["Y"] != pos["Y"]
-                # heights this rapid is known to pass: its start once the
-                # path has named a Z, and its end if it names one
-                heights = [start["Z"]] if z_known else []
-                if "Z" in p:
-                    heights.append(pos["Z"])
-                if (
-                    stock_top is not None
-                    and moved_xy
-                    and heights
-                    and min(heights) < stock_top - 1e-6
-                ):
-                    rapid_low += 1
-            else:
-                for k in "XYZ":
-                    cut[k].append(pos[k])
-                if name in _ARCS and plane == "G17" and "K" not in p:
-                    # an arc reaches further than its end points
-                    with suppress(ValueError):
-                        for x, y in _arc_extremes(
-                            [start["X"], start["Y"]],
-                            [pos["X"], pos["Y"]],
-                            c,
-                            name in ("G3", "G03"),
-                        ):
-                            cut["X"].append(x)
-                            cut["Y"].append(y)
-            z_known = z_known or "Z" in p
+    warnings = []
+    notes = []
+    for cmd in cmds:
+        counts[cmd.Name] = counts.get(cmd.Name, 0) + 1
+    try:
+        if state is None:
+            state = _state_before(op, job)
+        for cmd in cmds:
+            for move in state.moves(cmd):
+                if move.rapid:
+                    rapid_low += int(move.low_rapid(stock_top))
+                    continue
+                cutting = True
+                if state.feed is not None:
+                    feeds.add(state.feed)
+                for point in (move.start, move.end):
+                    for i, value in enumerate(point):
+                        if math.isfinite(value):
+                            minima[i] = min(minima[i], value)
+                            maxima[i] = max(maxima[i], value)
+                if move.arc:
+                    for i, value in move.arc.extremes():
+                        minima[i] = min(minima[i], value)
+                        maxima[i] = max(maxima[i], value)
+    except ValueError as exc:
+        # An invalid Custom operation must still be inspectable and editable.
+        if state is not None:
+            state.error = str(exc)
+        warnings.append(f"Incomplete path analysis: {exc}")
     out: dict[str, Any] = {
         "commands": len(cmds),
         "by_command": counts,
         "feeds_mm_per_min": sorted(feeds),
         "cycle_time": getattr(op, "CycleTime", None),
     }
-    if cut["Z"]:
+    if cutting and not warnings and math.isfinite(minima[2]):
         out["cut_bound_box"] = [
-            round(min(cut["X"]), 3),
-            round(max(cut["X"]), 3),
-            round(min(cut["Y"]), 3),
-            round(max(cut["Y"]), 3),
-            round(min(cut["Z"]), 3),
-            round(max(cut["Z"]), 3),
+            round(value, 3) for i in range(3) for value in (minima[i], maxima[i])
         ]
-    warnings = []
-    notes = []
-    # Comment and Stop have no tool controller and no moves by design
-    if (not cmds or not cut["Z"]) and "ToolController" in op.PropertiesList:
+    elif cutting and not warnings:
+        notes.append("Cutting height unknown until the path establishes Z")
+    if not warnings and not cutting and "ToolController" in op.PropertiesList:
         warnings.append("no cutting moves (check Base, depths and tool controller)")
     if rapid_low and stock_top is not None:
-        warnings.append(
-            f"{rapid_low} rapid XY moves below the stock top (Z {round(stock_top, 3):g}); "
-            "verify they stay in material that is already removed"
-        )
-    if job is not None and cut["Z"] and job.Stock is not None:
+        warnings.append(_rapid_warning(rapid_low, stock_top))
+    if job is not None and "cut_bound_box" in out and job.Stock is not None:
         sb = job.Stock.Shape.BoundBox
-        if min(cut["Z"]) < sb.ZMin - 1e-6:
+        if minima[2] < sb.ZMin - 1e-6:
             notes.append(
-                f"cuts {round(sb.ZMin - min(cut['Z']), 3)} mm below the stock bottom"
+                f"cuts {round(sb.ZMin - minima[2], 3)} mm below the stock bottom"
             )
         if (
-            min(cut["X"]) < sb.XMin - 1e-6
-            or max(cut["X"]) > sb.XMax + 1e-6
-            or min(cut["Y"]) < sb.YMin - 1e-6
-            or max(cut["Y"]) > sb.YMax + 1e-6
+            minima[0] < sb.XMin - 1e-6
+            or maxima[0] > sb.XMax + 1e-6
+            or minima[1] < sb.YMin - 1e-6
+            or maxima[1] > sb.YMax + 1e-6
         ):
             warnings.append("cutting moves outside the stock XY bounds")
-    # FreeCAD omits F entirely when the tool controller feed is 0
-    if 0.0 in feeds or (cut["Z"] and not feeds):
+    if 0.0 in feeds or (cutting and not feeds):
         warnings.append("feed rate 0 in path (tool controller feeds not set?)")
     out["warnings"] = warnings
     out["notes"] = notes
@@ -2105,12 +2316,21 @@ def path_summary(  # noqa: PLR0912 - one pass over the commands, many cases
     return out
 
 
+def _rapid_warning(count: int, stock_top: float) -> str:
+    """Explain potential low traverses without claiming a collision."""
+    return (
+        f"{count} rapid XY moves below the stock top (Z {stock_top:g}); "
+        "verify they stay in material that is already removed"
+    )
+
+
 def inspect_job(args: dict[str, Any]) -> dict[str, Any]:
     """Describe a job: models, stock, tool controllers, operations, post."""
     doc = _doc(args.get("doc_name"))
     job = _job(doc, args.get("job_name"))
     sb = job.Stock.Shape.BoundBox if job.Stock is not None else None
     ops = []
+    state = _MotionState()
     for op in job.Operations.Group:
         entry: dict[str, Any] = {
             "name": op.Name,
@@ -2135,7 +2355,7 @@ def inspect_job(args: dict[str, Any]) -> dict[str, Any]:
             entry["base"] = (
                 op.Base.Name if getattr(op, "Base", None) is not None else None
             )
-        entry["path"] = path_summary(op, job)
+        entry["path"] = path_summary(op, job, state=state if entry["active"] else None)
         ops.append(entry)
     tcs = [
         {
@@ -2242,169 +2462,45 @@ def _sim_ops(job: Any, names: list[str] | None, doc: Any) -> list[Any]:
     return out
 
 
-def _arc_centre(
-    start: list[float], end: list[float], cmd: Any, ccw: bool
-) -> tuple[float, float]:
-    """Centre of an XY arc: from I/J (relative to the start) or from R."""
-    words = cmd.Parameters
-    if "R" in words and "I" not in words and "J" not in words:
-        radius = words["R"]
-        dx, dy = end[0] - start[0], end[1] - start[1]
-        chord = math.hypot(dx, dy)
-        if chord < _FULL_CIRCLE_TOLERANCE or abs(radius) < chord / 2 - 1e-6:
-            raise ValueError(
-                f"Arc {cmd.toGCode()}: radius R does not fit its start and end point"
-            )
-        h = math.sqrt(max(radius * radius - chord * chord / 4, 0.0))
-        # R > 0: the arc of at most 180 deg, its centre is left of the chord
-        # for a counter-clockwise arc; R < 0: the longer arc, the other side
-        side = (1 if ccw else -1) * (1 if radius > 0 else -1)
-        return (
-            start[0] + dx / 2 - side * h * dy / chord,
-            start[1] + dy / 2 + side * h * dx / chord,
-        )
-    return start[0] + words.get("I", 0.0), start[1] + words.get("J", 0.0)
-
-
-def _arc_sweep(
-    start: list[float], end: list[float], cx: float, cy: float, ccw: bool
-) -> tuple[float, float]:
-    """Start angle and signed sweep (+ = counter-clockwise) of an XY arc."""
-    a0 = math.atan2(start[1] - cy, start[0] - cx)
-    if math.hypot(end[0] - start[0], end[1] - start[1]) < _FULL_CIRCLE_TOLERANCE:
-        return a0, 2 * math.pi if ccw else -2 * math.pi  # a full circle
-    da = math.atan2(end[1] - cy, end[0] - cx) - a0
-    return a0, da % (2 * math.pi) if ccw else -((-da) % (2 * math.pi))
-
-
-def _arc_extremes(
-    start: list[float], end: list[float], cmd: Any, ccw: bool
-) -> list[tuple[float, float]]:
-    """The points where an XY arc reaches furthest in +X, +Y, -X and -Y."""
-    cx, cy = _arc_centre(start, end, cmd, ccw)
-    a0, da = _arc_sweep(start, end, cx, cy, ccw)
-    r = math.hypot(start[0] - cx, start[1] - cy)
-    lo, hi = min(a0, a0 + da), max(a0, a0 + da)
-    quarter = math.pi / 2
-    return [
-        (cx + r * math.cos(k * quarter), cy + r * math.sin(k * quarter))
-        for k in range(math.ceil(lo / quarter), math.floor(hi / quarter) + 1)
-    ]
-
-
-def _sim_arc(
+def _sim_apply(
     sim: Any,
     pos: Any,
-    start: list[float],
-    end: list[float],
-    cmd: Any,
-    ccw: bool,
+    state: _MotionState,
+    commands: list[Any],
     resolution: float,
-) -> Any:
-    """An XY arc from start to end as short G1 moves.
-
-    start and end are the commanded positions (double precision), not the
-    position PathSim returns (single precision): an arc that ends where it
-    starts is a full circle, and that must not depend on rounding.
-    """
+    stock_top: float,
+) -> tuple[Any, int]:
+    """Give PathSim explicit linear moves without mutating the job's commands."""
     import Path
 
-    cx, cy = _arc_centre(start, end, cmd, ccw)
-    a0, da = _arc_sweep(start, end, cx, cy, ccw)
-    r0 = math.hypot(start[0] - cx, start[1] - cy)
-    r1 = math.hypot(end[0] - cx, end[1] - cy)  # differs if the G-code is inexact
-    n = max(1, math.ceil(math.sqrt(max(r0, r1) / resolution * da * da)))
-    for k in range(1, n + 1):
-        f = k / n
-        if k == n:  # land exactly on the commanded end
-            x, y = end[0], end[1]
-        else:
-            r = r0 + (r1 - r0) * f
-            x = cx + r * math.cos(a0 + da * f)
-            y = cy + r * math.sin(a0 + da * f)
-        z = start[2] + (end[2] - start[2]) * f
-        pos = sim.ApplyCommand(pos, Path.Command("G1", {"X": x, "Y": y, "Z": z}))
-    return pos
-
-
-def _sim_drill(
-    sim: Any, pos: Any, hole: list[float], r: float, retract: float, first: bool
-) -> Any:
-    """A drill cycle as moves: (to R,) over the hole, down, back up.
-
-    It retracts to R, or with G98 to the height before the cycles if that
-    is higher.
-    """
-    import Path
-
-    x, y, z = hole
-    steps = [Path.Command("G0", {"Z": r})] if first else []
-    steps.append(Path.Command("G0", {"X": x, "Y": y, "Z": r}))
-    steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": z}))
-    steps.append(Path.Command("G1", {"X": x, "Y": y, "Z": retract}))
-    for s in steps:
-        pos = sim.ApplyCommand(pos, s)
-    return pos
-
-
-class _SimState:
-    """What carries over from one operation to the next in a simulation.
-
-    cur is the commanded position in double precision (the position PathSim
-    returns is in single precision); plane and the drill mode (G98/G99) are
-    modal in G-code and stay as the last operation left them.
-    """
-
-    def __init__(self, cur: list[float]) -> None:
-        self.cur = cur
-        self.plane = "G17"
-        self.drills = _DrillSeries()
-
-
-def _sim_apply(
-    sim: Any, pos: Any, state: _SimState, commands: list[Any], resolution: float
-) -> Any:
-    """Feed one operation's commands to PathSim like FreeCAD's simulator.
-
-    XY arcs become short G1 moves, drill cycles become moves. A word a
-    command does not name keeps its value; state is updated in place.
-    """
-    cur = state.cur
-    drills = state.drills  # an open series of drill cycles goes on (modal)
+    rapid_low = 0
     for cmd in commands:
-        words = cmd.Parameters
-        if cmd.Name in _PLANES:
-            state.plane = cmd.Name
-        plane = state.plane
-        drills.mode(cmd.Name)
-        name = _MOVE_NAMES.get(cmd.Name)
-        if name:
-            drills.end()
-            end = [words.get(axis, cur[n]) for n, axis in enumerate("XYZ")]
-            if name in ("G2", "G3") and plane == "G17" and "K" not in words:
-                pos = _sim_arc(sim, pos, cur, end, cmd, name == "G3", resolution)
-            else:
-                cmd.Name = name  # PathSim knows G0..G3 only, not G00..G03
-                pos = sim.ApplyCommand(pos, cmd)
-            cur = end
-        if cmd.Name == "G80":
-            drills.end()
-        if cmd.Name in _CYCLES:
-            if "Z" not in words:
-                raise ValueError(f"Drill cycle {cmd.toGCode()} has no Z word")
-            first, r, retract = drills.cycle(cur[2], words)
-            # the height is always known here, so neither is None
-            r = cur[2] if r is None else r
-            retract = r if retract is None else retract
-            hole = [words.get("X", cur[0]), words.get("Y", cur[1]), words["Z"]]
-            pos = _sim_drill(sim, pos, hole, r, retract, first)
-            cur = [hole[0], hole[1], retract]
-        state.cur = cur
-    return pos
+        for move in state.moves(cmd):
+            rapid_low += int(move.low_rapid(stock_top))
+            points = (
+                move.arc.points(move.start, move.end, resolution)
+                if move.arc
+                else (move.end,)
+            )
+            for x, y, z in points:
+                line = Path.Command(
+                    "G0" if move.rapid else "G1", {"X": x, "Y": y, "Z": z}
+                )
+                pos = sim.ApplyCommand(pos, line)
+    return pos, rapid_low
 
 
-def _height_grid(mesh: Any, x0: float, y0: float, step: float, nx: int, ny: int) -> Any:
-    """Highest Z of a mesh above each grid point (NaN where nothing is).
+def _height_grid(
+    mesh: Any,
+    x0: float,
+    y0: float,
+    step: float,
+    nx: int,
+    ny: int,
+    *,
+    lowest: bool = False,
+) -> Any:
+    """Highest or lowest Z of a mesh at each grid point (NaN where nothing is).
 
     Grid point (i, j) is at (x0 + i*step, y0 + j*step). Each triangle is
     rasterized once, so the cost grows with the triangle count, not with
@@ -2417,6 +2513,7 @@ def _height_grid(mesh: Any, x0: float, y0: float, step: float, nx: int, ny: int)
     if not facets:
         return grid
     p = np.array([[v.x, v.y, v.z] for v in points])
+    combine = np.fmin if lowest else np.fmax
     for a, b, c in facets:
         t = p[[a, b, c]]
         (xa, ya, za), (xb, yb, zb), (xc, yc, zc) = t
@@ -2442,80 +2539,125 @@ def _height_grid(mesh: Any, x0: float, y0: float, step: float, nx: int, ny: int)
             continue
         z = np.where(inside, la * za + lb * zb + lc * zc, np.nan)
         sub = grid[i0 : i1 + 1, j0 : j1 + 1]
-        grid[i0 : i1 + 1, j0 : j1 + 1] = np.fmax(sub, z)
+        grid[i0 : i1 + 1, j0 : j1 + 1] = combine(sub, z)
     return grid
+
+
+def _comparison_grid(
+    models: list[Any], step: float
+) -> tuple[float, float, float, int, int]:
+    """Use one bounded XY grid so overlapping models count once, in either order."""
+    boxes = [m.Shape.BoundBox for m in models]
+    if not boxes:
+        return 0.0, 0.0, step, 0, 0
+    xmin = min(b.XMin for b in boxes)
+    ymin = min(b.YMin for b in boxes)
+    width = max(b.XMax for b in boxes) - xmin
+    height = max(b.YMax for b in boxes) - ymin
+    if not all(math.isfinite(v) and v >= 0 for v in (width, height)):
+        raise ValueError("Invalid model dimensions")
+    # Bound each axis too, even for a long, narrow model with no full rows.
+    step = max(step, width / _MAX_CHECK_POINTS, height / _MAX_CHECK_POINTS)
+    while True:
+        nx, ny = int(width / step), int(height / step)
+        if nx * ny <= _MAX_CHECK_POINTS:
+            return xmin + step / 2, ymin + step / 2, step, nx, ny
+        step *= 1.25
 
 
 def _compare_with_model(
     result: Any, job: Any, step: float, tol: float
 ) -> dict[str, Any]:
-    """Compare the simulated top surface with the model's, seen from above."""
+    """Compare the visible model envelope with the remaining stock from above."""
     import MeshPart
     import numpy as np
 
-    gouges: list[tuple[float, float, float]] = []
-    area = 0.0
-    left_max = 0.0
-    checked = 0
-    sb = job.Stock.Shape.BoundBox
-    stock_bottom = sb.ZMin
-    outside = 0
-    for model in job.Model.Group:
+    models = job.Model.Group
+    grid = _comparison_grid(models, step)
+    x0, y0, step, nx, ny = grid
+    top = np.full((nx, ny), np.nan)
+    for model in models:
         mesh = MeshPart.meshFromShape(Shape=model.Shape, LinearDeflection=step / 4)
-        mb = model.Shape.BoundBox
-        nx, ny = int(mb.XLength / step), int(mb.YLength / step)
-        while nx * ny > _MAX_CHECK_POINTS:
-            step *= 1.25
-            nx, ny = int(mb.XLength / step), int(mb.YLength / step)
-        x0, y0 = mb.XMin + step / 2, mb.YMin + step / 2
-        top = _height_grid(mesh, x0, y0, step, nx, ny)
-        cut = _height_grid(result, x0, y0, step, nx, ny)
-        cut = np.where(np.isnan(cut), stock_bottom, cut)  # cut through
-        # judge only points whose neighbours 2 cells away lie on the same
-        # model surface: the voxel result is off by up to one cell at walls
-        k = 2
-        pad = np.pad(top, k, constant_values=np.nan)
-        ok = ~np.isnan(top)
-        # where there is no stock nothing can be judged (not: cut through):
-        # beside the stock, above its top or below its bottom
+        np.fmax(top, _height_grid(mesh, *grid), out=top)
+
+    stock = job.Stock.Shape
+    sb = stock.BoundBox
+    bottom: Any = sb.ZMin
+    if math.isclose(stock.Volume, sb.XLength * sb.YLength * sb.ZLength):
         gx = (x0 + np.arange(nx) * step)[:, None]
         gy = (y0 + np.arange(ny) * step)[None, :]
         in_stock = (gx >= sb.XMin) & (gx <= sb.XMax) & (gy >= sb.YMin) & (gy <= sb.YMax)
-        with np.errstate(invalid="ignore"):  # NaN: no model there
-            in_stock = in_stock & (top >= sb.ZMin - 1e-6) & (top <= sb.ZMax + 1e-6)
-        outside += int((ok & ~in_stock).sum())
-        ok &= in_stock
-        for dx, dy in ((k, 0), (-k, 0), (0, k), (0, -k)):
-            near = pad[k + dx : k + dx + nx, k + dy : k + dy + ny]
-            ok &= ~np.isnan(near) & (np.abs(near - top) <= step)
-        checked += int(ok.sum())
-        diff = np.where(ok, top - cut, np.nan)
-        for ix, iy in zip(*np.nonzero(diff > tol), strict=True):
-            gouges.append((x0 + ix * step, y0 + iy * step, float(diff[ix, iy])))
-            area += step * step
-        left = np.where(ok, cut - top, np.nan)
-        if ok.any():
-            left_max = max(left_max, float(np.nanmax(left)))
-    gouges.sort(key=lambda g: -g[2])
+        in_stock &= (top >= bottom - 1e-6) & (top <= sb.ZMax + 1e-6)
+    else:
+        # For a cylinder or shaped stock the bounding box includes empty space.
+        mesh = MeshPart.meshFromShape(Shape=stock, LinearDeflection=step / 4)
+        ceiling = _height_grid(mesh, *grid)
+        bottom = _height_grid(mesh, *grid, lowest=True)
+        in_stock = (top >= bottom - 1e-6) & (top <= ceiling + 1e-6)
+    outside = int(np.count_nonzero(np.isfinite(top) & ~in_stock))
+    cut = _height_grid(result, *grid)
+    cut = np.where(np.isnan(cut), bottom, cut)  # through cut only inside stock
+
+    # The voxel result is unreliable close to outlines and abrupt steps.
+    # Check the whole neighbourhood, including one-cell slots and corners.
+    k = 2
+    pad = np.pad(np.where(in_stock, top, np.nan), k, constant_values=np.nan)
+    ok = in_stock.copy()
+    for i in range(2 * k + 1):
+        for j in range(2 * k + 1):
+            near = pad[i : i + nx, j : j + ny]
+            ok &= np.abs(near - top) <= step
+
+    checked = int(np.count_nonzero(ok))
+    diff = np.where(ok, top - cut, 0.0)
+    count = int(np.count_nonzero(diff > tol))
+    # Retain only the ten deepest points as ordinary Python numbers for RPC.
+    worst = []
+    if count:
+        indices = np.argsort(-diff.ravel(), kind="stable")[: min(10, count)]
+        for index in indices:
+            ix, iy = divmod(int(index), ny)
+            worst.append(
+                {
+                    "x": round(x0 + ix * step, 2),
+                    "y": round(y0 + iy * step, 2),
+                    "depth": round(float(diff[ix, iy]), 3),
+                }
+            )
     return {
+        "status": "checked" if checked else "inconclusive",
         "checked_points": checked,
         "model_points_outside_stock": outside,
         "grid_step": round(step, 4),
         "gouge": {
-            "found": bool(gouges),
-            "points": len(gouges),
-            "area_mm2": round(area, 2),
-            "max_depth": round(float(gouges[0][2]), 3) if gouges else 0.0,
-            "worst": [
-                {
-                    "x": round(float(x), 2),
-                    "y": round(float(y), 2),
-                    "depth": round(float(d), 3),
-                }
-                for x, y, d in gouges[:10]
-            ],
+            "found": bool(count),
+            "points": count,
+            "area_mm2": round(count * step * step, 2),
+            "max_depth": worst[0]["depth"] if worst else 0.0,
+            "worst": worst,
         },
-        "material_left_on_part_max": round(float(max(left_max, 0.0)), 3),
+        "material_left_on_part_max": round(max(0.0, -float(diff.min())), 3)
+        if checked
+        else 0.0,
+    }
+
+
+def _simulation_volumes(stock: float, uncut: float, result: float) -> dict[str, float]:
+    """Measure voxel loss on the same grid, bounded by the physical stock."""
+    if (
+        not all(math.isfinite(v) for v in (stock, uncut, result))
+        or min(stock, uncut) <= 0
+        or result < 0
+    ):
+        raise ValueError(
+            "Invalid stock or simulation mesh volume. Check stock and resolution."
+        )
+    total = round(stock, 2)
+    removed = round(min(stock, max(0.0, uncut - result)), 2)
+    return {
+        "stock_volume": total,
+        "removed_volume": removed,
+        "remaining_volume": round(total - removed, 2),
     }
 
 
@@ -2529,7 +2671,10 @@ def _simulation_resolution(requested: Any, width: float, height: float) -> float
         raise ValueError(
             "Simulation resolution and stock dimensions must be positive and finite"
         )
-    if (width / res) * (height / res) > 4_000_000:
+    if (
+        max(width, height) / res > 4_000_000
+        or math.ceil(width / res) * math.ceil(height / res) > 4_000_000
+    ):
         raise ValueError(
             "Simulation resolution is too fine for the stock size; increase resolution"
         )
@@ -2542,7 +2687,6 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
 
     import Mesh
     import PathSimulator
-    from PathScripts import PathUtils
 
     doc = _doc(args.get("doc_name"))
     job = _job(doc, args.get("job_name"))
@@ -2566,34 +2710,34 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
     uncut.addMesh(uncut_inner)
     rot = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 0)  # as FreeCAD's simulator
     pos = FreeCAD.Placement(FreeCAD.Vector(0, 0, sb.ZMax), rot)
-    state = _SimState([0.0, 0.0, sb.ZMax])
+    state = _MotionState(sb.ZMax)
+    rapid_low = 0
     for op, tc in ops:
         shape = tc.Tool.Shape
         if shape.isNull() or not shape.isValid():
             raise ValueError(f"Tool shape of {tc.Label} is invalid")
         sim.SetToolShape(shape, 0.05 * res / (0.01 * maxlen))  # GUI: 0.05*accuracy
-        commands = list(PathUtils.getPathWithPlacement(op).Commands)
-        pos = _sim_apply(sim, pos, state, commands, res)
+        try:
+            pos, count = _sim_apply(sim, pos, state, _path_commands(op), res, sb.ZMax)
+        except ValueError as exc:
+            raise ValueError(f"{op.Label}: {exc}") from exc
+        rapid_low += count
     outer, inner = sim.GetResultMesh()
     result = Mesh.Mesh(outer)
     result.addMesh(inner)
     sim_time = time.time() - t0
-    removed = uncut.Volume - result.Volume
     out: dict[str, Any] = {
         "operations": [op.Label for op, _tc in ops],
         "resolution": round(res, 4),
-        "stock_volume": round(stock.Volume, 2),
-        # the voxel grid holds a little more than the stock: never below 0
-        "remaining_volume": round(max(stock.Volume - removed, 0.0), 2),
-        "removed_volume": round(removed, 2),
+        **_simulation_volumes(stock.Volume, uncut.Volume, result.Volume),
         "simulation_seconds": round(sim_time, 2),
+        "warnings": [_rapid_warning(rapid_low, sb.ZMax)] if rapid_low else [],
         "notes": [
             "Voxel simulation seen from above: material is removed along Z only "
             "(3-axis); feeds, tool holder and collisions are not simulated.",
             "Heights are exact to about one voxel (resolution): the model check "
             "ignores smaller deviations, a floor thinner than that shows as cut "
-            "through, and volumes are a few percent high (cuts come out about "
-            "one voxel wider). Use a finer resolution to look closer.",
+            "through, and volumes are estimates. Use a finer resolution to look closer.",
         ],
     }
     if args.get("compare_with_model", True):
@@ -2602,6 +2746,11 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
         # to one voxel into one flat patch: heights are only that exact
         tol = 1.25 * res
         out["model_check"] = _compare_with_model(result, job, res, tol)
+        if not out["model_check"]["checked_points"]:
+            out["warnings"].append(
+                "Inconclusive model check. No comparable surface points. "
+                "Check stock placement and try a finer resolution."
+            )
         out["model_check"]["tolerance"] = round(tol, 4)
         out["model_check"]["seconds"] = round(time.time() - t1, 2)
     if args.get("result_file"):

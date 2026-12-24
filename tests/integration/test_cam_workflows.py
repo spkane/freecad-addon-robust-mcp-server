@@ -739,6 +739,96 @@ async def test_simulate_drill_series_across_operations(tools: Tools, doc: str) -
     assert result["removed_volume"] > 170
 
 
+@pytest.mark.parametrize(
+    ("plane", "arc", "bounds"),
+    [
+        ("G18", "G2 X20 I5 F600", [10, 20, 10, 10, -5, 0]),
+        ("G19", "G3 Y20 R5 F600", [10, 10, 10, 20, -5, 0]),
+    ],
+)
+async def test_simulate_vertical_arc_across_operations(
+    tools: Tools, doc: str, plane: str, arc: str, bounds: list[int]
+) -> None:
+    """The simulator and both inspectors share the plane and previous endpoint."""
+    setup = await _job_with_tools(tools, doc)
+    for gcode in (["G0 Z5", "G0 X10 Y10", "G1 Z0 F150", plane], [arc, "G0 Z5"]):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+    path = await tools["cam_inspect_path"](object_name=op["name"], doc_name=doc)
+    job = await tools["cam_inspect_job"](doc_name=doc)
+    for summary in (op["path"], path, job["operations"][-1]["path"]):
+        assert summary["cut_bound_box"] == pytest.approx(bounds)
+    result = await tools["cam_simulate"](
+        doc_name=doc, resolution=0.25, compare_with_model=False
+    )
+    assert result["removed_volume"] > 120  # a straight slot at Z0 removes about 53
+    assert result["removed_volume"] + result["remaining_volume"] == pytest.approx(
+        result["stock_volume"]
+    )
+
+
+async def test_simulate_repeated_drilling(tools: Tools, doc: str) -> None:
+    """Omitted depths and incremental L repeats give the same three holes."""
+    setup = await _job_with_tools(tools, doc)
+    volumes = []
+    for holes in (
+        ["G81 X10 Z-3 R2 F150", "G81 X20", "G81 X30"],
+        ["G91", "G81 X10 Z-5 R-3 L3 F150"],
+    ):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": ["G0 Z5", "G0 X0 Y8", *holes, "G80", "G90"]},
+        )
+        assert op["path"]["cut_bound_box"] == pytest.approx([10, 30, 8, 8, -3, 2])
+        result = await tools["cam_simulate"](
+            doc_name=doc,
+            operations=[op["name"]],
+            resolution=0.25,
+            compare_with_model=False,
+        )
+        volumes.append(result["removed_volume"])
+    assert volumes[0] > 120
+    assert volumes[1] == pytest.approx(volumes[0], rel=0.02)
+
+
+@pytest.mark.parametrize("x", [30, 100])
+async def test_simulate_cylindrical_stock(tools: Tools, doc: str, x: int) -> None:
+    """Exclude empty cylinder corners and identify a completely untestable job."""
+    setup = await _job_with_tools(tools, doc)
+    await tools["cam_set_stock"](
+        kind="cylinder",
+        radius=15,
+        height=12,
+        placement={"base": [x, 20, -11]},
+        doc_name=doc,
+    )
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": ["G0 Z5", "G0 X5 Y5"]},
+    )
+    result = await tools["cam_simulate"](doc_name=doc, resolution=0.5)
+    assert result["removed_volume"] == 0
+    check = result["model_check"]
+    assert not check["gouge"]["found"]
+    # 9600 model grid cells less the circle (~2827) and two small holes.
+    assert check["model_points_outside_stock"] > 6300
+    if x == 30:
+        assert check["status"] == "checked"
+        assert check["checked_points"] > 500
+    else:
+        assert check["status"] == "inconclusive"
+        assert check["checked_points"] == 0
+        assert any("Inconclusive" in warning for warning in result["warnings"])
+
+
 async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
     """Model surfaces above the stock are counted, not reported as gouges."""
     setup = await _job_with_tools(tools, doc)
