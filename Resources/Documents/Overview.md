@@ -10,8 +10,8 @@ to interact with FreeCAD through the Model Context Protocol (MCP).
 ### Robust MCP Bridge (Workbench)
 
 A FreeCAD workbench that exposes FreeCAD's functionality via XML-RPC and
-JSON-RPC protocols. The workbench is not yet in the public FreeCAD Addon
-Manager catalog; see the [installation guide](https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/).
+JSON-RPC protocols. Install it using FreeCAD’s **Tools > Addon Manager**;
+see the [installation guide](https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/).
 
 **Features:**
 
@@ -23,7 +23,7 @@ Manager catalog; see the [installation guide](https://spkane.github.io/freecad-a
 ### Robust MCP Server
 
 A standalone MCP server that connects AI assistants to the bridge.
-Install matching server and workbench builds from the same source checkout;
+Install the server separately using pip or another supported method;
 see the [installation guide](https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/).
 
 **Capabilities:**
@@ -36,8 +36,8 @@ see the [installation guide](https://spkane.github.io/freecad-addon-robust-mcp-s
 
 ## Quick Start
 
-1. Install matching server and workbench builds from the same source checkout
-2. Pair the server and bridge with `uv run freecad-mcp --pair-bridge`
+1. Install the bridge from Addon Manager and the server separately
+2. Pair the server and bridge with `freecad-mcp --pair-bridge`
 3. Start FreeCAD and select the MCP Bridge workbench
 4. Click **Start MCP Bridge** unless auto-start is enabled
 5. Configure your AI assistant to use the MCP server

@@ -48,14 +48,11 @@ provides an alternative using `uv`.
 
 #### FreeCAD workbench bridge
 
-1. Quit FreeCAD. Download the compatible stable workbench ZIP or `.tar.gz`
-   from [workbench releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench).
-2. Extract its package folder into the active FreeCAD profile's `Mod` folder.
-   The folder must directly contain `package.xml` and `freecad`. Move any older
-   Robust MCP Bridge package out of that profile's `Mod` first.
-3. Repeat for each FreeCAD profile you use. See the
-   [profile and archive instructions](#manual-installation-from-a-release-archive)
-   to find the active path.
+In FreeCAD, open **Tools > Addon Manager**, find **Robust MCP Bridge**, and
+install it. Restart FreeCAD. If a manually installed copy exists in the active
+profile, remove it so FreeCAD does not load two copies. See the
+[workbench installation options](#installing-the-robust-mcp-bridge-workbench)
+for source and release-archive alternatives.
 
 #### Pair and configure
 
@@ -219,10 +216,16 @@ for its current limits.
 
 The Robust MCP Bridge Workbench runs inside FreeCAD and provides the connection point for the Robust MCP Server.
 
+### Using the FreeCAD Addon Manager
+
+In FreeCAD, open **Tools > Addon Manager**, search for **Robust MCP Bridge**,
+and install it. Restart FreeCAD. Use the Addon Manager to check for and install
+updates. If you previously installed the bridge manually, remove the old copy
+from the active profile so FreeCAD does not load two copies.
+
 ### From the same source checkout
 
-The workbench is not currently in the public Addon Manager catalog. From the
-checkout used for the server, run the following command, then restart FreeCAD:
+From the checkout used for the server, run the following command, then restart FreeCAD:
 
 ```bash
 uv run python scripts/install_workbench.py

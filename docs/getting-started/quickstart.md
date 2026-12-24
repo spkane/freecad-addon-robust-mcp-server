@@ -48,63 +48,18 @@ For a downloaded server wheel, including a release candidate, see the
 
 ## 2. Install the FreeCAD workbench
 
-1. If you need to find the active profile, follow the Python console step below
-   while that version of FreeCAD is open. Then quit FreeCAD.
-2. Open the [workbench releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench),
-   select a Robust MCP Bridge workbench release compatible with your server,
-   and download its `freecad-mcp-workbench` ZIP file. For stable installations,
-   choose a stable release; for RC testing, choose the matching pre-release
-   version. For example, server 0.8.1 pairs with workbench `0.8.1`.
-3. Extract the ZIP. Open the FreeCAD profile's `Mod` folder, and move the
-   extracted workbench folder into it. The folder you move must directly contain
-   `package.xml` and the `freecad` folder. If `Mod` does not exist, create it.
-   For 0.8.1, move the entire `freecad-mcp-workbench-0.8.1` folder, not the
-   inner `freecad` or `RobustMCPBridge` folder. The resulting structure is:
+1. In FreeCAD, open **Tools > Addon Manager** and search for **Robust MCP Bridge**.
+2. Select it and install it, then restart FreeCAD.
+3. If you previously installed the bridge manually, remove the old copy from
+   the active FreeCAD profile so that FreeCAD does not load two copies. For
+   profile locations and manual installation, see the
+   [installation guide](installation.md#manual-installation-from-a-release-archive).
 
-   ```text
-   Mod/
-   └── freecad-mcp-workbench-0.8.1/
-       ├── package.xml
-       ├── LICENSE-CODE
-       ├── LICENSE-MIT
-       ├── LICENSE-ICON
-       ├── NOTICE
-       └── freecad/
-           └── RobustMCPBridge/
-               ├── __init__.py
-               ├── init_gui.py
-               └── freecad_mcp_bridge/
-   ```
-
-   For other releases, the top-level folder contains that release's version.
-   Check that extraction did not add a second folder of the same name between
-   `Mod` and `package.xml`.
-
-   | Operating system | Typical profile folder |
-   | --- | --- |
-   | macOS | `~/Library/Application Support/FreeCAD/v1-1/Mod/` |
-   | Windows | `%APPDATA%\FreeCAD\v1-1\Mod\` |
-   | Linux | `~/.local/share/FreeCAD/v1-1/Mod/` |
-
-   These examples are for FreeCAD 1.1. Use the profile for the version you
-   actually start; for example, a development build may use `v27-1/Mod`.
-   Custom and older profiles can use different locations. To find the active
-   profile, open **View > Panels > Python console** in that FreeCAD version and
-   enter `import os; print(os.path.join(App.getUserAppDataDir(), "Mod"))`.
-   In Finder, use **Go > Go to Folder** to open the macOS path; on Windows,
-   paste the path into File Explorer's address bar.
-4. If another Robust MCP Bridge installation is already in that profile, move
-   the old folder out of `Mod` so FreeCAD does not load two copies. Restart
-   FreeCAD after installing.
-
-The workbench is not currently listed in the public FreeCAD Addon Manager.
-The `.tar.gz` workbench asset contains the same package as the ZIP. You do not
-need `cam-gate-v1.json`, which is used by release CI.
-
-**When updating, update both components:** install the new server version and
-replace the workbench archive in every FreeCAD profile you use. Quit FreeCAD
-first, then restart it and reconnect your assistant. Keep your existing pairing
-unless you intend to replace it. See the [release asset update steps](installation.md#method-2-github-release-assets).
+When updating, use the Addon Manager to update the bridge and update the server
+with `uv tool upgrade freecad-robust-mcp` if installed using the `uv` method
+above. Restart FreeCAD and reconnect your assistant. Keep both components on
+compatible releases; your existing pairing normally remains in place. See the
+[installation guide](installation.md) for other installation methods.
 
 ## 3. Pair and start the bridge
 
