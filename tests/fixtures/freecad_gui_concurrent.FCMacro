@@ -4,8 +4,9 @@ import json
 import os
 import traceback
 from pathlib import Path
+from types import ModuleType
 
-from PySide import QtCore
+from PySide import QtCore, QtWidgets
 
 profile = Path(os.environ["FREECAD_USER_DATA"])
 peer = Path(os.environ["MCP_TEST_PEER"])
@@ -13,9 +14,10 @@ window = FreeCADGui.getMainWindow()  # noqa: F821
 message = "Unrelated FreeCAD status"
 ticks = 0
 plugin = None
+label = None
 
 
-def finish(error=""):
+def finish(error: str = "") -> None:
     """Stop this instance only and report any failure to pytest."""
     try:
         if plugin is not None:
@@ -29,22 +31,56 @@ def finish(error=""):
         window.close()
 
 
-def tick():
-    """Verify the other process has started while this one is still running."""
+def tick() -> None:
+    """Require a fresh warning label and preserve the unrelated message."""
     global ticks
     try:
-        if not (peer / "ready").exists():
-            return
         if not plugin.is_running or window.statusBar().currentMessage() != message:
             raise AssertionError("Lost the bridge or status message during refresh")
+        if "full user permissions" not in label.text():
+            raise AssertionError(f"Bridge warning was not refreshed: {label.text()!r}")
         ticks += 1
-        if ticks == 2:
-            QtCore.QTimer.singleShot(0, finish)
+        if ticks == 1:
+            label.clear()
+        elif ticks == 2:
+            (profile / "refreshed").touch()
+            QtCore.QTimer.singleShot(0, wait_for_refresh)
     except Exception:
         finish(traceback.format_exc())
 
 
-def check_conflict(server):
+def wait_for_refresh() -> None:
+    """Keep both bridges alive until both have observed two timer events."""
+    if (peer / "refreshed").exists():
+        finish()
+    elif (peer / "result.json").exists():
+        finish("Peer exited before completing both refreshes")
+    else:
+        QtCore.QTimer.singleShot(100, wait_for_refresh)
+
+
+def watch_status() -> None:
+    """Set the test message after both GUI windows have started."""
+    global label
+    try:
+        if not (peer / "ready").exists():
+            if (peer / "result.json").exists():
+                raise AssertionError("Peer exited during startup")
+            QtCore.QTimer.singleShot(100, watch_status)
+            return
+        bar = window.statusBar()
+        label = bar.findChild(QtWidgets.QLabel, "mcp_bridge_status_widget")
+        if label is None:
+            raise AssertionError("Missing permanent bridge warning")
+        # A stale label must not satisfy either timer assertion.
+        label.clear()
+        bar.showMessage(message)
+        plugin._status_timer.timeout.connect(tick)
+    except Exception:
+        finish(traceback.format_exc())
+
+
+def check_conflict(server: ModuleType) -> None:
     """A second instance must release its GUI timers when both ports are busy."""
     socket_port, xmlrpc_port = json.loads((peer / "ready").read_text())
     duplicate = server.FreecadMCPPlugin(
@@ -66,7 +102,7 @@ def check_conflict(server):
         raise AssertionError("A second bridge captured an occupied port")
 
 
-def begin():
+def begin() -> None:
     """Start both listeners on ephemeral ports and watch the real Qt timer."""
     global plugin
     try:
@@ -78,9 +114,6 @@ def begin():
         ).resolve().is_relative_to(data):
             raise AssertionError("FreeCAD loaded an unexpected profile or bridge")
         if os.environ["MCP_TEST_ROLE"] == "second":
-            if not (peer / "ready").exists():
-                QtCore.QTimer.singleShot(100, begin)
-                return
             check_conflict(server)
         plugin = server.FreecadMCPPlugin(host="127.0.0.1", port=0, xmlrpc_port=0)
         plugin.start()
@@ -90,14 +123,21 @@ def begin():
             plugin._socket_server.sockets[0].getsockname()[1],
             plugin._xmlrpc_server.server_address[1],
         ]
-        window.statusBar().showMessage(message)
-        plugin._status_timer.timeout.connect(tick)
         pending = profile / "pending"
         pending.write_text(json.dumps(ports))
         pending.replace(profile / "ready")
+        watch_status()
     except Exception:
         finish(traceback.format_exc())
 
 
+def timeout() -> None:
+    """Identify the last startup or timer milestone reached by each process."""
+    finish(
+        f"Timed out after {ticks} refreshes, ready={(profile / 'ready').exists()}, "
+        f"peer ready={(peer / 'ready').exists()}"
+    )
+
+
 QtCore.QTimer.singleShot(3000, begin)
-QtCore.QTimer.singleShot(45000, lambda: finish("Peer or status timer timed out"))
+QtCore.QTimer.singleShot(45000, timeout)

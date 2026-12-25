@@ -556,7 +556,7 @@ class TestShutdownCrash:
         macro = root / "tests" / "fixtures" / "freecad_gui_concurrent.FCMacro"
         profiles = [tmp_path / "first", tmp_path / "second"]
 
-        def run(profile: Path, peer: Path) -> None:
+        def run(profile: Path, peer: Path) -> str:
             addon = profile / "Mod" / "MCP"
             shutil.copytree(root / "freecad", addon / "freecad")
             result = subprocess.run(  # noqa: S603 - discovered FreeCAD binary
@@ -572,22 +572,41 @@ class TestShutdownCrash:
                 ],
                 env={
                     **_gui_profile(profile),
+                    "TMPDIR": str(profile),
                     "MCP_TEST_PEER": str(peer),
                     "MCP_TEST_ROLE": profile.name,
                     "FREECAD_BRIDGE_CLIENT_ID": secrets.token_hex(16),
                     "FREECAD_BRIDGE_SECRET": secrets.token_hex(32),
                 },
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                errors="replace",
                 timeout=75,
                 check=False,
             )
-            assert result.returncode == 0, (profile.name, result.returncode)
-            error = json.loads((profile / "result.json").read_text())
-            assert not error, error
+            report = profile / "result.json"
+            error = json.loads(report.read_text()) if report.exists() else "No report"
+            if result.returncode or error:
+                return (
+                    f"{profile.name} exited with {result.returncode}: {error}\n"
+                    f"{result.stdout[-2000:]}\n{result.stderr[-2000:]}"
+                )
+            return ""
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            list(pool.map(run, profiles, reversed(profiles)))
+            first, second = profiles
+            primary = pool.submit(run, first, second)
+            # Start the competing GUI only after the first owns both ports.
+            deadline = time.monotonic() + 30
+            while not (first / "ready").exists():
+                if primary.done():
+                    pytest.fail(primary.result() or "First GUI exited before startup")
+                if time.monotonic() >= deadline:
+                    pytest.fail("First GUI did not publish listener ports")
+                time.sleep(0.1)
+            secondary = pool.submit(run, second, first)
+            errors = [primary.result(), secondary.result()]
+        assert not any(errors), "\n".join(filter(None, errors))
         ports = [json.loads((p / "ready").read_text()) for p in profiles]
         assert len(set(ports[0] + ports[1])) == 4
 
