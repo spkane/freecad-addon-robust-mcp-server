@@ -557,6 +557,7 @@ class TestShutdownCrash:
         profiles = [tmp_path / "first", tmp_path / "second"]
 
         def run(profile: Path, peer: Path) -> str:
+            profile.mkdir(mode=0o700)
             addon = profile / "Mod" / "MCP"
             shutil.copytree(root / "freecad", addon / "freecad")
             result = subprocess.run(  # noqa: S603 - discovered FreeCAD binary
@@ -573,11 +574,15 @@ class TestShutdownCrash:
                 env={
                     **_gui_profile(profile),
                     "TMPDIR": str(profile),
+                    "XDG_RUNTIME_DIR": str(profile),
                     "MCP_TEST_PEER": str(peer),
                     "MCP_TEST_ROLE": profile.name,
                     "FREECAD_BRIDGE_CLIENT_ID": secrets.token_hex(16),
                     "FREECAD_BRIDGE_SECRET": secrets.token_hex(32),
                 },
+                # Keep Python's ignored SIGPIPE on Linux so a closed IPC peer
+                # yields EPIPE instead of terminating FreeCAD before the macro.
+                restore_signals=not sys.platform.startswith("linux"),
                 capture_output=True,
                 text=True,
                 errors="replace",
@@ -602,7 +607,9 @@ class TestShutdownCrash:
                 if primary.done():
                     pytest.fail(primary.result() or "First GUI exited before startup")
                 if time.monotonic() >= deadline:
-                    pytest.fail("First GUI did not publish listener ports")
+                    pytest.fail(
+                        primary.result() or "First GUI did not publish listener ports"
+                    )
                 time.sleep(0.1)
             secondary = pool.submit(run, second, first)
             errors = [primary.result(), secondary.result()]
