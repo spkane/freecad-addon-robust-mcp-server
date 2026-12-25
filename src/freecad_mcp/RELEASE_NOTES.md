@@ -10,6 +10,8 @@
   operations that may still be running. Thanks to @Pablomonte for the report,
   proposed fix and client regression test in
   [#310](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/310).
+- The local Docker integration test now checks an authenticated FreeCAD
+  version query using the same smoke test as CI.
 
 ### Changed
 
