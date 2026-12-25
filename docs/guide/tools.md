@@ -431,7 +431,8 @@ It sends the image directly to clients that support MCP image blocks.
 Build CAM jobs and G-code without dialogs. Available operations and dressups
 depend on the FreeCAD version and GUI availability; use `cam_get_capabilities`
 and `cam_describe_type` to discover the options. CAM requires a compatible
-Robust MCP Bridge workbench; update it and restart FreeCAD if requested.
+Robust MCP Bridge workbench. The simulation and path inspection fixes below
+require workbench 0.8.2 or later. After updating, restart FreeCAD.
 
 | Tool                         | Description                                                                        |
 | ---------------------------- | ---------------------------------------------------------------------------------- |
@@ -571,8 +572,14 @@ Manager and restart FreeCAD to pick up changes to the simulation engine.
 
 ## Handling failures
 
-Check the MCP result's `isError` flag (`is_error` in the Python SDK). For
-example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
+With server 0.8.2, handle both kinds of resource errors. In the Python SDK,
+catch `MCPError` for protocol errors from `read_resource()`. If the call returns
+JSON, also check for a nonempty `error` field before using the data. For example,
+`freecad://documents/{name}` returns a JSON error when the document is missing,
+as does `freecad://console` when console history is unavailable.
+
+For tool calls, check the result's `isError` flag (`is_error` in the Python
+SDK). For example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
 not found: 'Base'`. Use `list_objects` to check the internal object name and
 supply the intended `doc_name`. A failed list request does not mean the document
 is empty. For tools with a structured status such as `get_screenshot`, also

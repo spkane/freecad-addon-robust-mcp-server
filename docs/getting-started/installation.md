@@ -23,13 +23,27 @@ The Qt5 test lane checks compatibility with older FreeCAD, not its security supp
 
 ---
 
+## Component compatibility
+
+Install **0.8.2 of both components** for all fixes. Pairing requires 0.7.0
+or later on both sides. Existing credentials survive an upgrade.
+
+| MCP server | Bridge workbench | Behavior |
+| --- | --- | --- |
+| 0.8.2 | 0.8.2 | Improved failure reports and corrected CAM simulation and path inspection. |
+| 0.8.2 | 0.8.1 | Improved failure reports. Update the workbench for the CAM fixes. |
+| 0.8.1 | 0.8.2 | Corrected CAM calculations. Update the server for clearer errors and current tool descriptions. |
+
+The server runs in your assistant's environment. CAM calculations run in the
+workbench loaded by FreeCAD. Check the server with `freecad-mcp --version`
+and the workbench in **Tools > Addon Manager**. Restart FreeCAD and reconnect
+your assistant after updating. See the
+[CAM release inventory](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/cam-compatibility.toml)
+for the exact artifacts used in cross-version tests.
+
 ## Installation Methods
 
-### Method 1: Public releases with pip
-
-> **Compatibility:** The pairing workflow requires both components at version
-> 0.7.0 or later. Older 0.6.x releases do not support bridge pairing. For
-> local file review, install both the 0.8.1 server and 0.8.1 workbench.
+### Method 1: Addon Manager and pip
 
 #### MCP server
 
@@ -83,21 +97,21 @@ selects stable releases, not these pre-release assets.
    only when you intend to test it.
 2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
    open a new Terminal (macOS/Linux) or PowerShell (Windows). The following
-   commands install the downloaded **0.8.1** wheel from Downloads. For a
+   commands install the downloaded **0.8.2** wheel from Downloads. For a
    different release or download location, substitute the actual filename and
    path. Release candidates may use different version spelling in wheel names.
 
    On macOS or Linux:
 
    ```bash
-   uv tool install --force "$HOME/Downloads/freecad_robust_mcp-0.8.1-py3-none-any.whl"
+   uv tool install --force "$HOME/Downloads/freecad_robust_mcp-0.8.2-py3-none-any.whl"
    uv tool update-shell
    ```
 
    On Windows PowerShell:
 
    ```powershell
-   uv tool install --force "$env:USERPROFILE\Downloads\freecad_robust_mcp-0.8.1-py3-none-any.whl"
+   uv tool install --force "$env:USERPROFILE\Downloads\freecad_robust_mcp-0.8.2-py3-none-any.whl"
    uv tool update-shell
    ```
 
@@ -112,8 +126,8 @@ selects stable releases, not these pre-release assets.
 #### FreeCAD workbench bridge
 
 1. Quit FreeCAD. Open [workbench releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench)
-   and select the matching compatible release. For 0.8.1, download
-   `freecad-mcp-workbench-0.8.1.zip`. Its `.tar.gz` alternative contains
+   and select the matching compatible release. For 0.8.2, download
+   `freecad-mcp-workbench-0.8.2.zip`. Its `.tar.gz` alternative contains
    the same workbench.
 2. Extract the package folder into the active FreeCAD profile's `Mod` folder.
    It must directly contain `package.xml` and `freecad`. Move any older Robust
@@ -183,10 +197,10 @@ Restart or reconnect the assistant, then ask it to check the FreeCAD connection.
 
 #### MCP server
 
-For version 0.8.1, pull the versioned server image:
+For version 0.8.2, pull the versioned server image:
 
 ```bash
-docker pull spkane/freecad-robust-mcp:0.8.1
+docker pull spkane/freecad-robust-mcp:0.8.2
 ```
 
 For another release, use its matching image tag and compatible workbench. To
@@ -195,8 +209,8 @@ checkout and use a workbench built from that same checkout.
 
 #### FreeCAD workbench bridge
 
-Install a compatible workbench in the FreeCAD profile you use. For the 0.8.1
-image, use the 0.8.1 workbench archive and follow the
+Install a compatible workbench in the FreeCAD profile you use. For the 0.8.2
+image, use the 0.8.2 workbench archive and follow the
 [release archive instructions](#manual-installation-from-a-release-archive).
 
 #### Pair and configure
@@ -291,11 +305,11 @@ print(os.path.join(App.getUserAppDataDir(), "Mod"))
 
 Use the printed directory, creating it if needed. Move the **entire top-level
 package folder** into `Mod`, not just the inner `freecad` or
-`RobustMCPBridge` folder. For 0.8.1, the installed layout is:
+`RobustMCPBridge` folder. For 0.8.2, the installed layout is:
 
 ```text
 Mod/
-└── freecad-mcp-workbench-0.8.1/
+└── freecad-mcp-workbench-0.8.2/
     ├── package.xml
     ├── LICENSE-CODE
     ├── LICENSE-MIT

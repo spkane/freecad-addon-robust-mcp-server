@@ -67,8 +67,9 @@ GUI to review the result as you work.
 
 ### Make and share
 
-Create CAM jobs and toolpaths, inspect and simulate machining, and export
-supported formats such as STEP and STL. Use headless FreeCAD for automation.
+[Inspect toolpaths and simulate cuts](guide/tools.md#checking-cam-paths-and-simulated-cuts)
+before machining. Review helical cuts, drilling depths and possible gouges.
+Export models as STEP or STL.
 
 </div>
 </div>
