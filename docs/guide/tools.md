@@ -572,8 +572,11 @@ Manager and restart FreeCAD to pick up changes to the simulation engine.
 
 ## Handling failures
 
-In server 0.8.2, a failed resource read returns an MCP protocol error.
-The Python client raises `MCPError` when `read_resource()` fails.
+With server 0.8.2, handle both kinds of resource errors. In the Python SDK,
+catch `MCPError` for protocol errors from `read_resource()`. If the call returns
+JSON, also check for a nonempty `error` field before using the data. For example,
+`freecad://documents/{name}` returns a JSON error when the document is missing,
+as does `freecad://console` when console history is unavailable.
 
 For tool calls, check the result's `isError` flag (`is_error` in the Python
 SDK). For example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
