@@ -513,6 +513,422 @@ async def test_simulate(tools: Tools, doc: str) -> None:
     assert result["model_check"]["gouge"]["found"] is False
 
 
+@pytest.mark.parametrize("bare", [False, True], ids=["xyz", "bare"])
+async def test_simulate_full_circles(tools: Tools, doc: str, bare: bool) -> None:
+    """A G3 that ends where it starts cuts a full circle.
+
+    After a move to X49.453 Y19.47 PathSim hands back a position rounded to
+    single precision; the circles must not depend on the sign of that error.
+    A "bare" arc names no X, Y or Z at all (it stays where it is).
+    """
+    setup = await _job_with_tools(tools, doc)
+    circles = (
+        ["G3 X49.453 Y19.47 Z-1 I-2.5 J0 F600", "G3 Z-2 I-2.5 J0", "G3 I-2.5 J0"]
+        if bare
+        else [
+            "G3 X49.453 Y19.47 Z-1 I-2.5 J0 F600",
+            "G3 X49.453 Y19.47 Z-2 I-2.5 J0",
+            "G3 X49.453 Y19.47 Z-2 I-2.5 J0",
+        ]
+    )
+    gcode = ["G0 Z5", "G0 X49.453 Y19.47", "G1 Z0 F150", *circles, "G0 Z5"]
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    result = await tools["cam_simulate"](
+        doc_name=doc, resolution=0.25, compare_with_model=False
+    )
+    # 4 mm cutter on a 2.5 mm radius: a ring from r 0.5 to 4.5, 3 mm deep from
+    # the stock top (Z1) is about 188 mm3 (a little of it in a hole); only the
+    # plunge (the bug) would be about 38 mm3
+    assert result["removed_volume"] > 150
+
+
+_SLOT = ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G1 X25 F600", "G0 Z5"]
+_HALF_CIRCLE = ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G2 X25 Y5 I10 J0 F600", "G0 Z5"]
+_PECK = ["G0 Z5", "G81 X8 Y8 Z-3 R2 F150", "G80", "G0 Z5"]
+
+
+@pytest.mark.parametrize(
+    ("reference", "variant"),
+    [
+        (_SLOT, ["G00 Z5", "G00 X5 Y5", "G01 Z0 F150", "G01 X25 F600", "G00 Z5"]),
+        (_HALF_CIRCLE, ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G2 X25 Y5 R10", "G0 Z5"]),
+        (_HALF_CIRCLE, ["G0 Z5", "G0 X5 Y5", "G1 Z0 F150", "G02 X25 I10", "G0 Z5"]),
+        (_PECK, ["G0 Z5", "G0 X8 Y8", "G0 Z2", "G81 Z-3 F150", "G80", "G0 Z5"]),
+    ],
+    ids=["leading-zero", "arc-R", "arc-modal-Y", "drill-modal-XYR"],
+)
+async def test_simulate_gcode_spellings(
+    tools: Tools, doc: str, reference: list[str], variant: list[str]
+) -> None:
+    """The same cut written in another valid way removes the same material."""
+    setup = await _job_with_tools(tools, doc)
+    removed = []
+    for gcode in (reference, variant):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        result = await tools["cam_simulate"](
+            doc_name=doc,
+            operations=[op["name"]],
+            resolution=0.25,
+            compare_with_model=False,
+        )
+        removed.append(result["removed_volume"])
+    assert removed[0] > 10
+    assert removed[1] == pytest.approx(removed[0], rel=0.02)
+
+
+async def test_simulate_drill_retract_plane(tools: Tools, doc: str) -> None:
+    """After a G98 drill cycle the tool is back at the height before it."""
+    setup = await _job_with_tools(tools, doc)
+    removed = {}
+    for mode in ("G98", "G99"):
+        gcode = [mode, "G0 Z5", "G0 X8 Y8", "G81 Z-3 R-1 F150", "G80", "G1 X28 F600"]
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        result = await tools["cam_simulate"](
+            doc_name=doc,
+            operations=[op["name"]],
+            resolution=0.25,
+            compare_with_model=False,
+        )
+        removed[mode] = result["removed_volume"]
+    # G99 stays at R (Z-1) and the feed move cuts a 20 mm slot; G98 is at Z5
+    assert removed["G99"] > removed["G98"] + 100
+
+
+async def test_path_summary_rapid_heights(tools: Tools, doc: str) -> None:
+    """A first rapid is judged by the Z it names, not by an unknown start."""
+    setup = await _job_with_tools(tools, doc)
+    warnings = {}
+    for z in (5, -2):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": [f"G0 X10 Y10 Z{z}", "G1 X20 F600"]},
+        )
+        warnings[z] = [w for w in op["path"]["warnings"] if "rapid" in w]
+    assert warnings[5] == []
+    assert len(warnings[-2]) == 1
+
+
+@pytest.mark.parametrize(
+    ("gcode", "expected"),
+    [
+        # G98 and no Z named before: the height after the cycle is unknown
+        (["G98", "G81 X8 Y8 Z-3 R-1 F150", "G80", "G0 X20"], 0),
+        # G99: the cycle ends at R, below the stock top
+        (["G99", "G81 X8 Y8 Z-3 R-1 F150", "G80", "G0 X20"], 1),
+        # R is modal: the G99 cycle without an R word ends at R-1 too
+        (
+            ["G98", "G81 X8 Y8 Z-3 R-1 F150", "G99", "G81 X12 Y8 Z-3", "G80", "G0 X20"],
+            1,
+        ),
+        # G98 goes back to the height before the series (Z-2), or R if higher
+        (
+            [
+                "G98",
+                "G0 Z-2",
+                "G81 X8 Y8 Z-5 R5",
+                "G81 X12 Y8 Z-5 R-1",
+                "G80",
+                "G0 X20",
+            ],
+            1,
+        ),
+        (["G98", "G0 Z5", "G81 X8 Y8 Z-5 R-1 F150", "G80", "G0 X20"], 0),
+    ],
+    ids=["g98-unknown", "g99", "modal-r", "series-initial", "g98-known"],
+)
+async def test_path_summary_rapid_after_drill(
+    tools: Tools, doc: str, gcode: list[str], expected: int
+) -> None:
+    """The rapid after drill cycles is judged by the height they end at."""
+    setup = await _job_with_tools(tools, doc)
+    op = await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    assert len([w for w in op["path"]["warnings"] if "rapid" in w]) == expected
+
+
+async def test_simulate_full_circle_starts_operation(tools: Tools, doc: str) -> None:
+    """A full circle as an operation's first move starts where the last ended."""
+    setup = await _job_with_tools(tools, doc)
+    for gcode in (
+        ["G0 Z5", "G0 X49.453 Y19.47", "G1 Z0 F150"],
+        ["G3 X49.453 Y19.47 Z-1 I-2.5 J0 F600", "G0 Z5"],
+    ):
+        await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+    result = await tools["cam_simulate"](
+        doc_name=doc, resolution=0.25, compare_with_model=False
+    )
+    # the plunge alone is about 13 mm3, with the circle about 90
+    assert result["removed_volume"] > 60
+
+
+async def test_simulate_drill_mode_across_operations(tools: Tools, doc: str) -> None:
+    """G99 set in one operation still holds for drill cycles in the next."""
+    setup = await _job_with_tools(tools, doc)
+    removed = {}
+    for mode in ("G98", "G99"):
+        names = []
+        for gcode in (
+            [mode, "G0 Z5", "G0 X8 Y8"],
+            ["G81 X8 Y8 Z-3 R-1 F150", "G80", "G1 X28 F600"],
+        ):
+            op = await tools["cam_add_operation"](
+                op_type="Custom",
+                doc_name=doc,
+                tool_controller=setup["endmill"]["name"],
+                properties={"Gcode": gcode},
+            )
+            names.append(op["name"])
+        result = await tools["cam_simulate"](
+            doc_name=doc, operations=names, resolution=0.25, compare_with_model=False
+        )
+        removed[mode] = result["removed_volume"]
+    # G99: the tool stays at R (Z-1) and the feed move cuts a slot
+    assert removed["G99"] > removed["G98"] + 100
+
+
+async def test_simulate_drill_series_across_operations(tools: Tools, doc: str) -> None:
+    """A drill series left open by one operation goes on in the next.
+
+    Under G98 the second cycle goes back to the height before the series
+    (Z-0.5, below the stock top), not to the first cycle's retract (R2):
+    the feed move after it cuts.
+    """
+    setup = await _job_with_tools(tools, doc)
+    names = []
+    for gcode in (
+        ["G98", "G0 Z5", "G0 X8 Y8", "G0 Z-0.5", "G81 X8 Y8 Z-3 R2 F150"],
+        ["G81 X12 Y8 Z-3 R-1", "G80", "G1 X32 F600"],
+    ):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        names.append(op["name"])
+    result = await tools["cam_simulate"](
+        doc_name=doc, operations=names, resolution=0.25, compare_with_model=False
+    )
+    # two holes are about 100 mm3; the 20 mm slot at Z-0.5 adds about 120
+    assert result["removed_volume"] > 170
+
+
+@pytest.mark.parametrize(
+    ("plane", "arc", "bounds"),
+    [
+        ("G18", "G2 X20 I5 F600", [10, 20, 10, 10, -5, 0]),
+        ("G19", "G3 Y20 R5 F600", [10, 10, 10, 20, -5, 0]),
+    ],
+)
+async def test_simulate_vertical_arc_across_operations(
+    tools: Tools, doc: str, plane: str, arc: str, bounds: list[int]
+) -> None:
+    """The simulator and both inspectors share the plane and previous endpoint."""
+    setup = await _job_with_tools(tools, doc)
+    for gcode in (["G0 Z5", "G0 X10 Y10", "G1 Z0 F150", plane], [arc, "G0 Z5"]):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+    path = await tools["cam_inspect_path"](object_name=op["name"], doc_name=doc)
+    job = await tools["cam_inspect_job"](doc_name=doc)
+    for summary in (op["path"], path, job["operations"][-1]["path"]):
+        assert summary["cut_bound_box"] == pytest.approx(bounds)
+    result = await tools["cam_simulate"](
+        doc_name=doc, resolution=0.25, compare_with_model=False
+    )
+    assert result["removed_volume"] > 120  # a straight slot at Z0 removes about 53
+    assert result["removed_volume"] + result["remaining_volume"] == pytest.approx(
+        result["stock_volume"]
+    )
+
+
+@pytest.mark.parametrize("change_plane", [False, True])
+async def test_simulate_repeated_drilling(
+    tools: Tools, doc: str, change_plane: bool
+) -> None:
+    """Omitted depths and incremental L repeats give the same three holes."""
+    setup = await _job_with_tools(tools, doc)
+    volumes = []
+    absolute = ["G81 X10 Z-3 R2 F150", "G81 X20", "G81 X30"]
+    incremental = ["G91", "G81 X10 Z-5 R-3 L3 F150"]
+    if change_plane:
+        absolute[-1] = "G81 X30 Z-4 R1"
+        incremental = ["G91", "G99", "G81 X10 Z-5 R-3 L2 F150", "G81 X10 R-4"]
+    for holes in (absolute, incremental):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": ["G0 Z5", "G0 X0 Y8", *holes, "G80", "G90"]},
+        )
+        depth = -4 if change_plane else -3
+        assert op["path"]["cut_bound_box"] == pytest.approx([10, 30, 8, 8, depth, 2])
+        result = await tools["cam_simulate"](
+            doc_name=doc,
+            operations=[op["name"]],
+            resolution=0.25,
+            compare_with_model=False,
+        )
+        volumes.append(result["removed_volume"])
+    assert volumes[0] > 120
+    assert volumes[1] == pytest.approx(volumes[0], rel=0.02)
+
+
+@pytest.mark.parametrize("x", [30, 100])
+async def test_simulate_cylindrical_stock(tools: Tools, doc: str, x: int) -> None:
+    """Exclude empty cylinder corners and identify a completely untestable job."""
+    setup = await _job_with_tools(tools, doc)
+    await tools["cam_set_stock"](
+        kind="cylinder",
+        radius=15,
+        height=12,
+        placement={"base": [x, 20, -11]},
+        doc_name=doc,
+    )
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": ["G0 Z5", "G0 X5 Y5"]},
+    )
+    result = await tools["cam_simulate"](doc_name=doc, resolution=0.5)
+    assert result["removed_volume"] == 0
+    check = result["model_check"]
+    assert not check["gouge"]["found"]
+    # 9600 model grid cells less the circle (~2827) and two small holes.
+    assert check["model_points_outside_stock"] > 6300
+    if x == 30:
+        assert check["status"] == "checked"
+        assert check["checked_points"] > 500
+    else:
+        assert check["status"] == "inconclusive"
+        assert check["checked_points"] == 0
+        assert any("Inconclusive" in warning for warning in result["warnings"])
+
+
+async def test_simulate_filtered_operations(tools: Tools, doc: str) -> None:
+    """Restore skipped setup and intervening moves without cutting those paths."""
+    setup = await _job_with_tools(tools, doc)
+    names = []
+    for gcode in (
+        ["G0 Z5", "G0 X10 Y5", "G1 Z-1 F150", "G91"],
+        ["G1 X10 F600"],
+        ["G1 Y25", "G90", "G1 X30"],
+        ["G1 X40"],
+        [
+            "G0 Z5",
+            "G0 X10 Y5",
+            "G0 Z-1",
+            "G1 X20 F600",
+            "G0 Z5",
+            "G0 X30 Y30",
+            "G0 Z-1",
+            "G1 X40",
+            "G0 Z5",
+        ],
+    ):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        names.append(op["name"])
+    cuts = []
+    for selection in ([names[4]], [names[1], names[3]], [names[3], names[1]]):
+        result = await tools["cam_simulate"](
+            doc_name=doc, operations=selection, resolution=0.25
+        )
+        check = result["model_check"]["gouge"]
+        cuts.append((result["removed_volume"], check["points"], check["max_depth"]))
+    assert cuts[0][0] > 150
+    assert cuts[1] == pytest.approx(cuts[0])
+    assert cuts[2] == pytest.approx(cuts[0])
+
+
+async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
+    """Model surfaces above the stock are counted, not reported as gouges."""
+    setup = await _job_with_tools(tools, doc)
+    await tools["cam_set_stock"](
+        kind="box",
+        size=[64, 44, 7],
+        placement={"base": [-2, -2, -10]},
+        doc_name=doc,
+    )
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": ["G0 Z5", "G0 X5 Y5", "G0 Z5"]},
+    )
+    result = await tools["cam_simulate"](doc_name=doc, resolution=0.5)
+    check = result["model_check"]
+    # the block's top (Z0) is above the stock top (Z-3); the pocket floor
+    # (Z-4) is inside the stock and still judged
+    assert check["model_points_outside_stock"] > 1000
+    assert check["checked_points"] > 100
+    assert check["gouge"]["found"] is False
+
+
+async def test_path_summary_arc_extent(tools: Tools, doc: str) -> None:
+    """A full circle counts with its whole extent, not only its end point."""
+    setup = await _job_with_tools(tools, doc)
+    gcode = ["G0 Z5", "G0 X30 Y20", "G1 Z-1 F150", "G3 X30 Y20 I-5 J0 F600", "G0 Z5"]
+    op = await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    assert op["path"]["cut_bound_box"][:4] == pytest.approx([20, 30, 15, 25])
+
+
+async def test_simulate_reports_gouge(tools: Tools, doc: str) -> None:
+    """A cut into the part is reported with its worst locations."""
+    setup = await _job_with_tools(tools, doc)
+    gcode = ["G0 Z5", "G0 X30 Y5", "G1 Z-1 F150", "G1 X50 F600", "G0 Z5"]
+    await tools["cam_add_operation"](
+        op_type="Custom",
+        doc_name=doc,
+        tool_controller=setup["endmill"]["name"],
+        properties={"Gcode": gcode},
+    )
+    result = await tools["cam_simulate"](doc_name=doc, resolution=0.5)
+    gouge = result["model_check"]["gouge"]
+    assert gouge["found"] is True
+    assert gouge["max_depth"] == pytest.approx(1, abs=0.3)
+    assert all(isinstance(w["depth"], float) for w in gouge["worst"])
+
+
 @pytest.mark.parametrize("dressup_type", ["LeadInOut", "RampEntry", "Dogbone"])
 async def test_more_dressups(
     tools: Tools, doc: str, caps: dict[str, Any], dressup_type: str

@@ -822,6 +822,11 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
     ) -> dict[str, Any]:
         """Summarize the toolpath of one operation or dressup.
 
+        For a top-level operation, earlier active operations establish the
+        starting position and modes. Bounds include arc extrema and describe
+        the cutting tool center path in job coordinates. Review warnings for
+        low XY rapids or incomplete analysis before using the bounds.
+
         Args:
             object_name: Operation or dressup (name or unique label).
             gcode_lines: Also return up to this many lines of its path as
@@ -830,7 +835,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
 
         Returns:
             Dictionary with commands, by_command, feeds_mm_per_min, cycle_time,
-            cut_bound_box, warnings, notes and optionally gcode.
+            warnings, notes, cut_bound_box when known and optionally gcode.
         """
         return await run(
             "inspect_path",
@@ -992,19 +997,24 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
     ) -> dict[str, Any]:
         """Simulate material removal and check for cuts into the part.
 
-        Uses FreeCAD's voxel simulator (the engine of its older CAM
-        simulator): the stock is cut along the toolpaths of
-        the active operations with their tool shapes, seen from above
-        (3-axis; feeds, holder and collisions are not simulated). The
-        result is compared with the model's top surface on a grid: material
-        removed below the part's surface is reported as a gouge, material
-        left above it as material_left_on_part_max. Points closer than two
-        grid cells to the part's outline or steps are not judged.
+        FreeCAD's voxel simulator cuts from above with a fixed vertical
+        tool. Arcs in XY, ZX and YZ planes are approximated with chords.
+        Vertical drilling cycles model the cutting envelope. Low XY rapids
+        produce warnings. This does not check collisions or tool holders.
+
+        Compare the visible top surfaces of the model and remaining stock.
+        Gouges must exceed model_check.tolerance (1.25 voxels). Samples
+        outside the stock and near edges or steps are excluded. If status
+        is inconclusive, no surface points could be checked. Narrow cuts
+        may fall between samples. Check grid_step since the 250,000-point
+        limit can make sample spacing coarser than the voxel size.
 
         Args:
             job_name: Job. Optional if the document has exactly one job.
             operations: Only these operations (names or labels), in this
-                order. All active ones in job order if None.
+                order. Each starts in its original job position and modes.
+                Skipped paths do not remove material. All active operations
+                in job order if None.
             resolution: Voxel size in mm. Default: stock size / 400,
                 between 0.05 and 0.5 mm. Smaller is slower.
             compare_with_model: Run the gouge / material left check.
@@ -1015,8 +1025,10 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
 
         Returns:
             Dictionary with operations, resolution, stock/remaining/removed
-            volume, model_check (gouge found, points, area, max depth, worst
-            locations; material_left_on_part_max), result_file, result_object.
+            volumes in mm³, warnings and notes. Optional model_check includes
+            status, checked_points, model_points_outside_stock, grid_step,
+            tolerance, gouge (found, points, area_mm2, max_depth, worst) and
+            material_left_on_part_max. Optional result_file and result_object.
         """
         return await run(
             "simulate",

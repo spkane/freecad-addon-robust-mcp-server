@@ -1716,3 +1716,200 @@ def test_rejects_untrusted_ancestor_directory(runtime: Any, tmp_path: Path) -> N
     finally:
         shared.chmod(0o700)
     assert not list(output_dir.iterdir())
+
+
+def _command(name: str, **words: float) -> SimpleNamespace:
+    """Stand in for the name and numeric parameters of a FreeCAD Path.Command."""
+    return SimpleNamespace(Name=name, Parameters=words)
+
+
+@pytest.mark.parametrize("code", ["G02", "G03"])
+@pytest.mark.parametrize("radius", [5, -5])
+def test_cam_signed_radius(runtime: Any, code: str, radius: int) -> None:
+    """Both directions select the short or long arc and preserve the endpoint."""
+    import math
+
+    state = runtime._MotionState(1)
+    cmd = _command(code, X=6, R=radius)
+    (move,) = state.moves(cmd)
+    arc = move.arc
+    assert (arc.sweep > 0) == (code == "G03")
+    assert (abs(arc.sweep) > math.pi) == (radius < 0)
+    assert list(arc.points(move.start, move.end, 0.1))[-1] == (6, 0, 1)
+    assert cmd == _command(code, X=6, R=radius)
+
+
+def test_cam_multiturn_helix(runtime: Any) -> None:
+    """Center and endpoint modes are independent, even with a second G word."""
+    import math
+
+    state = runtime._MotionState(4)
+    for cmd in (_command("G0", X=15, Y=7), _command("G90.1")):
+        list(state.moves(cmd))
+    (move,) = state.moves(_command("G91", G=3, I=10, J=7, P=2, Z=-6))
+    assert move.arc.sweep == pytest.approx(2 * math.tau)
+    points = list(move.arc.points(move.start, move.end, 100))
+    assert len(points) == 8
+    assert points[3] == pytest.approx((15, 7, 1))
+    assert points[-1] == (15, 7, -2)
+    assert dict(move.arc.extremes()) == pytest.approx({0: 5, 1: 2})
+    with pytest.raises(ValueError, match="segments"):
+        list(move.arc.points(move.start, move.end, 1e-12))
+
+
+@pytest.mark.parametrize(
+    ("cmd", "reason"),
+    [
+        (_command("G2", X=4, R=1), "radius"),
+        (_command("G2", R=2), "full circle"),
+        (_command("G2", I=1, R=1), "either"),
+        (_command("G2", I=1, K=1), "outside"),
+        (_command("G3", X=4, I=1), "radii"),
+        (_command("G3", I=0), "nonzero"),
+        (_command("G3", I=1, P=0.5), "integer"),
+        (_command("G81", X=2), "no Z"),
+        (_command("G81", R=1, Z=2), "above"),
+        (_command("G83", R=1, Z=-1, L=10001), "integer"),
+        (_command("G1", X=float("inf")), "finite"),
+        (_command("G1", A=30), "three-axis"),
+        (_command("G20"), "Unsupported"),
+    ],
+)
+def test_cam_invalid_motion(runtime: Any, cmd: SimpleNamespace, reason: str) -> None:
+    """Bad geometry fails simulation and leaves an inspectable path with a warning."""
+    state = runtime._MotionState(5)
+    with pytest.raises(ValueError, match=reason):
+        list(state.moves(cmd))
+    op = SimpleNamespace(
+        Path=SimpleNamespace(Commands=[_command("G1", Z=0, F=1), cmd]),
+        PropertiesList=[],
+    )
+    summary = runtime.path_summary(op)
+    assert summary["commands"] == 2
+    assert "cut_bound_box" not in summary
+    assert reason in summary["warnings"][0]
+
+
+def test_cam_drilling_traverse_and_cancel(runtime: Any) -> None:
+    """Traverse at clearance, switch retract modes mid-series and cancel with G80."""
+    state = runtime._MotionState(5)
+    list(state.moves(_command("G99")))
+    first = list(state.moves(_command("G81", X=5, Z=-4, R=-1)))
+    assert first[0].end == (5, 0, 5)
+    assert first[-1].end == (5, 0, -1)
+    list(state.moves(_command("G98")))
+    second = list(state.moves(_command("X10", R=2)))
+    assert second[0].end == (5, 0, 2)
+    assert second[-2].end == (10, 0, -4)
+    assert second[-1].end == (10, 0, 5)
+    list(state.moves(_command("G80")))
+    with pytest.raises(ValueError, match="without an active"):
+        list(state.moves(_command("X15")))
+
+
+def test_cam_summary_modal_moves(runtime: Any) -> None:
+    """Rapid feeds, dwell words and inactive operations do not alter the cut."""
+
+    def operation(*commands: Any, active: bool = True) -> SimpleNamespace:
+        return SimpleNamespace(
+            Path=SimpleNamespace(Commands=commands), Active=active, PropertiesList=[]
+        )
+
+    first = operation(_command("G00", X=10, Y=4, Z=3, F=15), _command("G1", Z=-1, F=2))
+    skipped = operation(_command("G1", X=500, F=99), active=False)
+    last = operation(_command("G04", X=15), _command("X20"), _command("G0", Z=5, X=25))
+    job = SimpleNamespace(
+        Operations=SimpleNamespace(Group=[first, skipped, last]), Stock=None
+    )
+    summary = runtime.path_summary(last, job)
+    assert summary["cut_bound_box"] == [10, 20, 4, 4, -1, -1]
+    assert summary["feeds_mm_per_min"] == [120]
+    assert summary["by_command"] == {"G04": 1, "X20": 1, "G0": 1}
+
+
+@pytest.mark.parametrize(
+    "resolution", [0, -1, float("nan"), float("inf"), 1e-320, 0.001]
+)
+def test_cam_simulation_grid_limits(runtime: Any, resolution: float) -> None:
+    """Reject unreasonable grids before handing dimensions to native code."""
+    with pytest.raises(ValueError, match="resolution"):
+        runtime._simulation_resolution(resolution, 5000, 0.00001)
+
+
+def test_cam_volumes(runtime: Any) -> None:
+    """The uncut voxel baseline differs from the stock volume even without a cut."""
+    for remaining, expected in ((110, 0), (105, 5), (111, 0), (0, 100)):
+        volumes = runtime._simulation_volumes(100.0, 110.0, remaining)
+        assert volumes["removed_volume"] == expected
+        assert volumes["remaining_volume"] == 100 - expected
+    with pytest.raises(ValueError, match="volume"):
+        runtime._simulation_volumes(100.0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("mode", "r1", "r2", "expected"), [("G91", -3, -4, -4), ("G90", 2, 1, -5)]
+)
+def test_cam_sticky_depth_with_new_retract_plane(
+    runtime: Any, mode: str, r1: float, r2: float, expected: float
+) -> None:
+    """A sticky incremental Z tracks R while an absolute depth stays fixed."""
+    state = runtime._MotionState(5)
+    for cmd in (_command(mode), _command("G99"), _command("G81", X=10, Z=-5, R=r1)):
+        list(state.moves(cmd))
+    second = list(state.moves(_command("G81", X=10, R=r2)))
+    assert second[-2].end[2] == expected
+    assert second[-1].end[2] == 1
+
+
+def test_cam_prior_error_attribution(runtime: Any) -> None:
+    """Job inspection and single path replay both identify the original error."""
+    broken = SimpleNamespace(
+        Label="Broken arc",
+        Path=SimpleNamespace(Commands=[_command("G2", R=2)]),
+        PropertiesList=[],
+    )
+    later = SimpleNamespace(
+        Label="Later cut",
+        Path=SimpleNamespace(Commands=[_command("G1", X=2)]),
+        PropertiesList=[],
+    )
+    job = SimpleNamespace(Operations=SimpleNamespace(Group=[broken, later]), Stock=None)
+    state = runtime._MotionState()
+    runtime.path_summary(broken, job, state=state)
+    for shared in (state, None):
+        path = runtime.path_summary(later, job, state=shared)
+        assert "Broken arc" in path["warnings"][0]
+        assert "cut_bound_box" not in path
+
+
+def test_cam_sticky_radius_word_after_distance_mode_change(runtime: Any) -> None:
+    """Omitting the programmed R and Z is equivalent to repeating both words."""
+    state = runtime._MotionState(5)
+    for cmd in (
+        _command("G99"),
+        _command("G81", X=10, Y=8, Z=-7, R=-5),
+        _command("G91"),
+    ):
+        list(state.moves(cmd))
+    second = list(state.moves(_command("G81", X=10)))
+    assert second[-2].end == (20, 8, -7)
+    assert second[-1].end == (20, 8, 0)
+    list(state.moves(_command("G90")))
+    third = list(state.moves(_command("G81", X=30)))
+    assert third[-2].end == (30, 8, -7)
+    assert third[-1].end == (30, 8, -5)
+
+
+def test_cam_arc_expansion_error_labels_operation(
+    runtime: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even deferred segment budget failures name the offending path."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "Path", MagicMock())
+    op = SimpleNamespace(
+        Label="Long helix",
+        Path=SimpleNamespace(Commands=[_command("G3", I=1, P=25000)]),
+    )
+    with pytest.raises(ValueError, match="Long helix: Arc needs too many segments"):
+        runtime._sim_apply(MagicMock(), None, runtime._MotionState(0), op, 0.1, 0)
