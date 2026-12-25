@@ -835,6 +835,46 @@ async def test_simulate_cylindrical_stock(tools: Tools, doc: str, x: int) -> Non
         assert any("Inconclusive" in warning for warning in result["warnings"])
 
 
+async def test_simulate_filtered_operations(tools: Tools, doc: str) -> None:
+    """Restore skipped setup and intervening moves without cutting those paths."""
+    setup = await _job_with_tools(tools, doc)
+    names = []
+    for gcode in (
+        ["G0 Z5", "G0 X10 Y5", "G1 Z-1 F150", "G91"],
+        ["G1 X10 F600"],
+        ["G1 Y25", "G90", "G1 X30"],
+        ["G1 X40"],
+        [
+            "G0 Z5",
+            "G0 X10 Y5",
+            "G0 Z-1",
+            "G1 X20 F600",
+            "G0 Z5",
+            "G0 X30 Y30",
+            "G0 Z-1",
+            "G1 X40",
+            "G0 Z5",
+        ],
+    ):
+        op = await tools["cam_add_operation"](
+            op_type="Custom",
+            doc_name=doc,
+            tool_controller=setup["endmill"]["name"],
+            properties={"Gcode": gcode},
+        )
+        names.append(op["name"])
+    cuts = []
+    for selection in ([names[4]], [names[1], names[3]], [names[3], names[1]]):
+        result = await tools["cam_simulate"](
+            doc_name=doc, operations=selection, resolution=0.25
+        )
+        check = result["model_check"]["gouge"]
+        cuts.append((result["removed_volume"], check["points"], check["max_depth"]))
+    assert cuts[0][0] > 150
+    assert cuts[1] == pytest.approx(cuts[0])
+    assert cuts[2] == pytest.approx(cuts[0])
+
+
 async def test_simulate_model_above_stock(tools: Tools, doc: str) -> None:
     """Model surfaces above the stock are counted, not reported as gouges."""
     setup = await _job_with_tools(tools, doc)

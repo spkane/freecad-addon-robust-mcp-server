@@ -512,10 +512,11 @@ operations such as Drilling from a script (`hole-op-create`).
    drill retract mode. `cut_bound_box` covers the tool center along feed moves,
    including arc extrema. Investigate any incomplete analysis or rapid XY
    move below the stock top. A low traverse may pass through a cleared pocket.
-2. Run `cam_simulate` on the whole job first. When selecting operations,
-   include any setup moves they depend on, in execution order. The simulator
-   starts at X0 Y0 at the stock top. It estimates removed volume in mm³ by
-   comparing the uncut and cut voxel meshes.
+2. Run `cam_simulate` on the whole job first. It starts at X0 Y0 at the stock
+   top and estimates removed volume in mm³ by comparing uncut and cut voxel
+   meshes. When selecting operations, each starts with the position and modes
+   it would have in the full job. Skipped operations leave the stock intact,
+   so a pocket cleared by an earlier operation may still contain material.
 3. Read `model_check.status` and `checked_points` before interpreting
    `gouge.found`. An `inconclusive` check had no comparable samples. Check
    placement and `model_points_outside_stock`. Points outside stock or near

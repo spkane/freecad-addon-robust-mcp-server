@@ -21,6 +21,7 @@ Targets FreeCAD 1.1 (CAM workbench, ``Path`` package).
 
 from __future__ import annotations
 
+import copy
 import ctypes
 import errno
 import importlib
@@ -32,6 +33,7 @@ import sys
 import traceback
 import warnings
 from contextlib import suppress
+from itertools import chain
 from pathlib import Path as FsPath
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -2068,6 +2070,7 @@ class _MotionState:
         self.retract_r = False
         self.motion = ""
         self.initial_z = z
+        self.r_word: float | None = None
         self.r = z
         self.depth_word = math.nan
         self.feed: float | None = None
@@ -2113,10 +2116,15 @@ class _MotionState:
             self.initial_z = self.cur[2]
         if new_cycle and "Z" not in words:
             raise ValueError(f"Drill cycle {name} has no Z word")
-        if "R" in words:
-            self.r = words["R"] + (self.initial_z if self.incremental else 0)
-        elif new_cycle:
+        # A missing first R uses the actual current plane. Explicit R and Z
+        # words remain programmed values across changes of distance mode.
+        if new_cycle:
+            self.r_word = None
             self.r = self.cur[2]
+        if "R" in words:
+            self.r_word = words["R"]
+        if self.r_word is not None:
+            self.r = self.r_word + (self.initial_z if self.incremental else 0)
         # Z is sticky as programmed. In G91 a changed R moves the bottom
         # of the next hole even when the block has no new Z word.
         self.depth_word = words.get("Z", self.depth_word)
@@ -2470,6 +2478,30 @@ def _sim_ops(job: Any, names: list[str] | None, doc: Any) -> list[Any]:
     return out
 
 
+def _selected_starts(
+    job: Any, ops: list[Any], stock_top: float
+) -> dict[str, _MotionState]:
+    """Snapshot modal state in job order before replaying a requested subset.
+
+    The caller may reorder or repeat selections. Replay only motion, without
+    passing any commands to PathSim or inspecting paths after the last target.
+    """
+    wanted = {op.Name for op, _tc in ops}
+    starts = {}
+    state = _MotionState(stock_top)
+    for op in job.Operations.Group:
+        if not getattr(op, "Active", True) or getattr(op, "Path", None) is None:
+            continue
+        if op.Name in wanted:
+            starts[op.Name] = copy.copy(state)
+            wanted.remove(op.Name)
+            if not wanted:
+                break
+        for _move in state.operation_moves(op, _path_commands(op)):
+            pass
+    return starts
+
+
 def _sim_apply(
     sim: Any,
     pos: Any,
@@ -2477,22 +2509,33 @@ def _sim_apply(
     op: Any,
     resolution: float,
     stock_top: float,
-) -> tuple[Any, int]:
-    """Give PathSim explicit linear moves without mutating the job's commands."""
+) -> int:
+    """Apply explicit lines without mutating the path and count low rapids."""
     import Path
 
     rapid_low = 0
-    for move in state.operation_moves(op, _path_commands(op)):
+    moves = state.operation_moves(op, _path_commands(op))
+    for index, move in enumerate(moves):
         rapid_low += int(move.low_rapid(stock_top))
         points = (
             move.arc.points(move.start, move.end, resolution)
             if move.arc
             else (move.end,)
         )
-        for x, y, z in points:
-            line = Path.Command("G0" if move.rapid else "G1", {"X": x, "Y": y, "Z": z})
-            pos = sim.ApplyCommand(pos, line)
-    return pos, rapid_low
+        if index == 0 and not move.rapid:
+            # PathSim samples after the start of a line. With no preceding
+            # plunge it misses half the cutter footprint at the entry point.
+            points = chain((move.start,), points)
+        try:
+            for x, y, z in points:
+                line = Path.Command(
+                    "G0" if move.rapid else "G1", {"X": x, "Y": y, "Z": z}
+                )
+                pos = sim.ApplyCommand(pos, line)
+        except ValueError as exc:
+            # Arc points are generated lazily, after operation_moves yields.
+            raise ValueError(f"{op.Label}: {exc}") from exc
+    return rapid_low
 
 
 def _height_grid(
@@ -2714,16 +2757,21 @@ def simulate(args: dict[str, Any]) -> dict[str, Any]:
     uncut = Mesh.Mesh(uncut_outer)
     uncut.addMesh(uncut_inner)
     rot = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 0)  # as FreeCAD's simulator
-    pos = FreeCAD.Placement(FreeCAD.Vector(0, 0, sb.ZMax), rot)
     state = _MotionState(sb.ZMax)
+    filtered = args.get("operations") or len(ops) != len(job.Operations.Group)
+    starts = _selected_starts(job, ops, sb.ZMax) if filtered else {}
     rapid_low = 0
     for op, tc in ops:
+        if starts:
+            state = copy.copy(starts[op.Name])
+        # Restore the entry placement directly. No connecting cut through
+        # skipped operations, even when the next path starts with a feed.
+        pos = FreeCAD.Placement(FreeCAD.Vector(*state.cur), rot)
         shape = tc.Tool.Shape
         if shape.isNull() or not shape.isValid():
             raise ValueError(f"Tool shape of {tc.Label} is invalid")
         sim.SetToolShape(shape, 0.05 * res / (0.01 * maxlen))  # GUI: 0.05*accuracy
-        pos, count = _sim_apply(sim, pos, state, op, res, sb.ZMax)
-        rapid_low += count
+        rapid_low += _sim_apply(sim, pos, state, op, res, sb.ZMax)
     outer, inner = sim.GetResultMesh()
     result = Mesh.Mesh(outer)
     result.addMesh(inner)

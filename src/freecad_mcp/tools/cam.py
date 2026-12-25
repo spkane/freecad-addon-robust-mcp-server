@@ -1025,8 +1025,9 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         Args:
             job_name: Job. Optional if the document has exactly one job.
             operations: Only these operations (names or labels), in this
-                order. Include preceding setup moves for paths that depend
-                on them. All active ones in job order if None.
+                order. Each starts in its original job position and modes.
+                Skipped paths do not remove material. All active operations
+                in job order if None.
             resolution: Voxel size in mm. Default: stock size / 400,
                 between 0.05 and 0.5 mm. Smaller is slower.
             compare_with_model: Run the gouge / material left check.

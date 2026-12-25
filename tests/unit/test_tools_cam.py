@@ -1880,3 +1880,36 @@ def test_cam_prior_error_attribution(runtime: Any) -> None:
         path = runtime.path_summary(later, job, state=shared)
         assert "Broken arc" in path["warnings"][0]
         assert "cut_bound_box" not in path
+
+
+def test_cam_sticky_radius_word_after_distance_mode_change(runtime: Any) -> None:
+    """Omitting the programmed R and Z is equivalent to repeating both words."""
+    state = runtime._MotionState(5)
+    for cmd in (
+        _command("G99"),
+        _command("G81", X=10, Y=8, Z=-7, R=-5),
+        _command("G91"),
+    ):
+        list(state.moves(cmd))
+    second = list(state.moves(_command("G81", X=10)))
+    assert second[-2].end == (20, 8, -7)
+    assert second[-1].end == (20, 8, 0)
+    list(state.moves(_command("G90")))
+    third = list(state.moves(_command("G81", X=30)))
+    assert third[-2].end == (30, 8, -7)
+    assert third[-1].end == (30, 8, -5)
+
+
+def test_cam_arc_expansion_error_labels_operation(
+    runtime: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Even deferred segment budget failures name the offending path."""
+    import sys
+
+    monkeypatch.setitem(sys.modules, "Path", MagicMock())
+    op = SimpleNamespace(
+        Label="Long helix",
+        Path=SimpleNamespace(Commands=[_command("G3", I=1, P=25000)]),
+    )
+    with pytest.raises(ValueError, match="Long helix: Arc needs too many segments"):
+        runtime._sim_apply(MagicMock(), None, runtime._MotionState(0), op, 0.1, 0)
