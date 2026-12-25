@@ -572,9 +572,11 @@ Manager and restart FreeCAD to pick up changes to the simulation engine.
 
 ## Handling failures
 
-Server 0.8.2 reports failed tool and resource requests to the client.
-Check the MCP result's `isError` flag (`is_error` in the Python SDK). For
-example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
+In server 0.8.2, a failed resource read returns an MCP protocol error.
+The Python client raises `MCPError` when `read_resource()` fails.
+
+For tool calls, check the result's `isError` flag (`is_error` in the Python
+SDK). For example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
 not found: 'Base'`. Use `list_objects` to check the internal object name and
 supply the intended `doc_name`. A failed list request does not mean the document
 is empty. For tools with a structured status such as `get_screenshot`, also
