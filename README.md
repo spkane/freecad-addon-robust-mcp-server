@@ -133,8 +133,10 @@ an installed Python 3.11 or newer if needed.
 **Updating:** In FreeCAD's **Tools > Addon Manager**, check for updates and update
 **Robust MCP Bridge**, then restart FreeCAD. Update the server using the command
 for your platform below, then restart or reconnect your assistant. Keep both
-components on compatible releases; pairing requires version 0.7.0 or later.
-Your existing pairing normally remains in place.
+components on [compatible releases](docs/getting-started/installation.md#component-compatibility).
+In [0.8.2](CHANGELOG.md#082), the server improves error reporting and the
+workbench fixes CAM simulation. Update both to get all fixes. Your existing
+pairing normally remains in place.
 
 ```bash
 # macOS or Linux

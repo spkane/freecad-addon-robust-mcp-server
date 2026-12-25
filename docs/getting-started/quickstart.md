@@ -3,9 +3,9 @@
 Install the server and FreeCAD workbench, pair them once, and connect your AI
 assistant. No source checkout or developer tools are required.
 
-> **Compatibility:** Install both the server and workbench at version 0.7.0
-> or later. Older 0.6.x releases do not support bridge pairing. Install both
-> components at 0.8.1 for the local file-review workflow.
+> **Recommended pair:** Install server 0.8.2 and workbench 0.8.2 for the
+> latest failure reporting and CAM fixes. If you update them separately, see
+> [component compatibility](installation.md#component-compatibility).
 
 ## What you need
 
@@ -54,8 +54,8 @@ candidates, see the [installation guide](installation.md).
 4. Restart FreeCAD.
 
 When updating, use the Addon Manager to update the bridge and update the server
-using the pip command above in the same environment. Restart FreeCAD and reconnect your assistant. Keep both components on
-compatible releases; your existing pairing normally remains in place. See the
+using the pip command above in the same environment. Restart FreeCAD and
+reconnect your assistant. Keep your existing pairing. See the
 [installation guide](installation.md) for other installation methods.
 
 ## 3. Pair and start the bridge
