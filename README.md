@@ -1,3 +1,6 @@
+<!-- markdownlint-disable-next-line MD041 -->
+![FreeCAD Robust MCP Server](https://raw.githubusercontent.com/spkane/freecad-addon-robust-mcp-server/main/Resources/Icons/Logo.svg)
+
 # FreeCAD Robust MCP Server
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://www.apache.org/licenses/LICENSE-2.0)
