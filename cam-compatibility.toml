@@ -15,6 +15,7 @@ compatible_workbenches = [
   { tag = "robust-mcp-workbench-v0.7.2", asset = "freecad-mcp-workbench-0.7.2.zip", sha256 = "0bb04fed2e1d72302d8a207beb4b2e33535595ae1f193b1d2348720ebb454b71" },  # pragma: allowlist secret
   { tag = "robust-mcp-workbench-v0.8.0", asset = "freecad-mcp-workbench-0.8.0.zip", sha256 = "046cc3e20c102bd262783e4f5149a561ffab238a857b283fb8149a0d63d61124" },  # pragma: allowlist secret
   { tag = "robust-mcp-workbench-v0.8.1", asset = "freecad-mcp-workbench-0.8.1.zip", sha256 = "eaf6d52dc803606026eb1fc486b092122a08dbf98df4c0e5389e5be4ab80f071" },  # pragma: allowlist secret
+  { tag = "robust-mcp-workbench-v0.8.2", asset = "freecad-mcp-workbench-0.8.2.zip", sha256 = "c781b24682533fa45f0bd506e0629cdad1d73337d50764a5e522775323668b5b" },  # pragma: allowlist secret
 ]
 retired_servers = []
 retired_workbenches = []
