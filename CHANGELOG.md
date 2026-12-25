@@ -3,6 +3,19 @@
 This project uses **component-specific versioning**. Each component has its own
 release notes and version history.
 
+## 0.8.2
+
+- The [server](src/freecad_mcp/RELEASE_NOTES.md#version-082-2026-12-24)
+  reports failed tool and resource requests clearly. Timeouts distinguish
+  cancelled requests from operations that may still be running.
+- The [workbench](freecad/RobustMCPBridge/RELEASE_NOTES.md#version-082-2026-12-24)
+  fixes missing helical cuts, drilling depths and simulated volumes. Path
+  inspection and simulation share motion state across operations. Model checks
+  report gouge locations and identify inconclusive comparisons.
+- The [Quick Start](README.md#quick-start) covers installation and updates
+  through FreeCAD's Addon Manager and pip. Upgrade both components for all
+  fixes. Existing pairing credentials remain valid.
+
 ## 0.8.1
 
 The [workbench](freecad/RobustMCPBridge/RELEASE_NOTES.md#version-081-2026-12-16)

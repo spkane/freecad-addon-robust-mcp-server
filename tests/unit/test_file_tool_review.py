@@ -766,7 +766,9 @@ async def test_active_document_lookup_propagates_execution_errors(bridge_type) -
             success=False,
             result=None,
             stdout="",
-            stderr="bridge failed",
+            stderr="unrelated output",
+            error_message="bridge failed",
+            error_type="RuntimeError",
             execution_time_ms=1,
         )
     )

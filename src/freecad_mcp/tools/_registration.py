@@ -14,6 +14,7 @@ from freecad_mcp.bridge.file_review import (
     file_review_target,
     release_document_reservation,
 )
+from freecad_mcp.errors import ToolFailure
 
 # File targets are classified explicitly; a missing or ambiguous target must
 # never be inferred from arbitrary tool arguments.
@@ -131,7 +132,7 @@ def _wrap_file_target(
                     selected = await bridge.capture_review_document(requested_name)
                     if selected is None:
                         if requested_name is not None or not allow_new_document:
-                            raise ValueError("No active document")
+                            raise ToolFailure("No active document")
                         create_new = True
                     else:
                         bound.arguments["doc_name"] = selected["name"]
@@ -140,7 +141,7 @@ def _wrap_file_target(
                     active = await bridge.get_active_document()
                     if active is None:
                         if not allow_new_document:
-                            raise ValueError("No active document")
+                            raise ToolFailure("No active document")
                         create_new = True
                     else:
                         bound.arguments["doc_name"] = active.name

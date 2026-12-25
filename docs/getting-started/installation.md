@@ -23,13 +23,27 @@ The Qt5 test lane checks compatibility with older FreeCAD, not its security supp
 
 ---
 
+## Component compatibility
+
+Install **0.8.2 of both components** for all fixes. Pairing requires 0.7.0
+or later on both sides. Existing credentials survive an upgrade.
+
+| MCP server | Bridge workbench | Behavior |
+| --- | --- | --- |
+| 0.8.2 | 0.8.2 | Improved failure reports and corrected CAM simulation and path inspection. |
+| 0.8.2 | 0.8.1 | Improved failure reports. Update the workbench for the CAM fixes. |
+| 0.8.1 | 0.8.2 | Corrected CAM calculations. Update the server for clearer errors and current tool descriptions. |
+
+The server runs in your assistant's environment. CAM calculations run in the
+workbench loaded by FreeCAD. Check the server with `freecad-mcp --version`
+and the workbench in **Tools > Addon Manager**. Restart FreeCAD and reconnect
+your assistant after updating. See the
+[CAM release inventory](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/cam-compatibility.toml)
+for the exact artifacts used in cross-version tests.
+
 ## Installation Methods
 
-### Method 1: Public releases with pip
-
-> **Compatibility:** The pairing workflow requires both components at version
-> 0.7.0 or later. Older 0.6.x releases do not support bridge pairing. For
-> local file review, install both the 0.8.1 server and 0.8.1 workbench.
+### Method 1: Addon Manager and pip
 
 #### MCP server
 
@@ -44,18 +58,15 @@ freecad-mcp --version
 On Windows, `py -m pip` can be used in place of `python -m pip`. If the
 executable is not on your PATH, configure the assistant with its full path in
 that Python environment. The [Quick Start](quickstart.md#1-install-the-mcp-server)
-provides an alternative using `uv`.
+provides platform-specific commands for a dedicated pip environment.
 
 #### FreeCAD workbench bridge
 
-1. Quit FreeCAD. Download the compatible stable workbench ZIP or `.tar.gz`
-   from [workbench releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench).
-2. Extract its package folder into the active FreeCAD profile's `Mod` folder.
-   The folder must directly contain `package.xml` and `freecad`. Move any older
-   Robust MCP Bridge package out of that profile's `Mod` first.
-3. Repeat for each FreeCAD profile you use. See the
-   [profile and archive instructions](#manual-installation-from-a-release-archive)
-   to find the active path.
+In FreeCAD, open **Tools > Addon Manager**, find **Robust MCP Bridge**, and
+install it. If a manually installed copy exists in the active profile, quit
+FreeCAD and remove it before restarting so FreeCAD does not load two copies. See the
+[workbench installation options](#installing-the-robust-mcp-bridge-workbench)
+for source and release-archive alternatives.
 
 #### Pair and configure
 
@@ -86,21 +97,21 @@ selects stable releases, not these pre-release assets.
    only when you intend to test it.
 2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and
    open a new Terminal (macOS/Linux) or PowerShell (Windows). The following
-   commands install the downloaded **0.8.1** wheel from Downloads. For a
+   commands install the downloaded **0.8.2** wheel from Downloads. For a
    different release or download location, substitute the actual filename and
    path. Release candidates may use different version spelling in wheel names.
 
    On macOS or Linux:
 
    ```bash
-   uv tool install --force "$HOME/Downloads/freecad_robust_mcp-0.8.1-py3-none-any.whl"
+   uv tool install --force "$HOME/Downloads/freecad_robust_mcp-0.8.2-py3-none-any.whl"
    uv tool update-shell
    ```
 
    On Windows PowerShell:
 
    ```powershell
-   uv tool install --force "$env:USERPROFILE\Downloads\freecad_robust_mcp-0.8.1-py3-none-any.whl"
+   uv tool install --force "$env:USERPROFILE\Downloads\freecad_robust_mcp-0.8.2-py3-none-any.whl"
    uv tool update-shell
    ```
 
@@ -115,8 +126,8 @@ selects stable releases, not these pre-release assets.
 #### FreeCAD workbench bridge
 
 1. Quit FreeCAD. Open [workbench releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench)
-   and select the matching compatible release. For 0.8.1, download
-   `freecad-mcp-workbench-0.8.1.zip`. Its `.tar.gz` alternative contains
+   and select the matching compatible release. For 0.8.2, download
+   `freecad-mcp-workbench-0.8.2.zip`. Its `.tar.gz` alternative contains
    the same workbench.
 2. Extract the package folder into the active FreeCAD profile's `Mod` folder.
    It must directly contain `package.xml` and `freecad`. Move any older Robust
@@ -186,10 +197,10 @@ Restart or reconnect the assistant, then ask it to check the FreeCAD connection.
 
 #### MCP server
 
-For version 0.8.1, pull the versioned server image:
+For version 0.8.2, pull the versioned server image:
 
 ```bash
-docker pull spkane/freecad-robust-mcp:0.8.1
+docker pull spkane/freecad-robust-mcp:0.8.2
 ```
 
 For another release, use its matching image tag and compatible workbench. To
@@ -198,8 +209,8 @@ checkout and use a workbench built from that same checkout.
 
 #### FreeCAD workbench bridge
 
-Install a compatible workbench in the FreeCAD profile you use. For the 0.8.1
-image, use the 0.8.1 workbench archive and follow the
+Install a compatible workbench in the FreeCAD profile you use. For the 0.8.2
+image, use the 0.8.2 workbench archive and follow the
 [release archive instructions](#manual-installation-from-a-release-archive).
 
 #### Pair and configure
@@ -219,10 +230,16 @@ for its current limits.
 
 The Robust MCP Bridge Workbench runs inside FreeCAD and provides the connection point for the Robust MCP Server.
 
+### Using the FreeCAD Addon Manager
+
+In FreeCAD, open **Tools > Addon Manager**, search for **Robust MCP Bridge**,
+and install it. If you previously installed the bridge manually, quit FreeCAD
+and remove the old copy from the active profile before restarting so FreeCAD
+does not load two copies. Use the Addon Manager to check for and install updates.
+
 ### From the same source checkout
 
-The workbench is not currently in the public Addon Manager catalog. From the
-checkout used for the server, run the following command, then restart FreeCAD:
+From the checkout used for the server, run the following command, then restart FreeCAD:
 
 ```bash
 uv run python scripts/install_workbench.py
@@ -288,11 +305,11 @@ print(os.path.join(App.getUserAppDataDir(), "Mod"))
 
 Use the printed directory, creating it if needed. Move the **entire top-level
 package folder** into `Mod`, not just the inner `freecad` or
-`RobustMCPBridge` folder. For 0.8.1, the installed layout is:
+`RobustMCPBridge` folder. For 0.8.2, the installed layout is:
 
 ```text
 Mod/
-└── freecad-mcp-workbench-0.8.1/
+└── freecad-mcp-workbench-0.8.2/
     ├── package.xml
     ├── LICENSE-CODE
     ├── LICENSE-MIT
@@ -359,7 +376,9 @@ MCP Bridge started!
 
 ### Step 3: Verify the Robust MCP Server
 
-Test that the Robust MCP Server command is available:
+Test that the Robust MCP Server command is available. If the executable is not
+on `PATH`, replace `freecad-mcp` with the absolute executable path printed by
+the quick start (in PowerShell, prefix a quoted path with `&`):
 
 ```bash
 # With pip installation
@@ -375,13 +394,15 @@ With FreeCAD running and the bridge started, you can verify connectivity:
 
 ```bash
 # With pip installation
-freecad-mcp --check --mode xmlrpc
+freecad-mcp --check
 
 # From the source checkout
-uv run freecad-mcp --check --mode xmlrpc
+uv run freecad-mcp --check
 ```
 
-A successful response indicates the bridge is working correctly.
+Use the same connection mode, host, and port as your assistant configuration.
+For example, pass `--mode xmlrpc --port 9875` if the assistant uses XML-RPC on
+that port. A successful response indicates the selected bridge listener works.
 
 ---
 

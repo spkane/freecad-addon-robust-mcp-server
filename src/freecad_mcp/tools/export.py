@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.bridge.file_review import file_review_new_document
+from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -100,7 +101,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "STEP export failed")
+        raise ToolFailure(failure_reason(result, "STEP export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
     async def export_stl(
@@ -162,7 +163,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "STL export failed")
+        raise ToolFailure(failure_reason(result, "STL export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
     async def export_3mf(
@@ -226,7 +227,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "3MF export failed")
+        raise ToolFailure(failure_reason(result, "3MF export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
     async def export_obj(
@@ -287,7 +288,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "OBJ export failed")
+        raise ToolFailure(failure_reason(result, "OBJ export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
     async def export_iges(
@@ -337,7 +338,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "IGES export failed")
+        raise ToolFailure(failure_reason(result, "IGES export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge, allow_new_document=True)
     async def import_step(
@@ -387,7 +388,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "STEP import failed")
+        raise ToolFailure(failure_reason(result, "STEP import failed"))
 
     @file_tool(mcp, get_bridge=get_bridge, allow_new_document=True)
     async def import_stl(
@@ -434,4 +435,4 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "STL import failed")
+        raise ToolFailure(failure_reason(result, "STL import failed"))

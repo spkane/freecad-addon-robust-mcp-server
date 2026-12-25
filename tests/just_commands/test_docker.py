@@ -94,10 +94,18 @@ class TestDockerSyntax:
         result = just.dry_run(command)
         assert result.success
         rendered = result.stdout + result.stderr
-        assert "FREECAD_MODE=socket" in rendered
-        assert "FREECAD_SOCKET_HOST=host.docker.internal" in rendered
-        if command == "docker::test":
-            assert "is_port_in_use 9876" in rendered
+        if command != "docker::test":
+            assert "FREECAD_MODE=socket" in rendered
+            assert "FREECAD_SOCKET_HOST=host.docker.internal" in rendered
+        else:
+            assert "scripts/smoke_container.py" in rendered
+            assert "secrets.token_hex(32)" in rendered
+            assert "FREECAD_BRIDGE_CLIENT_ID" in rendered
+            assert "FREECAD_BRIDGE_SECRET" in rendered
+            assert "read_credential" not in rendered
+            assert "mode=--desktop; port=9876" in rendered
+            assert "mode=--bridge; port=9875" in rendered
+            assert 'is_port_in_use "$port"' in rendered
             assert "check_xmlrpc" not in rendered
             assert 'stop_owned_freecad "$FREECAD_PID"' in rendered
             assert "graceful_kill_bridge_ports" not in rendered

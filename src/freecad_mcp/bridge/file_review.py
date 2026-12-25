@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 from mcp.server.mcpserver.exceptions import ToolError
 
+from freecad_mcp.errors import public_message
+
 if TYPE_CHECKING:
     from freecad_mcp.bridge.base import ExecutionResult
     from freecad_mcp.bridge.socket import SocketBridge
@@ -39,5 +41,11 @@ def ensure_review_result(result: "ExecutionResult") -> "ExecutionResult":
         "ReviewExecutionUnknown",
         "FileTargetChanged",
     }:
-        raise ToolError(f"{result.error_type}: {result.stderr}")
+        fallback = (
+            "Execution may already be running. Check the model before retrying."
+            if result.error_type == "ReviewExecutionUnknown"
+            else "The reviewed operation was not performed."
+        )
+        detail = public_message(result.stderr, fallback)
+        raise ToolError(f"{result.error_type}: {detail}")
     return result

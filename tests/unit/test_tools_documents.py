@@ -90,7 +90,8 @@ class TestDocumentTools:
                     success=False,
                     result=None,
                     stdout="",
-                    stderr=str(exc),
+                    stderr="unrelated console output",
+                    error_message=str(exc),
                     execution_time_ms=0,
                 )
 
@@ -337,7 +338,8 @@ class TestDocumentTools:
                 success=False,
                 result=None,
                 stdout="",
-                stderr="Save failed",
+                stderr="",
+                error_message="Save failed",
                 execution_time_ms=0,
             )
         )

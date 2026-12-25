@@ -866,3 +866,30 @@ class TestStdioProtocolCleanliness:
                 proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 proc.kill()
+
+
+@pytest.mark.asyncio
+async def test_sync_tool_keeps_worker_thread_and_schema() -> None:
+    """Error reporting must leave sync scheduling and tool metadata to the SDK."""
+    import threading
+
+    from mcp import Client
+
+    from freecad_mcp.server import mcp
+
+    server = type(mcp)("test")
+    event_loop_thread = threading.get_ident()
+
+    @server.tool()
+    def double(value: int) -> int:
+        """Double a value."""
+        assert threading.get_ident() != event_loop_thread
+        return value * 2
+
+    async with Client(server) as client:
+        (tool,) = (await client.list_tools()).tools
+        result = await client.call_tool("double", {"value": 4})
+    assert tool.name == "double"
+    assert tool.description == "Double a value."
+    assert tool.input_schema["properties"]["value"]["type"] == "integer"
+    assert result.structured_content == {"result": 8}

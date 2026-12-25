@@ -15,13 +15,14 @@ hide:
 ## From an idea to a model, together
 
 Give your MCP-compatible assistant a direct connection to FreeCAD. Create and
-inspect geometry, explore a design, and export your work while keeping FreeCAD
-at the center of the workflow.
+inspect geometry, explore a design, and prepare your work for fabrication while
+keeping FreeCAD at the center of the workflow. Install the bridge from FreeCAD’s
+Addon Manager and the server with pip.
 
 [Quick start](getting-started/quickstart.md){ .md-button .md-button--primary }
 [Explore the tools](guide/tools.md){ .md-button }
 
-<span class="landing-note">Open source · Local-first connection · GUI and headless modes</span>
+<span class="landing-note">Open source · 150+ tools · GUI and headless modes</span>
 
 </div>
 <div class="landing-hero__visual" markdown>
@@ -64,10 +65,11 @@ GUI to review the result as you work.
 </div>
 <div class="landing-card" markdown>
 
-### Export and automate
+### Make and share
 
-Prepare STEP, STL, and other supported exports, or use headless FreeCAD for
-workflows that do not need a visible 3D view.
+[Inspect toolpaths and simulate cuts](guide/tools.md#checking-cam-paths-and-simulated-cuts)
+before machining. Review helical cuts, drilling depths and possible gouges.
+Export models as STEP or STL.
 
 </div>
 </div>
@@ -112,22 +114,24 @@ before using a model for manufacturing.
 
 ### 01 · Install
 
-Install the MCP server and the Robust MCP Bridge workbench in FreeCAD. The
-[quick start](getting-started/quickstart.md) walks through both installations.
+Install **Robust MCP Bridge** from FreeCAD’s **Tools > Addon Manager**, then
+install the MCP server with pip. The [quick start](getting-started/quickstart.md)
+walks through both components and their updates.
 
 </div>
 <div markdown>
 
 ### 02 · Pair and start
 
-Run `freecad-mcp --pair-bridge`, then start the bridge in FreeCAD.
+Run the pairing command from the quick start, then start the bridge in FreeCAD.
 
 </div>
 <div markdown>
 
 ### 03 · Connect your assistant
 
-Configure an MCP-compatible client and start with a small request.
+Connect Codex, Claude, Cursor, or another MCP-compatible client and start with
+a small request.
 
 </div>
 </div>
@@ -138,7 +142,9 @@ Configure an MCP-compatible client and start with a small request.
 ### See when the bridge is running
 
 The workbench toolbar starts and stops the bridge. Its status indicator shows
-when the local connection is available.
+when the local connection is available. Pairing limits bridge access to paired
+clients, and supported GUI/socket workflows can request local review for
+sensitive operations. Review the security guide for the limits of these controls.
 
 [Workbench guide](guide/workbench.md) · [Security guide](guide/security.md)
 

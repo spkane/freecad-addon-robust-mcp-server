@@ -165,6 +165,9 @@ do not claim a platform or release was verified if its test did not run.
 1. **Add the tool function** with proper docstring:
 
 ```python
+from freecad_mcp.errors import ToolFailure, failure_reason
+
+
 @mcp.tool()
 async def my_new_tool(
     param1: str,
@@ -187,8 +190,16 @@ async def my_new_tool(
 _result_ = {{"success": True}}
 '''
     result = await bridge.execute_python(code)
-    return result.result or {"success": False}
+    if not result.success:
+        raise ToolFailure(failure_reason(result, "Could not complete the operation"))
+    return result.result
 ```
+
+Use `ToolFailure` for actionable input errors. Use `BridgeFailure` or
+`BridgeStateError` for expected bridge failures shared with resources.
+Leave unexpected exceptions to the SDK so it logs the traceback locally.
+Avoid exposing raw exceptions, captured streams or generated code. Check
+`result.success` explicitly because an empty collection can be a valid result.
 
 1. **Add tests** in the appropriate test file
 1. **Update documentation** in `docs/guide/tools.md`

@@ -1,6 +1,32 @@
 # Robust MCP Bridge Workbench Release Notes
 
-## Unreleased
+## Version 0.8.2 (2026-12-24)
+
+### Fixed
+
+- `cam_simulate` and path summaries share motion handling across operations.
+  Full circles and helices retain the programmed coordinates even when
+  FreeCAD rounds the simulated position. Arcs support signed radii, center
+  words, multiple turns and all three principal planes. Bounds include arc
+  extrema. Invalid geometry produces an inspection warning and stops simulation.
+- Leading zeros, omitted axes, incremental moves and repeated vertical drilling
+  cycles now work consistently. G98 returns to the initial height or R if
+  higher. G99 returns to R. Low XY rapid warnings use known heights.
+- Simulating a selection restores each operation's original starting position
+  and modes, including across gaps. Skipped operations leave stock intact.
+  The simulation includes the cutter footprint at the start of a feed move.
+- `cam_simulate` measures removal against uncut voxels and returns serializable
+  gouge locations. The model check reports its tolerance (1.25 voxels),
+  excludes surfaces outside stock, samples overlapping models once and marks
+  results `inconclusive` when no points can be checked.
+
+Thanks to [@kkunzelm](https://github.com/kkunzelm) for the original fixes and
+regression cases in [#305](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/305).
+
+Update **Robust MCP Bridge** in FreeCAD's Addon Manager and restart FreeCAD.
+Use server 0.8.2 for the matching tool descriptions and clearer failure reports.
+Existing pairing credentials remain valid. The simulation is a three-axis
+estimate and cannot verify machine or holder clearance.
 
 ## Version 0.8.1 (2026-12-16)
 

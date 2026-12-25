@@ -18,13 +18,10 @@ The workbench provides:
 
 ## Installation
 
-The workbench is not yet in the public FreeCAD Addon Manager catalog. Follow
-the [installation guide](../getting-started/installation.md) to install the
-compatible 0.7.0 or later server and workbench releases, or use both
-components from the same source checkout for development. The source installer
-creates `Mod/RobustMCPBridge/freecad/RobustMCPBridge/` inside the
-selected FreeCAD user profile. Release archives instead include their own
-versioned package directory; follow the guide when using a compatible archive.
+Install **Robust MCP Bridge** using **Tools > Addon Manager** in FreeCAD,
+then restart FreeCAD. Install a compatible server separately and pair the
+components. See the [installation guide](../getting-started/installation.md)
+for updates, other installation methods, and profile-specific instructions.
 
 ---
 

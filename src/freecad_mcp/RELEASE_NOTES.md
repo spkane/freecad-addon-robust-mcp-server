@@ -1,6 +1,30 @@
 # Robust MCP Server Release Notes
 
-## Unreleased
+## Version 0.8.2 (2026-12-24)
+
+### Fixed
+
+- MCP tools and resources now report expected FreeCAD failures without sending
+  Python tracebacks. A failed document or object listing no longer looks like a
+  successful empty result. Timeout messages distinguish cancelled requests from
+  operations that may still be running. Thanks to @Pablomonte for the report,
+  proposed fix and client regression test in
+  [#310](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/310).
+- The local Docker integration test now checks an authenticated FreeCAD
+  version query using the same smoke test as CI.
+
+### Changed
+
+- CAM tool descriptions explain how selected operations inherit their starting
+  state, how to interpret incomplete path summaries and when a model check
+  has too few samples to draw a conclusion.
+- The Quick Start covers installing the bridge through FreeCAD's Addon Manager,
+  installing the server with pip, configuring assistants and updating both.
+
+The CAM calculation fixes in
+[#305](https://github.com/spkane/freecad-addon-robust-mcp-server/pull/305)
+run inside FreeCAD. Update **Robust MCP Bridge** to 0.8.2 and restart FreeCAD
+as well as upgrading the server. Keep your existing pairing credentials.
 
 ## Version 0.8.1 (2026-12-16)
 

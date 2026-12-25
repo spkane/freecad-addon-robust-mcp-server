@@ -11,6 +11,8 @@ import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.errors import ToolFailure, failure_reason
+
 
 def register_partdesign_tools(
     mcp: Any, get_bridge: Callable[[], Awaitable[Any]]
@@ -141,7 +143,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Create sketch failed")
+        raise ToolFailure(failure_reason(result, "Create sketch failed"))
 
     @mcp.tool()
     async def add_sketch_rectangle(
@@ -211,7 +213,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add rectangle failed")
+        raise ToolFailure(failure_reason(result, "Add rectangle failed"))
 
     @mcp.tool()
     async def add_sketch_circle(
@@ -263,7 +265,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add circle failed")
+        raise ToolFailure(failure_reason(result, "Add circle failed"))
 
     @mcp.tool()
     async def pad_sketch(
@@ -344,7 +346,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Pad failed")
+        raise ToolFailure(failure_reason(result, "Pad failed"))
 
     @mcp.tool()
     async def pocket_sketch(
@@ -465,7 +467,7 @@ if abs(volume_removed) < 1e-6:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Pocket failed")
+        raise ToolFailure(failure_reason(result, "Pocket failed"))
 
     @mcp.tool()
     async def fillet_edges(
@@ -550,7 +552,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Fillet failed")
+        raise ToolFailure(failure_reason(result, "Fillet failed"))
 
     @mcp.tool()
     async def chamfer_edges(
@@ -635,7 +637,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Chamfer failed")
+        raise ToolFailure(failure_reason(result, "Chamfer failed"))
 
     @mcp.tool()
     async def revolution_sketch(
@@ -746,7 +748,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Revolution failed")
+        raise ToolFailure(failure_reason(result, "Revolution failed"))
 
     @mcp.tool()
     async def groove_sketch(
@@ -857,7 +859,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Groove failed")
+        raise ToolFailure(failure_reason(result, "Groove failed"))
 
     @mcp.tool()
     async def create_hole(
@@ -956,7 +958,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Hole creation failed")
+        raise ToolFailure(failure_reason(result, "Hole creation failed"))
 
     @mcp.tool()
     async def linear_pattern(
@@ -1032,7 +1034,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Linear pattern failed")
+        raise ToolFailure(failure_reason(result, "Linear pattern failed"))
 
     @mcp.tool()
     async def polar_pattern(
@@ -1108,7 +1110,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Polar pattern failed")
+        raise ToolFailure(failure_reason(result, "Polar pattern failed"))
 
     @mcp.tool()
     async def mirrored_feature(
@@ -1142,7 +1144,7 @@ _result_ = {{
         }
 
         if plane not in plane_map:
-            raise ValueError(f"Invalid plane: {plane}. Use: XY, XZ, YZ")
+            raise ToolFailure("Invalid plane. Use: XY, XZ, YZ")
 
         plane_ref = plane_map[plane]
 
@@ -1186,7 +1188,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Mirrored feature failed")
+        raise ToolFailure(failure_reason(result, "Mirrored feature failed"))
 
     @mcp.tool()
     async def add_sketch_line(
@@ -1248,7 +1250,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add line failed")
+        raise ToolFailure(failure_reason(result, "Add line failed"))
 
     @mcp.tool()
     async def add_sketch_arc(
@@ -1314,7 +1316,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add arc failed")
+        raise ToolFailure(failure_reason(result, "Add arc failed"))
 
     @mcp.tool()
     async def add_sketch_point(
@@ -1366,7 +1368,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add point failed")
+        raise ToolFailure(failure_reason(result, "Add point failed"))
 
     @mcp.tool()
     async def loft_sketches(
@@ -1444,7 +1446,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Loft failed")
+        raise ToolFailure(failure_reason(result, "Loft failed"))
 
     @mcp.tool()
     async def sweep_sketch(
@@ -1483,9 +1485,7 @@ _result_ = {{
         }
 
         if transition not in transition_map:
-            raise ValueError(
-                f"Invalid transition: {transition}. Use: Transformed, Right, Round"
-            )
+            raise ToolFailure("Invalid transition. Use: Transformed, Right, Round")
 
         code = f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -1533,7 +1533,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Sweep failed")
+        raise ToolFailure(failure_reason(result, "Sweep failed"))
 
     # =========================================================================
     # PartDesign Datum Features
@@ -1611,7 +1611,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Create datum plane failed")
+        raise ToolFailure(failure_reason(result, "Create datum plane failed"))
 
     @mcp.tool()
     async def create_datum_line(
@@ -1674,7 +1674,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Create datum line failed")
+        raise ToolFailure(failure_reason(result, "Create datum line failed"))
 
     @mcp.tool()
     async def create_datum_point(
@@ -1742,7 +1742,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Create datum point failed")
+        raise ToolFailure(failure_reason(result, "Create datum point failed"))
 
     # =========================================================================
     # PartDesign Dress-up Features
@@ -1836,7 +1836,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Draft feature failed")
+        raise ToolFailure(failure_reason(result, "Draft feature failed"))
 
     @mcp.tool()
     async def thickness_feature(
@@ -1912,7 +1912,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Thickness feature failed")
+        raise ToolFailure(failure_reason(result, "Thickness feature failed"))
 
     # =========================================================================
     # PartDesign Subtractive Features
@@ -1994,7 +1994,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Subtractive loft failed")
+        raise ToolFailure(failure_reason(result, "Subtractive loft failed"))
 
     @mcp.tool()
     async def subtractive_pipe(
@@ -2031,7 +2031,7 @@ except Exception:
         }
 
         if transition not in transition_map:
-            raise ValueError(f"Invalid transition: {transition}")
+            raise ToolFailure("Invalid transition. Use: Transformed, Right, Round")
 
         code = f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -2081,7 +2081,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Subtractive pipe failed")
+        raise ToolFailure(failure_reason(result, "Subtractive pipe failed"))
 
     # =========================================================================
     # Sketcher Geometry - Additional shapes
@@ -2141,7 +2141,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add sketch ellipse failed")
+        raise ToolFailure(failure_reason(result, "Add sketch ellipse failed"))
 
     @mcp.tool()
     async def add_sketch_arc_ellipse(
@@ -2183,11 +2183,11 @@ except Exception:
             end_angle,
         )
         if not all(math.isfinite(value) for value in values):
-            raise ValueError("Elliptical arc parameters must be finite")
+            raise ToolFailure("Elliptical arc parameters must be finite")
         if not 0 < minor_radius < major_radius:
-            raise ValueError("Require 0 < minor_radius < major_radius")
+            raise ToolFailure("Require 0 < minor_radius < major_radius")
         if start_angle == end_angle:
-            raise ValueError("Start and end parameters must differ")
+            raise ToolFailure("Start and end parameters must differ")
         bridge = await get_bridge()
 
         code = f"""
@@ -2222,7 +2222,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add sketch elliptical arc failed")
+        raise ToolFailure(failure_reason(result, "Add sketch elliptical arc failed"))
 
     @mcp.tool()
     async def add_sketch_polygon(
@@ -2302,7 +2302,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add sketch polygon failed")
+        raise ToolFailure(failure_reason(result, "Add sketch polygon failed"))
 
     @mcp.tool()
     async def add_sketch_slot(
@@ -2411,7 +2411,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add sketch slot failed")
+        raise ToolFailure(failure_reason(result, "Add sketch slot failed"))
 
     @mcp.tool()
     async def add_sketch_bspline(
@@ -2474,7 +2474,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add sketch B-spline failed")
+        raise ToolFailure(failure_reason(result, "Add sketch B-spline failed"))
 
     # =========================================================================
     # Sketcher Constraints
@@ -2588,7 +2588,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add constraint failed")
+        raise ToolFailure(failure_reason(result, "Add constraint failed"))
 
     @mcp.tool()
     async def constrain_horizontal(
@@ -2986,7 +2986,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Add external geometry failed")
+        raise ToolFailure(failure_reason(result, "Add external geometry failed"))
 
     @mcp.tool()
     async def delete_sketch_geometry(
@@ -3032,7 +3032,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Delete sketch geometry failed")
+        raise ToolFailure(failure_reason(result, "Delete sketch geometry failed"))
 
     @mcp.tool()
     async def delete_sketch_constraint(
@@ -3078,7 +3078,7 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Delete sketch constraint failed")
+        raise ToolFailure(failure_reason(result, "Delete sketch constraint failed"))
 
     @mcp.tool()
     async def get_sketch_info(
@@ -3105,10 +3105,14 @@ except Exception:
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
+doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.listDocuments().get({doc_name!r})
+if doc is None:
+    raise ValueError("No active document" if {doc_name!r} is None else "Document not found: " + repr({doc_name!r}))
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
+if not sketch.isDerivedFrom("Sketcher::SketchObject"):
+    raise ValueError("Object is not a sketch: " + repr({sketch_name!r}))
 
 external_geometry_count = sum(
     len(subelements) for _, subelements in sketch.ExternalGeometry
@@ -3127,7 +3131,7 @@ _result_ = {{
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Get sketch info failed")
+        raise ToolFailure(failure_reason(result, "Get sketch info failed"))
 
     @mcp.tool()
     async def toggle_construction(
@@ -3180,4 +3184,4 @@ except Exception:
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
-        raise ValueError(result.error_traceback or "Toggle construction failed")
+        raise ToolFailure(failure_reason(result, "Toggle construction failed"))

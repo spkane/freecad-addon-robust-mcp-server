@@ -4,6 +4,7 @@ compatible_servers = [
   { tag = "robust-mcp-server-v0.7.0-rc.3", asset = "freecad_robust_mcp-0.7.0rc3-py3-none-any.whl", sha256 = "4e3c2d48d9055893491732c8e4fdcad6f573f69b39a32e8fd0ba5efd7473e1dd" },  # pragma: allowlist secret
   { tag = "robust-mcp-server-v0.7.0-rc.4", asset = "freecad_robust_mcp-0.7.0rc4-py3-none-any.whl", sha256 = "86cd0dd0745ce48f75f5883dbe7a4e78c4942e7d402518f9953800604912268f" },  # pragma: allowlist secret
   { tag = "robust-mcp-server-v0.8.0", asset = "freecad_robust_mcp-0.8.0-py3-none-any.whl", sha256 = "d075309eabf6f72db7d83c17ebdb7302710c0d6217881c1b4161ecb513981f60" },  # pragma: allowlist secret
+  { tag = "robust-mcp-server-v0.8.1", asset = "freecad_robust_mcp-0.8.1-py3-none-any.whl", sha256 = "e424a0ca59c6c18d1093f5fefed9016884e025e2dd4ed673d1fa5320bdd093c1" },  # pragma: allowlist secret
 ]
 compatible_workbenches = [
   { tag = "robust-mcp-workbench-v0.7.0", asset = "freecad-mcp-workbench-0.7.0.zip", sha256 = "6a0aaea5ff0034ae68f843afec36d9aa22d75565a268258826129e39a4f642f7" },  # pragma: allowlist secret
@@ -13,6 +14,7 @@ compatible_workbenches = [
   { tag = "robust-mcp-workbench-v0.7.1", asset = "freecad-mcp-workbench-0.7.1.zip", sha256 = "084bb3c427378affcc73d2098ba5fc5323e87a20f1a501f684aa5aa2fae1452d" },  # pragma: allowlist secret
   { tag = "robust-mcp-workbench-v0.7.2", asset = "freecad-mcp-workbench-0.7.2.zip", sha256 = "0bb04fed2e1d72302d8a207beb4b2e33535595ae1f193b1d2348720ebb454b71" },  # pragma: allowlist secret
   { tag = "robust-mcp-workbench-v0.8.0", asset = "freecad-mcp-workbench-0.8.0.zip", sha256 = "046cc3e20c102bd262783e4f5149a561ffab238a857b283fb8149a0d63d61124" },  # pragma: allowlist secret
+  { tag = "robust-mcp-workbench-v0.8.1", asset = "freecad-mcp-workbench-0.8.1.zip", sha256 = "eaf6d52dc803606026eb1fc486b092122a08dbf98df4c0e5389e5be4ab80f071" },  # pragma: allowlist secret
 ]
 retired_servers = []
 retired_workbenches = []

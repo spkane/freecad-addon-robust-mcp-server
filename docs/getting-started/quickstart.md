@@ -3,9 +3,9 @@
 Install the server and FreeCAD workbench, pair them once, and connect your AI
 assistant. No source checkout or developer tools are required.
 
-> **Compatibility:** Install both the server and workbench at version 0.7.0
-> or later. Older 0.6.x releases do not support bridge pairing. Install both
-> components at 0.8.1 for the local file-review workflow.
+> **Recommended pair:** Install server 0.8.2 and workbench 0.8.2 for the
+> latest failure reporting and CAM fixes. If you update them separately, see
+> [component compatibility](installation.md#component-compatibility).
 
 ## What you need
 
@@ -19,120 +19,66 @@ execute Python with your FreeCAD user's permissions.
 
 ## 1. Install the MCP server
 
-Choose one server installation method:
+Use pip to install the server in a dedicated Python environment. Open Terminal
+on macOS/Linux or PowerShell on Windows. The examples use Python 3.11;
+substitute an installed Python 3.11 or newer if needed.
 
-- **Stable package:** use the `uv` command below, or [install with pip](installation.md#method-1-public-releases-with-pip).
-- **GitHub release, including RC testing:** download the server wheel and follow
-  the [release asset steps](installation.md#method-2-github-release-assets).
-  The instructions include a stable 0.8.1 example for macOS, Linux, and Windows.
-
-For the stable `uv` method, install [uv](https://docs.astral.sh/uv/getting-started/installation/) for your
-operating system, then open a new Terminal (macOS/Linux) or PowerShell (Windows)
-and run:
+On macOS or Linux:
 
 ```bash
-uv tool install freecad-robust-mcp
-uv tool update-shell
+python3.11 -m venv "$HOME/.freecad-robust-mcp"
+"$HOME/.freecad-robust-mcp/bin/python" -m pip install --upgrade freecad-robust-mcp
+echo "$HOME/.freecad-robust-mcp/bin/freecad-mcp"
 ```
 
-Open a new terminal and check that the command is available:
+In Windows PowerShell:
 
-```bash
-freecad-mcp --version
+```powershell
+py -3.11 -m venv "$HOME\.freecad-robust-mcp"
+& "$HOME\.freecad-robust-mcp\Scripts\python.exe" -m pip install --upgrade freecad-robust-mcp
+Join-Path $HOME '.freecad-robust-mcp\Scripts\freecad-mcp.exe'
 ```
 
-If your shell cannot find it, see [uv's executable directory
-instructions](https://docs.astral.sh/uv/reference/storage/#executable-directory).
-For a downloaded server wheel, including a release candidate, see the
-[GitHub release asset installation steps](installation.md#method-2-github-release-assets).
+Copy the executable path printed by the final command for pairing and assistant
+configuration below. For other installation methods, including `uv` and release
+candidates, see the [installation guide](installation.md).
 
 ## 2. Install the FreeCAD workbench
 
-1. If you need to find the active profile, follow the Python console step below
-   while that version of FreeCAD is open. Then quit FreeCAD.
-2. Open the [workbench releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench),
-   select a Robust MCP Bridge workbench release compatible with your server,
-   and download its `freecad-mcp-workbench` ZIP file. For stable installations,
-   choose a stable release; for RC testing, choose the matching pre-release
-   version. For example, server 0.8.1 pairs with workbench `0.8.1`.
-3. Extract the ZIP. Open the FreeCAD profile's `Mod` folder, and move the
-   extracted workbench folder into it. The folder you move must directly contain
-   `package.xml` and the `freecad` folder. If `Mod` does not exist, create it.
-   For 0.8.1, move the entire `freecad-mcp-workbench-0.8.1` folder, not the
-   inner `freecad` or `RobustMCPBridge` folder. The resulting structure is:
+1. In FreeCAD, open **Tools > Addon Manager** and search for **Robust MCP Bridge**.
+2. Select it and install it.
+3. If you previously installed the bridge manually, quit FreeCAD and remove the old copy from
+   the active FreeCAD profile so that FreeCAD does not load two copies. For
+   profile locations and manual installation, see the
+   [installation guide](installation.md#manual-installation-from-a-release-archive).
+4. Restart FreeCAD.
 
-   ```text
-   Mod/
-   └── freecad-mcp-workbench-0.8.1/
-       ├── package.xml
-       ├── LICENSE-CODE
-       ├── LICENSE-MIT
-       ├── LICENSE-ICON
-       ├── NOTICE
-       └── freecad/
-           └── RobustMCPBridge/
-               ├── __init__.py
-               ├── init_gui.py
-               └── freecad_mcp_bridge/
-   ```
-
-   For other releases, the top-level folder contains that release's version.
-   Check that extraction did not add a second folder of the same name between
-   `Mod` and `package.xml`.
-
-   | Operating system | Typical profile folder |
-   | --- | --- |
-   | macOS | `~/Library/Application Support/FreeCAD/v1-1/Mod/` |
-   | Windows | `%APPDATA%\FreeCAD\v1-1\Mod\` |
-   | Linux | `~/.local/share/FreeCAD/v1-1/Mod/` |
-
-   These examples are for FreeCAD 1.1. Use the profile for the version you
-   actually start; for example, a development build may use `v27-1/Mod`.
-   Custom and older profiles can use different locations. To find the active
-   profile, open **View > Panels > Python console** in that FreeCAD version and
-   enter `import os; print(os.path.join(App.getUserAppDataDir(), "Mod"))`.
-   In Finder, use **Go > Go to Folder** to open the macOS path; on Windows,
-   paste the path into File Explorer's address bar.
-4. If another Robust MCP Bridge installation is already in that profile, move
-   the old folder out of `Mod` so FreeCAD does not load two copies. Restart
-   FreeCAD after installing.
-
-The workbench is not currently listed in the public FreeCAD Addon Manager.
-The `.tar.gz` workbench asset contains the same package as the ZIP. You do not
-need `cam-gate-v1.json`, which is used by release CI.
-
-**When updating, update both components:** install the new server version and
-replace the workbench archive in every FreeCAD profile you use. Quit FreeCAD
-first, then restart it and reconnect your assistant. Keep your existing pairing
-unless you intend to replace it. See the [release asset update steps](installation.md#method-2-github-release-assets).
+When updating, use the Addon Manager to update the bridge and update the server
+using the pip command above in the same environment. Restart FreeCAD and
+reconnect your assistant. Keep your existing pairing. See the
+[installation guide](installation.md) for other installation methods.
 
 ## 3. Pair and start the bridge
 
 If you already paired this user account, keep the existing credential and skip
-this command. Otherwise, in a terminal on the same computer and user account
-that runs FreeCAD, run:
+this step. Otherwise, run the installed executable with `--pair-bridge` in a
+terminal on the same computer and user account that runs FreeCAD:
+
+On macOS or Linux:
 
 ```bash
-freecad-mcp --pair-bridge
+"$HOME/.freecad-robust-mcp/bin/freecad-mcp" --pair-bridge
+```
+
+In Windows PowerShell:
+
+```powershell
+& "$HOME\.freecad-robust-mcp\Scripts\freecad-mcp.exe" --pair-bridge
 ```
 
 Open FreeCAD, select **Robust MCP Bridge** from the workbench selector, and
 click **Start MCP Bridge**. If it is already running, leave it running. Pairing
-is shared by compatible workbench installations under your user account; you do
-not need to copy a credential into each FreeCAD profile.
-
-If `freecad-mcp` is not found, run it by its full path using one of these
-commands instead:
-
-```bash
-# macOS or Linux
-"$(uv tool dir --bin)/freecad-mcp" --pair-bridge
-```
-
-```powershell
-# Windows PowerShell
-& (Join-Path (uv tool dir --bin) 'freecad-mcp.exe') --pair-bridge
-```
+is shared by compatible workbench installations under your user account.
 
 The bridge cannot start until pairing is complete. See [pairing and security
 settings](configuration.md#pairing-the-freecad-bridge) for troubleshooting.
@@ -140,8 +86,8 @@ settings](configuration.md#pairing-the-freecad-bridge) for troubleshooting.
 ## 4. Connect your assistant
 
 Configure your assistant to launch `freecad-mcp` over **stdio**. If the app
-cannot find the command, specify the full executable path: `uv tool dir --bin`
-shows its directory. On Windows the executable is `freecad-mcp.exe`. Restart or
+cannot find the command, specify the full executable path printed during
+installation. On Windows the executable is `freecad-mcp.exe`. Restart or
 reconnect the assistant after changing its settings.
 
 Choose your assistant below. Replace `/absolute/path/to/freecad-mcp` with the

@@ -1336,6 +1336,7 @@ class TestPartDesignTools:
             ExternalGeometry=[],
             FullyConstrained=False,
             DoF=4,
+            isDerivedFrom=lambda type_id: type_id == "Sketcher::SketchObject",
             State=["Up-to-date"],
             solve=MagicMock(return_value=0),
         )
