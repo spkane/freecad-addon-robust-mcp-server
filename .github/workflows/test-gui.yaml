@@ -242,10 +242,16 @@ jobs:
 
               # Run GUI integration tests (excluding standalone tests)
               echo "Running GUI integration tests..."
-              uv run pytest tests/integration/ -v --tb=short -x \
-                -m "not standalone_freecad" \
-                --junit-xml=/test-output/gui-test-results.xml \
+              ownership=tests/integration/test_transaction_ownership.py
+              FREECAD_REQUIRE_IDLE=1 uv run pytest "$ownership" -v --tb=short -x \
+                --junit-xml=/test-output/ownership-results.xml \
                 || TEST_EXIT=$?
+              if [ "${TEST_EXIT:-0}" -eq 0 ]; then
+                uv run pytest tests/integration/ --ignore="$ownership" -v --tb=short -x \
+                  -m "not standalone_freecad" \
+                  --junit-xml=/test-output/gui-test-results.xml \
+                  || TEST_EXIT=$?
+              fi
 
               # Copy any screenshots to output
               cp /tmp/*.png /test-output/ 2>/dev/null || true

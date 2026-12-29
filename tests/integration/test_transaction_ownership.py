@@ -1,5 +1,6 @@
 """Exercise edit ownership on an idle, disposable FreeCAD instance."""
 
+import os
 from typing import Any
 from uuid import uuid4
 
@@ -48,6 +49,8 @@ _result_ = [FreeCAD.getActiveTransaction(), [
         if await run(
             "_result_ = bool(FreeCAD.listDocuments() or FreeCAD.getActiveTransaction())"
         ):
+            if os.getenv("FREECAD_REQUIRE_IDLE") == "1":
+                pytest.fail("Expected an idle instance before transaction tests")
             pytest.skip("Requires an idle instance without open documents")
         try:
             await run(f"""
