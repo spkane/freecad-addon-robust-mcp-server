@@ -260,6 +260,27 @@ async def _check_harness_session(session: ClientSession) -> None:
             assert any(re.match(r"\s*(?:N\d+\s+)?G0?1(?!\d)", line) for line in lines)
 
 
+async def _check_headless_review(session: ClientSession) -> None:
+    """Exposing code tools must not authorize execution without a local GUI."""
+    for tool, arguments in (
+        ("execute_python", {"code": 'print("review probe")\n_result_ = 42'}),
+        ("run_macro", {"macro_name": "ReviewFixture", "args": {"value": 42}}),
+    ):
+        response = await session.call_tool(tool, arguments)
+        assert not response.is_error, response
+        result = response.structured_content
+        assert result is not None
+        assert result["success"] is False
+        assert result["error_type"] == "ReviewUnavailable"
+        assert result["result"] is None and result["stdout"] == ""
+
+    # File tools report an MCP error instead of an execution result.
+    opened = await session.call_tool(
+        "open_document", {"path": str(Path.cwd() / "ReviewFixture.FCStd")}
+    )
+    assert opened.is_error and "ReviewUnavailable" in str(opened.content), opened
+
+
 async def _check_harnesses(
     env: dict[str, str], port: int, mode: str, *, use_default: bool = False
 ) -> None:
@@ -273,15 +294,28 @@ async def _check_harnesses(
         "FREECAD_TRANSPORT": "stdio",
     }
     settings.pop("FREECAD_HTTP_API_KEY", None)
+    settings.pop("FREECAD_ALLOW_UNSAFE_CODE", None)
+    settings.pop("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", None)
     if use_default:
         settings.pop("FREECAD_MODE", None)
     params = StdioServerParameters(
-        command=_server_python(), args=["-m", "freecad_mcp.server"], env=settings
+        command=_server_python(),
+        args=["-m", "freecad_mcp.server"],
+        env=settings
+        if use_default
+        else {**settings, "FREECAD_ALLOW_UNSAFE_CODE": "true"},
     )
     with tempfile.TemporaryFile(mode="w+") as stderr:
         async with stdio_client(params, errlog=stderr) as streams:
             async with ClientSession(*streams) as session:
                 await _check_harness_session(session)
+                if use_default:
+                    tools = await session.list_tools()
+                    assert {"execute_python", "run_macro"}.isdisjoint(
+                        tool.name for tool in tools.tools
+                    )
+                else:
+                    await _check_headless_review(session)
 
     generator = await asyncio.create_subprocess_exec(
         _server_python(),
