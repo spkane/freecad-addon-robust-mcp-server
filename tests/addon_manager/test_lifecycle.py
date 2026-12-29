@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import shutil
@@ -15,6 +16,8 @@ from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, call
 
 import pytest
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -135,16 +138,52 @@ def test_owned_process_is_reaped_after_test_failure(tmp_path: Path) -> None:
     process.wait.assert_called_once_with(timeout=30)
 
 
+async def _check_document(python: str, env: dict[str, str]) -> None:
+    """Create, inspect and close an unsaved document through the released server."""
+    params = StdioServerParameters(
+        command=python,
+        args=["-I", "-m", "freecad_mcp.server"],
+        env={**env, "FREECAD_MODE": "socket"},
+    )
+    async with (
+        asyncio.timeout(45),
+        stdio_client(params) as (reader, writer),
+        ClientSession(reader, writer) as session,
+    ):
+        await session.initialize()
+        name = "CatalogProbe"
+        for tool, args in [
+            ("create_document", {"name": name}),
+            ("get_active_document", {}),
+            ("close_document", {"doc_name": name}),
+        ]:
+            response = await session.call_tool(tool, args)
+            assert not response.is_error, response
+            if tool == "get_active_document":
+                assert (
+                    response.structured_content
+                    and response.structured_content["name"] == name
+                )
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    ["install", "upgrade"]
+    if os.environ.get("FREECAD_ADDON_PUBLIC") == "1"
+    else ["fixture"],
+)
 @pytest.mark.skipif(
     os.environ.get("FREECAD_ADDON_LIFECYCLE_DISPOSABLE") != "1",
     reason="requires an explicitly disposable GUI environment",
 )
 def test_addon_manager_install_upgrade_disable_and_uninstall(
-    tmp_path: Path, isolated_windows_credential: dict
+    tmp_path: Path, isolated_windows_credential: dict, scenario: str
 ) -> None:
     """Use FreeCAD's own installer and addon objects across GUI restarts."""
     binary = os.environ.get("FREECAD_ADDON_GUI_COMMAND") or shutil.which("freecad")
     assert binary, "freecad GUI executable is required"
+    public = scenario != "fixture"
+    python = os.environ["FREECAD_MCP_TEST_PYTHON"] if public else sys.executable
     fixture = tmp_path / "repository"
     _git(
         tmp_path,
@@ -152,7 +191,7 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
         "--depth",
         "1",
         "--branch",
-        BASELINE,
+        "robust-mcp-workbench-v0.8.1" if public else BASELINE,
         REPOSITORY,
         str(fixture),
     )
@@ -177,10 +216,10 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_CACHE_HOME": str(home / ".cache"),
         "ADDON_TEST_ROOT": str(home),
-        "ADDON_TEST_REPO": fixture.as_uri(),
+        "ADDON_TEST_REPO": "public" if public else fixture.as_uri(),
         "ADDON_TEST_METADATA": str(ROOT / "package.xml"),
         "ADDON_TEST_RESULT": str(result),
-        "ADDON_TEST_LEGACY_COMMANDS": "1",
+        "ADDON_TEST_LEGACY_COMMANDS": "0" if public else "1",
     }
     (home / "temp").mkdir()
     if os.name == "nt":
@@ -213,21 +252,34 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
         assert data["ok"], data.get("error", output)
         return data
 
-    first = phase("install")
-    installed = Path(first["data"]) / "Mod" / "freecad-addon-robust-mcp-server"
-    assert (
-        first["installed"]
-        and _manifest_version(installed / "package.xml") == old_version
-    )
-    sentinel = installed.parent / "UnrelatedAddon" / "keep.txt"
-    sentinel.parent.mkdir()
-    sentinel.write_text("preserve", encoding="utf-8")
-    assert phase("disable")["disabled"]
-    assert not phase("enable")["disabled"]
-    assert phase("verify")["present"]
+    if public:
+        if scenario == "upgrade":
+            data = Path(phase("absent")["data"])
+            previous = data / "Mod" / "RobustMCPBridge"
+            shutil.copytree(fixture, previous, ignore=shutil.ignore_patterns(".git"))
+            assert phase("verify")["present"]
+        current = phase(scenario)
+        print(scenario, current)
+        installed = Path(current["data"]) / "Mod" / "RobustMCPBridge"
+        assert current["installed"] and current["catalog"]
+        assert _manifest_version(installed / "package.xml") == expected_version
+        assert phase("verify")["present"]
+    else:
+        first = phase("install")
+        installed = Path(first["data"]) / "Mod" / "freecad-addon-robust-mcp-server"
+        assert (
+            first["installed"]
+            and _manifest_version(installed / "package.xml") == old_version
+        )
+        sentinel = installed.parent / "UnrelatedAddon" / "keep.txt"
+        sentinel.parent.mkdir()
+        sentinel.write_text("preserve", encoding="utf-8")
+        assert phase("disable")["disabled"]
+        assert not phase("enable")["disabled"]
+        assert phase("verify")["present"]
 
-    pairing = subprocess.run(
-        [sys.executable, "-m", "freecad_mcp.server", "--pair-bridge"],
+    pairing = subprocess.run(  # noqa: S603 - disposable test interpreter
+        [python, "-I", "-m", "freecad_mcp.server", "--pair-bridge"],
         cwd=ROOT,
         env=env,
         capture_output=True,
@@ -266,23 +318,29 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
                 assert result.exists(), log.read_text(encoding="utf-8")
                 ready = json.loads(result.read_text(encoding="utf-8"))
                 assert ready["ok"], ready.get("error")
-                ping = subprocess.run(
-                    [
-                        sys.executable,
-                        "-c",
-                        "from tests.integration.auth_support import integration_proxy; assert integration_proxy().ping()['pong']",
-                    ],
-                    cwd=ROOT,
-                    env=env,
-                    capture_output=True,
-                    text=True,
-                    timeout=30,
-                    check=False,
-                )
-                assert ping.returncode == 0, ping.stdout + ping.stderr
+                if public:
+                    asyncio.run(_check_document(python, env))
+                else:
+                    ping = subprocess.run(
+                        [
+                            sys.executable,
+                            "-c",
+                            "from tests.integration.auth_support import integration_proxy; assert integration_proxy().ping()['pong']",
+                        ],
+                        cwd=ROOT,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                        check=False,
+                    )
+                    assert ping.returncode == 0, ping.stdout + ping.stderr
             assert process.returncode == 0, log.read_text(encoding="utf-8")
 
     check_paired_bridge()
+
+    if public:
+        return
 
     # Update the same local branch with the actual checkout's workbench sources.
     shutil.rmtree(fixture / "freecad")

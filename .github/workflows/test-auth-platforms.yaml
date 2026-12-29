@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      public_catalog:
+        description: Test the released pair against the live Addon Manager catalog
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -121,7 +126,26 @@ jobs:
           echo "FREECAD_AUTH_TEST_COMMAND=$CMD" >> "$GITHUB_ENV"
           echo "FREECAD_ADDON_GUI_COMMAND=$GUI_CMD" >> "$GITHUB_ENV"
 
+      - name: Verify the public Addon Manager release
+        if: inputs.public_catalog
+        shell: bash
+        env:
+          FREECAD_ADDON_LIFECYCLE_DISPOSABLE: '1'
+          FREECAD_ADDON_DISPOSABLE_WINDOWS: '1'
+          FREECAD_ADDON_PUBLIC: '1'
+        run: |
+          set -euo pipefail
+          uv pip install --reinstall-package freecad-robust-mcp --python "$FREECAD_MCP_TEST_PYTHON" "freecad-robust-mcp==0.8.2"
+          if [[ "$RUNNER_OS" == "Linux" ]]; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb xauth
+            xvfb-run -a uv run pytest tests/addon_manager/test_lifecycle.py -sv --tb=short
+          else
+            uv run pytest tests/addon_manager/test_lifecycle.py -sv --tb=short
+          fi
+
       - name: Exercise pairing and both MCP transports with real FreeCAD
+        if: "!inputs.public_catalog"
         env:
           FREECAD_AUTH_TEST_REQUIRED: '1'
           FREECAD_AUTH_TEST_DISPOSABLE_WINDOWS: '1'
@@ -129,7 +153,7 @@ jobs:
         run: uv run pytest tests/integration/test_authenticated_standalone.py -v --tb=short
 
       - name: Exercise Addon Manager lifecycle in a disposable profile
-        if: runner.os != 'Linux'
+        if: runner.os != 'Linux' && !inputs.public_catalog
         env:
           FREECAD_ADDON_LIFECYCLE_DISPOSABLE: '1'
           FREECAD_ADDON_DISPOSABLE_WINDOWS: '1'
