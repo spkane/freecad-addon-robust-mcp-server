@@ -744,6 +744,7 @@ async def test_new_shapestring_preserves_active_document(
     freecad.setActiveDocument = set_active
     draft = SimpleNamespace(make_shapestring=lambda *_args: object())
     env = {
+        "_busy": lambda: False,
         "FreeCAD": freecad,
         "Draft": draft,
         "text": "O",

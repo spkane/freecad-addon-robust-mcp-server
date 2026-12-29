@@ -159,6 +159,7 @@ class TestPartDesignTools:
                     "volume_after": 2000.0,
                     "volume_removed": 0.0,
                     "warning": "Pocket removed no material.",
+                    "committed": False,
                 },
                 stdout="",
                 stderr="",
@@ -169,10 +170,7 @@ class TestPartDesignTools:
         pocket = register_tools["pocket_sketch"]
         result = await pocket(sketch_name="S2", length=10)
 
-        code = mock_bridge.execute_python.call_args[0][0]
-        assert "volume_removed = volume_before - volume_after" in code
-        assert "if abs(volume_removed) < 1e-6:" in code
-        # The no-op signal reaches the caller.
+        assert result["committed"] is False
         assert result["volume_removed"] == 0.0
         assert "warning" in result
 

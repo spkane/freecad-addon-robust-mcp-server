@@ -8,8 +8,11 @@ See docs/guide/resources.md for names and arguments.
 from typing import Any
 
 _UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
-Finish any open transaction in any document before calling `edit_object`.
-Check the returned `properties` in FreeCAD units. Preserve driving expressions
+Finish open transactions in all documents before editing objects, building
+profiles, or calling `pad_sketch` or `pocket_sketch`. Check `committed` before
+using a feature name. A missed Pocket is rolled back.
+For `edit_object`, check the returned `properties` in FreeCAD units.
+Preserve driving expressions
 unless explicitly asked to replace them. A write can clear redo history.
 Only recorded document transactions can be undone. A failed operation may
 already have rolled back. Verify the latest change before undoing it.
@@ -215,6 +218,7 @@ The MCP tools handle this automatically.
 - **Patterns**: linear_pattern, polar_pattern, mirrored_feature
 - **Datums**: create_datum_plane, create_datum_line, create_datum_point
 - **Symmetric**: pad_sketch, pocket_sketch, revolution_sketch, and groove_sketch accept symmetric=True to distribute the operation on both sides of the sketch plane (property selection order: SideType, then Midplane, then Symmetric)
+- Check committed before using a Pad or Pocket name. A missed Pocket returns a warning with committed=false and is rolled back. Check placement and direction before retrying.
 - When pocket_sketch uses the Midplane fallback, symmetric=True supports only Length and ThroughAll; other termination modes are rejected rather than producing a one-sided cut.
 
 ## Sketch Constraints

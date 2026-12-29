@@ -297,6 +297,12 @@ _result_ = {"font": next((f for f in fonts if os.path.exists(f)), None), "before
         shape = await tools["draft_shapestring"](
             text="O", font_path=setup.result["font"]
         )
+        solid = await tools["draft_extrude_shapestring"](shapestring_name=shape["name"])
+        assert solid["volume"] > 0
+        idle = await bridge.execute_python(
+            "_result_ = FreeCAD.getActiveTransaction() is None"
+        )
+        assert idle.success and idle.result is True
         face = await tools["draft_shapestring_to_face"](shapestring_name=shape["name"])
         assert face["source"] == shape["name"]
         assert face["face_count"] > 0
@@ -340,6 +346,9 @@ _result_ = {{
     "internal": FreeCAD.activeDocument().Name if FreeCAD.activeDocument() else None,
     "target_result": bool(FreeCAD.getDocument({name!r}).getObject({result["name"]!r})),
     "other_objects": len(FreeCAD.getDocument({other!r}).Objects),
+    "target_selected": bool(FreeCAD.GuiUp and any(
+        obj.Document.Name == {name!r} for obj in FreeCADGui.Selection.getCompleteSelection()
+    )),
 }}
 """
         )
@@ -349,6 +358,7 @@ _result_ = {{
             "internal": other if has_previous else None,
             "target_result": True,
             "other_objects": 0,
+            "target_selected": False,
         }
     finally:
         await bridge.execute_python(

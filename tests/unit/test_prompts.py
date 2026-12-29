@@ -89,6 +89,7 @@ class TestFreecadPrompts:
         assert "Body" in result
         assert "create_sketch" in result or "sketch" in result.lower()
         assert "pad_sketch" in result or "pad" in result.lower()
+        assert "`committed`" in result and "missed Pocket is rolled back" in result
 
     @pytest.mark.asyncio
     async def test_freecad_startup_mentions_gui_headless(

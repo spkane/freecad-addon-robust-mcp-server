@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.bridge.file_review import file_review_new_document
+from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
@@ -145,7 +146,9 @@ def register_draft_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> 
         bridge = await get_bridge()
         pos = _validate_vector(position, 3, "position", [0, 0, 0])
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Draft
 import os
 
@@ -153,11 +156,20 @@ previous_doc = FreeCAD.ActiveDocument
 doc = None if {file_review_new_document.get()!r} else (FreeCAD.getDocument({doc_name!r}) if {bool(doc_name)!r} else FreeCAD.ActiveDocument)
 created_document = doc is None
 if doc is None:
+    if _busy():
+        raise RuntimeError("Finish the active FreeCAD transaction before editing")
     doc = FreeCAD.newDocument("Unnamed")
 
 # Wrap in transaction for undo support
-doc.openTransaction("Create ShapeString")
-try:
+@contextmanager
+def _restore_selection() -> Iterator[None]:
+    try:
+        yield
+    finally:
+        if previous_doc is not None and created_document and FreeCAD.ActiveDocument is doc:
+            FreeCAD.setActiveDocument(previous_doc.Name)
+
+with _restore_selection(), _transaction(doc, "Create ShapeString") as check_owner:
     text = {text!r}
     size = {size!r}
     pos = FreeCAD.Vector({pos[0]}, {pos[1]}, {pos[2]})
@@ -198,6 +210,9 @@ try:
 
     if shape_string is None:
         raise ValueError("Failed to create ShapeString - check font file and text")
+    if FreeCAD.GuiUp and previous_doc is not doc and not (created_document and previous_doc is None):
+        # Draft selects the object, which can reactivate its view on a later GUI tick.
+        FreeCADGui.Selection.removeSelection(shape_string)
 
     # Set position
     shape_string.Placement.Base = pos
@@ -206,12 +221,12 @@ try:
     if {name!r}:
         shape_string.Label = {name!r}
 
+    check_owner()
     doc.recompute()
     state = list(shape_string.State)
     if ('Invalid' in state or 'Error' in state or shape_string.Shape.isNull()
             or not shape_string.Shape.isValid()):
         raise ValueError(f"ShapeString failed to recompute: {{state}}")
-    doc.commitTransaction()
 
     _result_ = {{
         "name": shape_string.Name,
@@ -221,12 +236,8 @@ try:
         "size": size,
         "font": font_path,
     }}
-except Exception:
-    doc.abortTransaction()
-    if previous_doc is not None:
-        FreeCAD.setActiveDocument(previous_doc.Name)
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
@@ -361,7 +372,9 @@ _result_ = {
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Part
 
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -392,8 +405,7 @@ if sum(len(wire.Edges) for wire in shape.Wires) != len(shape.Edges):
     raise ValueError("ShapeString contains edges outside its closed contours")
 
 # Wrap in transaction for undo support
-doc.openTransaction("Convert ShapeString to Sketch")
-try:
+with _transaction(doc, "Convert ShapeString to Sketch") as check_owner:
     body_name = {body_name!r}
     sketch_name = {sketch_name!r} or "TextSketch"
     plane = {plane!r}
@@ -422,6 +434,7 @@ try:
         sketch.AttachmentSupport = [(planes[0], '')]
         sketch.MapMode = 'FlatFace'
         body.addObject(sketch)
+        check_owner()
         doc.recompute()
         sketch.AttachmentOffset = sketch.Placement.inverse().multiply(target_placement)
     else:
@@ -444,6 +457,7 @@ try:
         # Count each wire once (not each edge)
         wire_count += 1
 
+    check_owner()
     doc.recompute()
     state = list(sketch.State)
     if ('Invalid' in state or 'Error' in state or sketch.Shape.isNull()
@@ -452,7 +466,6 @@ try:
     sketch_wires = sketch.Shape.Wires
     if len(sketch_wires) != wire_count or any(not wire.isClosed() for wire in sketch_wires):
         raise ValueError("Converted sketch does not preserve all closed text contours")
-    doc.commitTransaction()
 
     _result_ = {{
         "name": sketch.Name,
@@ -461,10 +474,8 @@ try:
         "wire_count": wire_count,
         "source": shape_string.Name,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
@@ -515,7 +526,9 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Part
 
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -530,8 +543,7 @@ if not hasattr(shape_string, 'Shape') or shape_string.Shape is None:
     raise ValueError("Object has no shape: " + repr({shapestring_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Convert ShapeString to Face")
-try:
+with _transaction(doc, "Convert ShapeString to Face") as check_owner:
     obj_name = {name!r} or "TextFace"
 
     shape = shape_string.Shape
@@ -563,8 +575,8 @@ try:
     # Copy placement from source
     face_obj.Placement = shape_string.Placement
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     faces = result_shape.Faces
     total_area = sum(f.Area for f in faces)
@@ -577,10 +589,8 @@ try:
         "area": total_area,
         "source": shape_string.Name,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
@@ -654,7 +664,9 @@ except Exception:
         bridge = await get_bridge()
         pos = _validate_vector(position, 2, "position", [0, 0])
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Draft
 import Part
 import os
@@ -678,8 +690,7 @@ except Exception:
     raise ValueError(f"Face not found: {{face_name}} on " + repr({target_object!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Text on Surface")
-try:
+with _transaction(doc, "Text on Surface") as check_owner:
     text = {text!r}
     size = {size!r}
     depth = {depth!r}
@@ -726,6 +737,10 @@ try:
     if shape_string is None:
         raise ValueError("Failed to create ShapeString")
 
+    if FreeCAD.GuiUp:
+        # Do not let Draft's hidden intermediate reactivate the target document.
+        FreeCADGui.Selection.removeSelection(shape_string)
+    check_owner()
     doc.recompute()
 
     # Position the ShapeString on the face
@@ -753,6 +768,7 @@ try:
         text_pos = text_pos - face_normal * depth
 
     shape_string.Placement = FreeCAD.Placement(text_pos, rotation)
+    check_owner()
     doc.recompute()
 
     # Convert ShapeString wires to faces
@@ -802,8 +818,8 @@ try:
         shape_string.ViewObject.Visibility = False
         target.ViewObject.Visibility = False
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "name": result_obj.Name,
@@ -813,10 +829,8 @@ try:
         "text": text,
         "depth": depth,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
@@ -875,7 +889,9 @@ except Exception:
             direction, 3, "direction", [0, 0, 1], allow_zero=False
         )
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Part
 
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -890,8 +906,7 @@ if not hasattr(shape_string, 'Shape') or shape_string.Shape is None:
     raise ValueError("Object has no shape: " + repr({shapestring_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Extrude ShapeString")
-try:
+with _transaction(doc, "Extrude ShapeString") as check_owner:
     height = {height!r}
     direction = FreeCAD.Vector({dir_vec[0]}, {dir_vec[1]}, {dir_vec[2]})
     direction.normalize()
@@ -933,8 +948,8 @@ try:
     # Copy placement from source
     extruded_obj.Placement = shape_string.Placement
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     volume = result_shape.Volume if hasattr(result_shape, 'Volume') else 0
 
@@ -946,10 +961,8 @@ try:
         "height": height,
         "source": shape_string.Name,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result

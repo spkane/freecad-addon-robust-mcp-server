@@ -1,5 +1,6 @@
-"""Live FreeCAD compatibility tests for symmetric Part Design operations."""
+"""Live FreeCAD compatibility tests for Part Design extrusions and symmetry."""
 
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import MagicMock
@@ -7,7 +8,10 @@ from uuid import uuid4
 
 import pytest
 
+from freecad_mcp.bridge.socket import SocketBridge
 from freecad_mcp.bridge.xmlrpc import XmlRpcBridge
+from freecad_mcp.config import get_config
+from freecad_mcp.errors import ToolFailure
 from freecad_mcp.tools.partdesign import register_partdesign_tools
 from tests.integration.auth_support import integration_credentials
 
@@ -15,9 +19,9 @@ pytestmark = pytest.mark.integration
 
 
 def _register_tools(
-    bridge: XmlRpcBridge,
+    bridge: SocketBridge | XmlRpcBridge,
 ) -> dict[str, Callable[..., Awaitable[dict[str, Any]]]]:
-    """Register Part Design tools against a live XML-RPC bridge."""
+    """Register Part Design tools against a live bridge."""
     mcp = MagicMock()
     registered_tools: dict[str, Callable[..., Awaitable[dict[str, Any]]]] = {}
 
@@ -35,7 +39,7 @@ def _register_tools(
 
     mcp.tool = tool_decorator
 
-    async def get_bridge() -> XmlRpcBridge:
+    async def get_bridge() -> SocketBridge | XmlRpcBridge:
         return bridge
 
     register_partdesign_tools(mcp, get_bridge)
@@ -52,6 +56,8 @@ doc_name = {doc_name!r}
 if doc_name in FreeCAD.listDocuments():
     FreeCAD.closeDocument(doc_name)
 doc = FreeCAD.newDocument(doc_name)
+# Legacy Revolution and Groove use document transactions and need recording.
+doc.UndoMode = 1
 # Force the target body's origin objects to receive numeric name suffixes.
 doc.addObject("PartDesign::Body", "AxisNameOwner")
 body = doc.addObject("PartDesign::Body", "Body")
@@ -104,7 +110,7 @@ async def test_live_symmetric_property_selection(
 ) -> None:
     """Invoke each production tool against the running FreeCAD release."""
     doc_name = f"McpSymmetry_{tool_name}_{uuid4().hex}"
-    bridge = XmlRpcBridge(**integration_credentials())
+    bridge = XmlRpcBridge(port=get_config().xmlrpc_port, **integration_credentials())
     await bridge.connect()
 
     try:
@@ -192,7 +198,7 @@ async def test_live_pocket_symmetric_through_all() -> None:
     whichever property the running release selects.
     """
     doc_name = f"McpSymmetry_pocket_through_{uuid4().hex}"
-    bridge = XmlRpcBridge(**integration_credentials())
+    bridge = XmlRpcBridge(port=get_config().xmlrpc_port, **integration_credentials())
     await bridge.connect()
 
     try:
@@ -256,7 +262,7 @@ async def test_live_pocket_symmetric_up_to_first() -> None:
     """Legacy FreeCAD must reject this mode; modern FreeCAD cuts both sides."""
     doc_name = f"McpSymmetry_pocket_first_{uuid4().hex}"
     probe_name = f"{doc_name}_probe"
-    bridge = XmlRpcBridge(**integration_credentials())
+    bridge = XmlRpcBridge(port=get_config().xmlrpc_port, **integration_credentials())
     await bridge.connect()
     try:
         probe = await bridge.execute_python(
@@ -316,3 +322,95 @@ _result_ = True
 """
         )
         await bridge.disconnect()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bridge_type", [SocketBridge, XmlRpcBridge])
+async def test_verified_extrusions(
+    bridge_type: type[SocketBridge | XmlRpcBridge],
+) -> None:
+    """Inspect actual history, Tip and geometry after failure, no cut and success."""
+    config = get_config()
+    port = config.socket_port if bridge_type is SocketBridge else config.xmlrpc_port
+    bridge = bridge_type(
+        host=config.socket_host, port=port, **integration_credentials()
+    )
+    await bridge.connect()
+    name = "Verified_" + uuid4().hex
+    tools = _register_tools(bridge)
+
+    async def run(code: str) -> Any:
+        result = await bridge.execute_python(code)
+        assert result.success, result.error_traceback or result.stderr
+        return result.result
+
+    async def state() -> Any:
+        return await run(f"""
+doc = FreeCAD.getDocument({name!r})
+body = doc.getObject("Body")
+shape = body.Shape
+_result_ = [body.Tip.Name if body.Tip else None,
+            sorted(obj.Name for obj in doc.Objects), doc.UndoCount, doc.UndoMode,
+            doc.HasPendingTransaction, FreeCAD.getActiveTransaction() is not None,
+            0 if shape.isNull() else shape.Volume]
+""")
+
+    try:
+        await bridge.create_document(name)
+        recording = await run(f"""
+doc = FreeCAD.getDocument({name!r})
+if not FreeCAD.GuiUp:
+    doc.UndoMode = 0
+_result_ = doc.UndoMode
+""")
+        await tools["create_partdesign_body"](name="Body", doc_name=name)
+        await tools["create_sketch"]("Body", name="OpenProfile", doc_name=name)
+        await tools["add_sketch_line"]("OpenProfile", 0, 0, 4, 0, doc_name=name)
+        empty = await state()
+        assert empty[3:6] == [recording, False, False]
+        with pytest.raises(ToolFailure, match="Pad"):
+            await tools["pad_sketch"]("OpenProfile", 10, name="BadPad", doc_name=name)
+        assert await state() == empty
+        await tools["create_sketch"]("Body", name="Disc", doc_name=name)
+        await tools["add_sketch_circle"]("Disc", 0, 0, 10, doc_name=name)
+        pad = await tools["pad_sketch"]("Disc", 10, doc_name=name)
+        assert pad["committed"] and pad["solid_count"] == 1
+        assert pad["volume_before"] == 0
+        assert pad["volume_change"] == pytest.approx(1000 * math.pi)
+        await run(f"""
+import Part
+doc = FreeCAD.getDocument({name!r})
+sketch = doc.Body.newObject("Sketcher::SketchObject", "Bore")
+sketch.addGeometry(Part.Circle(FreeCAD.Vector(),FreeCAD.Vector(0,0,1),3), False)
+sketch.Placement = FreeCAD.Placement(FreeCAD.Vector(0,0,10),FreeCAD.Rotation())
+doc.recompute()
+_result_ = True
+""")
+        before = await state()
+        assert before[0] == pad["name"]
+        pocket = tools["pocket_sketch"]
+        miss = await pocket("Bore", 5, reversed=True, doc_name=name)
+        assert not miss["committed"] and "no material" in miss["warning"]
+        assert miss["volume_removed"] == pytest.approx(0, abs=1e-6)
+        assert await state() == before
+        cut = await pocket("Bore", 5, doc_name=name)
+        assert cut["committed"] and "warning" not in cut
+        assert cut["solid_count"] == 1
+        assert cut["volume_removed"] == pytest.approx(45 * math.pi)
+        assert cut["volume_change"] == -cut["volume_removed"]
+        after = await state()
+        assert after[0] == cut["name"] and after[0] in after[1]
+        assert after[2] == before[2] + int(before[3] == 1)
+        assert after[3:6] == before[3:6] == [empty[3], False, False]
+        assert after[6] == pytest.approx(955 * math.pi)
+        assert after[6] == cut["volume_after"]
+        assert before[6] == cut["volume_before"]
+    finally:
+        try:
+            await run(f"""
+if {name!r} in FreeCAD.listDocuments():
+    FreeCAD.closeDocument({name!r})
+_result_ = True
+""")
+        finally:
+            await bridge.disconnect()

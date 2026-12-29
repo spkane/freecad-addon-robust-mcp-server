@@ -6,6 +6,8 @@ including transaction wrapping for undo support.
 
 import textwrap
 
+from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
+
 
 def wrap_with_transaction(
     code: str,
@@ -14,9 +16,9 @@ def wrap_with_transaction(
 ) -> str:
     """Wrap Python code with FreeCAD transaction for undo support.
 
-    FreeCAD transactions enable undo/redo functionality. All modifying
-    operations should be wrapped in transactions so users can easily
-    undo changes if something goes wrong.
+    FreeCADCmd needs temporary undo recording for rollback. The GUI CAM
+    factory manages its own nested transactions, so keep its existing
+    document transaction behavior.
 
     Args:
         code: The Python code to wrap. Should set `_result_` for return value.
@@ -26,10 +28,6 @@ def wrap_with_transaction(
     Returns:
         Code string wrapped with transaction open/commit/abort handling.
 
-    Raises:
-        Exception: Re-raises any exception from the wrapped code after aborting
-            the transaction. The original traceback is preserved.
-
     Example:
         >>> code = '''
         ... box = doc.addObject("Part::Box", "MyBox")
@@ -38,18 +36,30 @@ def wrap_with_transaction(
         ... '''
         >>> wrapped = wrap_with_transaction(code, "Create Box")
     """
-    # Indent the original code for the try block
     indented_code = textwrap.indent(code.strip(), "    ")
 
-    return f"""_txn_doc = {doc_expr}
-if _txn_doc is not None:
-    _txn_doc.openTransaction({transaction_name!r})
-try:
+    return (
+        TRANSACTION_PROGRAM
+        + f"""
+@contextmanager
+def _cam_transaction(doc: Any, title: str) -> Iterator[None]:
+    if doc is None:
+        yield
+    elif not FreeCAD.GuiUp:
+        with _transaction(doc, title):
+            yield
+    else:
+        # Path.Main.Gui.Job.Create opens and closes its own transaction.
+        doc.openTransaction(title)
+        try:
+            yield
+            doc.commitTransaction()
+        except Exception:
+            doc.abortTransaction()
+            raise
+
+_txn_doc = {doc_expr}
+with _cam_transaction(_txn_doc, {transaction_name!r}):
 {indented_code}
-    if _txn_doc is not None:
-        _txn_doc.commitTransaction()
-except Exception:
-    if _txn_doc is not None:
-        _txn_doc.abortTransaction()
-    raise
 """
+    )

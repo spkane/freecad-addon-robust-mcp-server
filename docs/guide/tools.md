@@ -204,8 +204,14 @@ fails and abort restores the original values. Finish any intended redo
 before editing. In FreeCAD 1.1.4 GUI and FreeCADCmd, the redo entry survived
 opening the transaction and disappeared on the first write.
 
-These checks apply to `edit_object`. They do not guarantee rollback of
-arbitrary callbacks, changes to other documents or external effects.
+The same transaction boundary protects Pad and Pocket, sketch creation and
+geometry edits, ShapeString creation, extrusion and conversion to sketches or faces,
+text on surfaces, XML-RPC object creation and transactional CAM commands in
+FreeCADCmd. The GUI CAM factory manages its own transactions. Other tools
+can still leave a transaction open in FreeCADCmd with recording disabled.
+If a tool reports an active transaction, inspect it before continuing.
+Rollback cannot guarantee recovery from arbitrary callbacks, changes to
+other documents or external effects.
 
 #### Reproducing the checks
 
@@ -332,9 +338,37 @@ are used. The tool leaves that setting to FreeCAD. Verify the result.
 
 For a principal support plane, use `XY_Plane`, `XZ_Plane` or `YZ_Plane`.
 Revolution and groove axes include `Base_X`, `Base_Y`, `Base_Z`, `Sketch_H`
-and `Sketch_V`. A Pocket reports `volume_before`, `volume_after` and
-`volume_removed` in mm³. A no-material warning calls for checking sketch
-placement and direction before exporting.
+and `Sketch_V`.
+
+### Verified Pad and Pocket results
+
+Check `committed` before using the returned feature name. Both tools
+recompute pending edits inside an [owned transaction](#edit-transaction-ownership)
+before measuring the Body. An empty Body starts at zero for its first Pad.
+After recompute, the sketch, feature and Body must be free of error and
+pending recompute flags. The feature must be the Body Tip. Its shape and
+the Body shape must each contain one valid solid with matching finite,
+positive volume. These checks focus on the operation. Use
+[`validate_document`](#recompute-diagnostics) for unrelated failures.
+
+A committed Pad adds material. A committed Pocket removes material. Both
+return `name`, `label`, `type_id`, `committed`, `solid_count`, `volume_before`,
+`volume_after` and `volume_change` (after minus before, in mm³). A Pocket
+also returns `volume_removed` (before minus after).
+
+**Compatibility change for missed cuts.** A Pocket with an absolute volume
+change below 0.000001 mm³ still returns the existing `warning` and measurements.
+The tool now rolls it back and returns `committed: false`. The name and
+measurements describe the discarded candidate. Check sketch placement and
+cut direction before retrying. For example, reversing a Pocket on the top
+of a Pad can point it away from the material even when FreeCAD reports
+`Valid`. The previous Tip remains in place.
+
+Other failed checks, including an open Pad profile, raise a tool error.
+After an abort the tools check that the previous Tip is back and the new
+feature is absent. Inspect the model and undo history if the tool cannot
+confirm ownership or rollback. A successful volume check cannot verify the
+intended location or dimensions of the cut.
 
 !!! note "Symmetric Operations"
     `pad_sketch`, `pocket_sketch`, `revolution_sketch`, and `groove_sketch`
