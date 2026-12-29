@@ -68,6 +68,36 @@ After a helper-based run, close FreeCAD and use
 coordination lock file remains in the temporary directory to prevent races
 between startup and cleanup. Handle account credentials separately.
 
+## Public catalog release check
+
+Run the [cross-platform workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/actions/workflows/test-auth-platforms.yaml)
+with **public_catalog** enabled on a trusted ref. Use disposable runners.
+The check downloads and runs code from the public catalog and PyPI.
+
+```bash
+gh workflow run test-auth-platforms.yaml --ref main -f public_catalog=true
+```
+
+Each runner starts FreeCAD with two separate profiles. One starts empty.
+The other loads a copy of the previous workbench tag under
+`Mod/RobustMCPBridge` before refreshing the catalog. The Addon Manager
+must report an available update for that installation. Neither profile
+has a custom repository.
+
+The test uses FreeCAD's catalog worker to select the compatible entry by
+ID, checks the display name, repository and branch, then passes that entry
+to the default installer. After restarting FreeCAD it checks workbench
+commands, pairs the PyPI server and uses MCP over stdio with the socket
+bridge to create, read back and close an unsaved document. The job log
+records the catalog digest, archive URL, FreeCAD, Qt and release versions.
+Use the manual checks above for search filters and graphical controls.
+
+When testing a new release, update the PyPI pin in the workflow and the
+previous tag in `tests/addon_manager/test_lifecycle.py`. The checkout's
+`package.xml` supplies the expected version for both released components.
+Record any catalog lag before retrying. A successful fixture run cannot
+establish public availability.
+
 ## Automated lifecycle test
 
 The Linux GUI matrix runs `tests/addon_manager/test_lifecycle.py` in
