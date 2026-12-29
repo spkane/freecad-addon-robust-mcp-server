@@ -38,6 +38,7 @@ from freecad_mcp.bridge.console import (
     ConsoleHistoryUnavailableError,
     validate_console_lines,
 )
+from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
 from freecad_mcp.bridge.private_scratch import private_scratch_directory
 from freecad_mcp.bridge.screenshot import build_screenshot_code
@@ -726,31 +727,7 @@ _result_ = {{
         Raises:
             ValueError: If object not found.
         """
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-obj = doc.getObject({obj_name!r})
-if obj is None:
-    raise ValueError("Object not found: " + repr({obj_name!r}))
-
-# Set properties
-for prop_name, prop_val in {properties!r}.items():
-    if hasattr(obj, prop_name):
-        setattr(obj, prop_name, prop_val)
-
-doc.recompute()
-
-_result_ = {{
-    "name": obj.Name,
-    "label": obj.Label,
-    "type_id": obj.TypeId,
-    "visibility": obj.ViewObject.Visibility if hasattr(obj, "ViewObject") and obj.ViewObject else True,
-    "children": [c.Name for c in obj.OutList] if hasattr(obj, "OutList") else [],
-    "parents": [p.Name for p in obj.InList] if hasattr(obj, "InList") else [],
-}}
-"""
+        code = build_object_edit_code(obj_name, properties, doc_name)
         result = await self.execute_python(code)
 
         if result.success and result.result:

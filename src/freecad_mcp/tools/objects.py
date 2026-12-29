@@ -442,7 +442,12 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
         properties: dict[str, Any],
         doc_name: str | None = None,
     ) -> dict[str, Any]:
-        """Edit properties of an existing FreeCAD object.
+        """Edit properties in one transaction and return stored values.
+
+        Use internal names for same-document links. Placement takes position
+        [x, y, z] and rotation [yaw, pitch, roll] in degrees. Preserve driving
+        expressions unless the user explicitly asks to replace them. Only then
+        pass {"value": new_value, "replace_expression": True} for that property.
 
         Args:
             object_name: Name of the object to edit.
@@ -454,6 +459,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
                 - name: Object name
                 - label: Object label
                 - type_id: Object type
+                - properties: Requested properties read back after recompute
         """
         bridge = await get_bridge()
         obj = await bridge.edit_object(object_name, properties, doc_name)
@@ -461,6 +467,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "name": obj.name,
             "label": obj.label,
             "type_id": obj.type_id,
+            "properties": obj.properties,
         }
 
     @mcp.tool()

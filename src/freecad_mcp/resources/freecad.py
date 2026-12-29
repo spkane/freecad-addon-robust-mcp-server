@@ -368,6 +368,7 @@ Example sequence:
 3. undo_if_invalid() can undo the latest operation for an existing error.
 4. File writes and external effects cannot be reversed by a document undo.
 5. Finish open transactions in all documents before edit_object() over RPC.
+6. Check the returned properties. A failed setter can clear target redo history.
 
 Optional Python and macro tools require FREECAD_ALLOW_UNSAFE_CODE=true.
 Code review requires a socket connection to the FreeCAD GUI by default.
@@ -538,8 +539,8 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
             "performance_tips": {
                 "minimize_recomputes": "Group multiple changes, recompute once at end",
                 "batch_operations": (
-                    "Read back every edit_object change. Unknown properties can be "
-                    "skipped. Inspect the document after a failure before retrying."
+                    "Check stored edit_object properties after recompute. Preserve "
+                    "driving expressions unless explicit replacement was requested."
                 ),
                 "use_validate_document": "Check all objects at once vs individual validate_object calls",
                 "incremental_building": "Build complex models step-by-step, validating each step",

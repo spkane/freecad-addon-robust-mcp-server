@@ -184,6 +184,7 @@ class TestObjectTools:
         result = await edit_object(object_name="Box", properties={"Length": 20.0})
 
         assert result["name"] == "Box"
+        assert result["properties"] == mock_object.properties
         mock_bridge.edit_object.assert_called_once_with("Box", {"Length": 20.0}, None)
 
     @pytest.mark.asyncio
