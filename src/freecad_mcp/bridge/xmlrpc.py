@@ -45,6 +45,7 @@ from freecad_mcp.bridge.console import (
     build_console_output_code,
     console_output_from_result,
 )
+from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
 from freecad_mcp.bridge.screenshot import build_screenshot_code
 from freecad_mcp.errors import BridgeFailure, BridgeStateError, failure_reason
@@ -767,38 +768,7 @@ _result_ = {{
         doc_name: str | None = None,
     ) -> ObjectInfo:
         """Edit object properties."""
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-obj = doc.getObject({obj_name!r})
-if obj is None:
-    raise ValueError("Object not found: " + repr({obj_name!r}))
-
-# Wrap in transaction for undo support
-doc.openTransaction("Edit Object")
-try:
-    # Set properties
-    for prop_name, prop_val in {properties!r}.items():
-        if hasattr(obj, prop_name):
-            setattr(obj, prop_name, prop_val)
-
-    doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
-
-_result_ = {{
-    "name": obj.Name,
-    "label": obj.Label,
-    "type_id": obj.TypeId,
-    "visibility": obj.ViewObject.Visibility if hasattr(obj, "ViewObject") and obj.ViewObject else True,
-    "children": [c.Name for c in obj.OutList] if hasattr(obj, "OutList") else [],
-    "parents": [p.Name for p in obj.InList] if hasattr(obj, "InList") else [],
-}}
-"""
+        code = build_object_edit_code(obj_name, properties, doc_name)
         result = await self.execute_python(code)
 
         if result.success and result.result:

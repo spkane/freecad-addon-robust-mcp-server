@@ -118,11 +118,58 @@ path is omitted on a previously saved document. The server appends
 | `set_selection`   | `object_names: string[]`, `clear_existing: boolean=true`, `doc_name?: string`                                 | GUI   | Set the selection in FreeCAD.                                      |
 | `clear_selection` | —                                                                                                             | GUI   | Clear the current selection in FreeCAD.                            |
 
-After `edit_object`, read back every requested property with `inspect_object`,
-even if the edit failed. The bridge can skip unknown property names, and
-earlier assignments can persist if a later one fails. A valid shape alone
-does not confirm the requested dimensions. For recompute errors, check
-`state` and `error_messages` from `validate_object`.
+### Edit transaction ownership
+
+Finish or cancel any open FreeCAD transaction before calling `edit_object`
+over socket or XML-RPC. Both transports refuse even an empty request while
+a transaction is active, including one in another document or one with no
+writes yet. A pending change, an undo or redo in progress, or a reserved
+transaction ID in any document also blocks the edit. Missing transaction
+state prevents a safe edit.
+
+The bridge checks ownership inside one FreeCAD request. It compares the
+numeric transaction ID before each setter, before recomputing and before
+commit or abort. FreeCAD 1.1.4 uses an application-wide ID. Builds that
+reserve IDs per document require the target document's ID, even when it
+is inactive. A setter or recompute exception triggers an abort attempt
+only while the bridge owns the transaction. If the ID changes or disappears,
+inspect the documents and undo history before proceeding. The bridge never
+uses a compensating `undo()`.
+
+Enable undo recording in the GUI. In FreeCADCmd with recording disabled
+and empty undo and redo histories, the bridge temporarily enables recording
+so that abort can restore changes. It turns recording off after a confirmed
+close when no other transaction is active. This leaves no persistent undo
+entry. If ownership or closure is uncertain, recording may remain enabled.
+
+Read back every requested property with `inspect_object`, even on failure.
+Unknown properties can be skipped. A recompute can also report errors
+without raising an exception. Check `state` and `error_messages` from
+`validate_object`. These ownership checks cover the two RPC implementations
+of `edit_object` only. They do not guarantee rollback of arbitrary callbacks,
+changes to other documents or external effects.
+
+#### Reproducing the checks
+
+Run `uv run pytest tests/integration/test_transaction_ownership.py -v -rs`
+against an idle, paired instance with both ports configured. Run it separately
+in GUI and headless mode. The test skips an occupied instance and closes
+only its own two documents.
+
+On macOS with FreeCAD 1.1.4, the original socket edit left a box at 25 mm
+after a write to its read-only `Name` failed. XML-RPC could commit an open
+user edit by starting another transaction. In FreeCADCmd with recording
+off, abort left the new length and an active transaction. Checking only
+`HasPendingTransaction` missed transactions before their first write.
+
+With the guard, consecutive 11 mm and 12 mm edits had separate undo entries
+with recording enabled. Undo restored 11 mm and redo restored 12 mm. An
+empty request added no entry. Assigning 12 mm again could add one without
+changing the length. The failed second setter restored the previous length.
+Both documents retained their values and histories during refused edits,
+and the user could still abort their own transaction.
+
+### Object inspection
 
 The bridge converts property values for XML-RPC and JSON. A link to a FreeCAD
 document object is represented by a dictionary containing `name`, `label`,
