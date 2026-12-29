@@ -121,10 +121,48 @@ class TestBuildCamCode:
             repr(json.dumps({"object_name": nasty})), ""
         )
 
-    def test_transaction_wraps_modifying_call(self) -> None:
+    @pytest.mark.parametrize("gui", [True, False])
+    @pytest.mark.parametrize("fail", [True, False])
+    def test_transaction_wraps_modifying_call(self, gui: bool, fail: bool) -> None:
+        """Exercise both CAM transaction paths with a real generated dispatch."""
         code = build_cam_code("add_operation", {"doc_name": "D"}, "Add Profile")
-        assert "with _cam_transaction(_txn_doc, 'Add Profile')" in code
-        assert "FreeCAD.getDocument('D')" in code
+        doc = SimpleNamespace(
+            HasPendingTransaction=False,
+            Transacting=False,
+            UndoMode=1,
+            openTransaction=MagicMock(),
+            commitTransaction=MagicMock(),
+            abortTransaction=MagicMock(),
+            getBookedTransactionID=MagicMock(return_value=0),
+        )
+        booking = doc.getBookedTransactionID
+        doc.openTransaction.side_effect = lambda _: setattr(booking, "return_value", 17)
+        doc.commitTransaction.side_effect = doc.abortTransaction.side_effect = lambda: (
+            setattr(booking, "return_value", 0)
+        )
+        app = SimpleNamespace(
+            GuiUp=gui,
+            ActiveDocument=doc,
+            getDocument=MagicMock(return_value=doc),
+            listDocuments=lambda: {"D": doc},
+            getActiveTransaction=lambda: None,
+        )
+        dispatch = MagicMock(return_value={"ok": True})
+        scope: dict[str, Any] = {"FreeCAD": app, "_robust_mcp_cam_dispatch": dispatch}
+        if fail:
+            dispatch.side_effect = ValueError("CAM failed")
+            with pytest.raises(ValueError, match="CAM failed"):
+                exec(code, scope)  # noqa: S102
+            doc.abortTransaction.assert_called_once_with()
+            doc.commitTransaction.assert_not_called()
+        else:
+            exec(code, scope)  # noqa: S102
+            assert scope["_result_"] == {"ok": True}
+            doc.commitTransaction.assert_called_once_with()
+            doc.abortTransaction.assert_not_called()
+        app.getDocument.assert_called_once_with("D")
+        doc.openTransaction.assert_called_once_with("Add Profile")
+        dispatch.assert_called_once()
 
     def test_transaction_uses_active_document_without_doc_name(self) -> None:
         code = build_cam_code("add_operation", {}, "Add Profile")
