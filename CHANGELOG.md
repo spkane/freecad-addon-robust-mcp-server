@@ -1,7 +1,8 @@
 # Changelog
 
-This project uses **component-specific versioning**. Each component has its own
-release notes and version history.
+Use this summary to coordinate server and workbench upgrades. Each component
+is versioned independently. See [component release notes](#component-release-notes)
+for detailed fixes, compatibility changes and contributor credits.
 
 ## 0.8.2
 

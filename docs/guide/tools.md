@@ -1,508 +1,479 @@
-# Tools Reference
+# MCP tool reference
 
-The FreeCAD Robust MCP Server provides 150+ tools for CAD operations. This page provides a quick reference organized by category.
+Use this catalog to choose a FreeCAD tool, check its inputs and see when it
+needs a GUI, explicit registration or local review. For a sequence of calls,
+see [modeling workflows](workflows.md). For read-only context and reusable
+instructions, see [resources and prompts](resources.md).
 
-!!! tip "Transaction Support"
-    Many modeling tools use FreeCAD transactions. Check the undo history before
-    calling `undo`. File writes and other external effects can persist.
+## Tool categories
 
-For detailed documentation including parameters and examples, see [MCP Tools Reference](../MCP_TOOLS_REFERENCE.md).
+The server registers **172 tools by default** and **177 with unsafe tools
+enabled**. A client can query `tools/list` for the exact schema of the
+running installation. Availability also depends on the connected workbench,
+FreeCAD version and session type.
 
----
+| Category                                            | Default | Additional | Use                                            |
+| --------------------------------------------------- | ------: | ---------: | ---------------------------------------------- |
+| [Execution tools](#execution-tools)                 | 5       | 1          | Check runtime, view logs and run Python        |
+| [Document tools](#document-tools)                   | 8       | 0          | Open, save and recompute                       |
+| [Object tools](#object-tools)                       | 13      | 0          | Inspect, edit, transform and select            |
+| [Primitive tools](#primitive-tools)                 | 12      | 0          | Create solids, faces and curves                |
+| [Part workbench tools](#part-workbench-tools)       | 15      | 0          | Build profiles, combine and section shapes     |
+| [PartDesign tools](#partdesign-tools)               | 21      | 0          | Create bodies, attached sketches and features  |
+| [Sketcher geometry tools](#sketcher-geometry-tools) | 14      | 0          | Draw, reference and inspect geometry           |
+| [Sketcher constraints](#sketcher-constraints)       | 15      | 0          | Constrain geometry and dimensions              |
+| [Spreadsheet tools](#spreadsheet-tools)             | 10      | 0          | Drive geometry with cells and expressions      |
+| [Draft tools](#draft-tools)                         | 6       | 0          | Turn text into profiles or solids              |
+| [Validation tools](#validation-tools)               | 3       | 1          | Check the model and recover from failures      |
+| [View tools](#view-tools)                           | 12      | 0          | Control the camera, appearance and workbench   |
+| [Export tools](#export-tools)                       | 7       | 0          | Exchange files with other applications         |
+| [CAM tools](#cam-tools)                             | 23      | 0          | Build, inspect, simulate and post-process jobs |
+| [Macro tools](#macro-tools)                         | 3       | 3          | Inspect, create and review macros              |
+| [Utility tools](#utility-tools)                     | 5       | 0          | Inspect undo history and use the parts library |
+| **Total**                                           | **172** | **5**      |                                                |
 
-## Tool Categories
+### Reading the tables
 
-| Category                                        | Tools | Description                          |
-| ----------------------------------------------- | ----- | ------------------------------------ |
-| [Execution](#execution-tools)                   | 5     | Python execution, debugging          |
-| [Documents](#document-tools)                    | 7     | Document management                  |
-| [Primitives](#primitive-tools)                  | 8     | Basic 3D shapes                      |
-| [Part Workbench](#part-workbench-tools)         | 30    | Shape creation, operations, queries  |
-| [Objects](#object-tools)                        | 12    | Object manipulation                  |
-| [PartDesign](#partdesign-tools)                 | 28    | Parametric modeling                  |
-| [Sketcher Geometry](#sketcher-geometry-tools)   | 18    | Sketch shapes and operations         |
-| [Sketcher Constraints](#sketcher-constraints)   | 17    | Sketch constraints and dimensions    |
-| [Spreadsheet](#spreadsheet-tools)               | 10    | Parametric design with spreadsheets  |
-| [Draft ShapeString](#draft-tools)               | 6     | 3D text geometry for emboss/engrave  |
-| [Validation](#validation-tools)                 | 4     | Object/document health checking      |
-| [View & Display](#view-tools)                   | 11    | View control, screenshots (GUI only) |
-| [Export/Import](#export-tools)                  | 7     | File format conversion               |
-| [CAM](#cam-tools)                               | 23    | CAM jobs, toolpaths, G-code          |
-| [Macros](#macro-tools)                          | 6     | Macro management                     |
-| [Utility](#utility-tools)                       | 7     | Undo/redo, parts library             |
+- A bare argument is required. `=` gives a default and `?` means the
+  argument can be omitted or set to null. `number[]` means an array of
+  numbers. A slash separates alternatives. Send arguments by name.
+- Use internal document and object names returned by FreeCAD. The display
+  label can differ. Most `doc_name` arguments default to the active document.
+  Pass the name explicitly if multiple documents are open.
+- **Optional** tools require `FREECAD_ALLOW_UNSAFE_CODE=true` at server
+  startup. Running code or a macro requires the current GUI/socket review
+  protocol. This includes `safe_execute`.
+- **File** identifies a registered file target. Review applies when the tool
+  uses a supported target, including a macro name or a nested tool-bit path.
+  Saving through `close_document` also uses the save review path. Other tools
+  may still have file effects. See [review rules and overrides](security.md#tools-files-and-approvals).
+- **GUI** identifies operations that need the FreeCAD GUI to have their
+  intended effect. Check `gui_available` with `get_connection_status`.
+  A view call can succeed without changing anything in headless mode.
+  Some CAM options have additional GUI requirements.
+- A dash means no arguments or no listed flags in that column. It does
+  not imply that an operation is read-only or reversible.
 
----
+## Execution tools
 
-## Execution Tools
+| Tool                         | Arguments                              | Flags    | Purpose                                                                        |
+| ---------------------------- | -------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `get_freecad_version`        | —                                      | —        | Get FreeCAD version and build information.                                     |
+| `get_connection_status`      | —                                      | —        | Check connection, mode, FreeCAD version, GUI availability and ping latency.    |
+| `get_mcp_server_environment` | —                                      | —        | Identify the server process, OS, Python, environment and connection.           |
+| `get_console_output`         | `lines: integer=100`                   | —        | Read the latest lines, oldest first.                                           |
+| `get_console_log`            | `lines: integer=50`                    | —        | Return messages plus lines containing “warning” or “error”.                    |
+| `execute_python`             | `code: string`, `timeout_ms?: integer` | Optional | Run supplied Python after local review. Assign the return value to `_result_`. |
 
-| Tool                         | Description                                |
-| ---------------------------- | ------------------------------------------ |
-| `execute_python`             | Execute arbitrary Python in FreeCAD        |
-| `get_freecad_version`        | Get FreeCAD version and build info         |
-| `get_connection_status`      | Check MCP bridge connection                |
-| `get_console_output`         | Get recent console output                  |
-| `get_mcp_server_environment` | Get Robust MCP Server environment info     |
+Console tools accept 1–1,000 lines. They use Report view in GUI sessions.
+Headless sessions need console history support. Embedded mode does not
+provide it. Missing history can raise an error even if the bridge is healthy.
 
----
+`get_mcp_server_environment` includes `instance_id`, `hostname`, `os_name`,
+`os_version`, `platform`, `python_version`, connection details under `freecad`
+and selected host, port and mode settings under `env_vars`.
 
-## Document Tools
+For example, these `execute_python` arguments measure a temporary box
+without adding a document object. The reply includes `result`, `stdout`
+and `stderr`. The per-call timeout accepts 1,000–600,000 ms. When omitted,
+`FREECAD_TIMEOUT_MS` applies with a default of 30,000 ms.
 
-| Tool                  | Description                   |
-| --------------------- | ----------------------------- |
-| `list_documents`      | List all open documents       |
-| `get_active_document` | Get currently active document |
-| `create_document`     | Create a new document         |
-| `open_document`       | Open an existing .FCStd file  |
-| `save_document`       | Save a document               |
-| `close_document`      | Close a document              |
-| `recompute_document`  | Recompute all features        |
+```json
+{"code": "import Part\nbox = Part.makeBox(10, 20, 30)\n_result_ = {'volume': box.Volume}"}
+```
 
----
+## Document tools
 
-## Primitive Tools
+| Tool                  | Arguments                                          | Flags | Purpose                                                                             |
+| --------------------- | -------------------------------------------------- | ----- | ----------------------------------------------------------------------------------- |
+| `list_documents`      | —                                                  | —     | List all open FreeCAD documents.                                                    |
+| `get_active_document` | —                                                  | —     | Get the currently active FreeCAD document.                                          |
+| `create_document`     | `name: string="Unnamed"`, `label?: string`         | —     | Create a new FreeCAD document.                                                      |
+| `open_document`       | `path: string`                                     | File  | Open an existing FreeCAD document from file.                                        |
+| `save_document`       | `doc_name?: string`, `path?: string`               | File  | Save a FreeCAD document.                                                            |
+| `close_document`      | `doc_name?: string`, `save_changes: boolean=false` | —     | Close without saving by default. Setting `save_changes=true` requests a save first. |
+| `recompute_document`  | `doc_name?: string`                                | —     | Recompute and return invalid or error-state objects.                                |
+| `recompute`           | `doc_name?: string`                                | —     | Touch all objects before recompute and report the touch count.                      |
 
-| Tool              | Description                  |
-| ----------------- | ---------------------------- |
-| `create_box`      | Create a parametric box      |
-| `create_cylinder` | Create a parametric cylinder |
-| `create_sphere`   | Create a parametric sphere   |
-| `create_cone`     | Create a parametric cone     |
-| `create_torus`    | Create a torus (donut)       |
-| `create_wedge`    | Create a tapered wedge       |
-| `create_helix`    | Create a helix curve         |
-| `create_object`   | Create any object by type ID |
+Use a path for the first save. FreeCAD uses the existing location when a
+path is omitted on a previously saved document. The server appends
+`.FCStd` if the path lacks that exact suffix. Before closing with
+`save_changes=true`, save a new document to an explicit path first.
 
----
+## Object tools
 
-## Part Workbench Tools
+| Tool              | Arguments                                                                                                     | Flags | Purpose                                                            |
+| ----------------- | ------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------ |
+| `list_objects`    | `doc_name?: string`                                                                                           | —     | List all objects in a FreeCAD document.                            |
+| `inspect_object`  | `object_name: string`, `doc_name?: string`, `include_properties: boolean=true`, `include_shape: boolean=true` | —     | Read type, properties, links, visibility and available shape data. |
+| `create_object`   | `type_id: string`, `name?: string`, `properties?: object`, `doc_name?: string`                                | —     | Create an object by FreeCAD type ID.                               |
+| `edit_object`     | `object_name: string`, `properties: object`, `doc_name?: string`                                              | —     | Edit properties of an existing FreeCAD object.                     |
+| `delete_object`   | `object_name: string`, `doc_name?: string`                                                                    | —     | Delete an object from a FreeCAD document.                          |
+| `set_placement`   | `object_name: string`, `position?: number[]`, `rotation?: number[]`, `doc_name?: string`                      | —     | Set position [x, y, z] and rotation [yaw, pitch, roll] in degrees. |
+| `scale_object`    | `object_name: string`, `scale: number/number[]`, `result_name?: string`, `doc_name?: string`                  | —     | Create a scaled copy using a factor or three axis factors.         |
+| `rotate_object`   | `object_name: string`, `axis: number[]`, `angle: number`, `center?: number[]`, `doc_name?: string`            | —     | Rotate an object around an axis.                                   |
+| `copy_object`     | `object_name: string`, `new_name?: string`, `offset?: number[]`, `doc_name?: string`                          | —     | Create a copy of an object.                                        |
+| `mirror_object`   | `object_name: string`, `plane: string="XY"`, `result_name?: string`, `doc_name?: string`                      | —     | Mirror an object across a plane.                                   |
+| `get_selection`   | `doc_name?: string`                                                                                           | GUI   | Get the current selection in FreeCAD.                              |
+| `set_selection`   | `object_names: string[]`, `clear_existing: boolean=true`, `doc_name?: string`                                 | GUI   | Set the selection in FreeCAD.                                      |
+| `clear_selection` | —                                                                                                             | GUI   | Clear the current selection in FreeCAD.                            |
 
-The Part workbench provides direct shape creation and manipulation tools using OpenCASCADE geometry.
+After `edit_object`, read back every requested property with `inspect_object`,
+even if the edit failed. The bridge can skip unknown property names, and
+earlier assignments can persist if a later one fails. A valid shape alone
+does not confirm the requested dimensions. For recompute errors, check
+`state` and `error_messages` from `validate_object`.
 
-### Shape Creation
+The bridge converts property values for XML-RPC and JSON. A link to a FreeCAD
+document object is represented by a dictionary containing `name`, `label`,
+`type_id`, and `document`. Link lists and subelement references retain their
+list structure. Other FreeCAD-specific values are represented as strings.
+Integers outside XML-RPC's signed 32-bit range and non-finite floats are also
+represented as strings. Invalid XML characters become the Unicode replacement
+character (U+FFFD).
 
-| Tool                 | Description                              |
-| -------------------- | ---------------------------------------- |
-| `part_make_line`     | Create a line between two points         |
-| `part_make_wire`     | Create a wire from connected edges       |
-| `part_make_face`     | Create a face from a closed wire         |
-| `part_make_shell`    | Create a shell from faces                |
-| `part_make_solid`    | Create a solid from a closed shell       |
-| `part_make_compound` | Create a compound from multiple shapes   |
-| `part_make_polygon`  | Create a polygon wire from points        |
-| `part_make_circle`   | Create a circle edge or wire             |
-| `part_make_ellipse`  | Create an ellipse edge                   |
-| `part_make_b_spline` | Create a B-spline curve from points      |
+Property inspection is bounded to 100 entries per collection, eight levels of
+nesting, 512 values, and 2,048 total text characters. Individual strings are
+limited to 512 characters. Truncated collections or strings include a
+`<truncated>` marker, cycles are marked `<cycle>`, excessive depth is marked
+`<max depth>`, and an unreadable property is marked `<unreadable>`. Disable
+`include_properties` or `include_shape` to avoid reading those sections in
+FreeCAD. Shape details are omitted if the shape is missing, null or unreadable. Other
+object information remains available.
 
-### Shape Operations
+## Primitive tools
 
-| Tool            | Description                                |
-| --------------- | ------------------------------------------ |
-| `part_fuse`     | Boolean union (combine shapes)             |
-| `part_cut`      | Boolean subtraction (cut one from another) |
-| `part_common`   | Boolean intersection (common volume)       |
-| `part_fillet`   | Add fillets to shape edges                 |
-| `part_chamfer`  | Add chamfers to shape edges                |
-| `part_extrude`  | Extrude a shape along a vector             |
-| `part_revolve`  | Revolve a shape around an axis             |
-| `part_loft`     | Create a loft through multiple profiles    |
-| `part_sweep`    | Sweep a profile along a path               |
-| `part_offset`   | Create an offset shell of a shape          |
-| `part_slice`    | Slice a shape with a plane                 |
-| `part_section`  | Create intersection curve of two shapes    |
+| Tool                     | Arguments                                                                                                                                                                                                                       | Flags | Purpose                                         |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------- |
+| `create_box`             | `length: number=10`, `width: number=10`, `height: number=10`, `name?: string`, `doc_name?: string`                                                                                                                              | —     | Create a Part Box primitive.                    |
+| `create_cylinder`        | `radius: number=5`, `height: number=10`, `angle: number=360`, `name?: string`, `doc_name?: string`                                                                                                                              | —     | Create a Part Cylinder primitive.               |
+| `create_sphere`          | `radius: number=5`, `name?: string`, `doc_name?: string`                                                                                                                                                                        | —     | Create a Part Sphere primitive.                 |
+| `create_cone`            | `radius1: number=5`, `radius2: number=0`, `height: number=10`, `angle: number=360`, `name?: string`, `doc_name?: string`                                                                                                        | —     | Use `radius2=0` for a pointed cone.             |
+| `create_torus`           | `radius1: number=10`, `radius2: number=2`, `angle1: number=-180`, `angle2: number=180`, `angle3: number=360`, `name?: string`, `doc_name?: string`                                                                              | —     | Create a torus with major and minor radii.      |
+| `create_wedge`           | `xmin: number=0`, `ymin: number=0`, `zmin: number=0`, `x2min: number=2`, `z2min: number=2`, `xmax: number=10`, `ymax: number=10`, `zmax: number=10`, `x2max: number=8`, `z2max: number=8`, `name?: string`, `doc_name?: string` | —     | Create a tapered wedge from two sets of bounds. |
+| `create_helix`           | `pitch: number=5`, `height: number=20`, `radius: number=5`, `angle: number=0`, `left_handed: boolean=false`, `name?: string`, `doc_name?: string`                                                                               | —     | Create a Part Helix curve.                      |
+| `create_line`            | `point1: number[]`, `point2: number[]`, `name?: string`, `doc_name?: string`                                                                                                                                                    | —     | Create a Part Line (edge) between two points.   |
+| `create_plane`           | `length: number=10`, `width: number=10`, `name?: string`, `doc_name?: string`                                                                                                                                                   | —     | Create a Part Plane (flat rectangular face).    |
+| `create_ellipse`         | `major_radius: number=10`, `minor_radius: number=5`, `angle1: number=0`, `angle2: number=360`, `name?: string`, `doc_name?: string`                                                                                             | —     | Create a Part Ellipse curve.                    |
+| `create_prism`           | `polygon_sides: integer=6`, `circumradius: number=5`, `height: number=10`, `name?: string`, `doc_name?: string`                                                                                                                 | —     | Create a Part Prism (extruded regular polygon). |
+| `create_regular_polygon` | `polygon_sides: integer=6`, `circumradius: number=5`, `name?: string`, `doc_name?: string`                                                                                                                                      | —     | Create a Part Regular Polygon (2D wire).        |
 
-### Shape Queries
+## Part workbench tools
 
-| Tool                      | Description                           |
-| ------------------------- | ------------------------------------- |
-| `part_check_shape`        | Validate shape geometry               |
-| `part_get_faces`          | Get all faces of a shape              |
-| `part_get_edges`          | Get all edges of a shape              |
-| `part_get_vertices`       | Get all vertices of a shape           |
-| `part_measure_distance`   | Measure distance between shapes       |
-| `part_measure_angle`      | Measure angle between faces/edges     |
-| `part_get_center_of_mass` | Calculate center of mass              |
-| `part_get_bounding_box`   | Get axis-aligned bounding box         |
+| Tool                | Arguments                                                                                                                                      | Flags | Purpose                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ----------------------------------------------------------- |
+| `make_wire`         | `points: number[][]`, `closed: boolean=false`, `name?: string`, `doc_name?: string`                                                            | —     | Create a wire (polyline) from a list of points.             |
+| `make_face`         | `object_name: string`, `result_name?: string`, `doc_name?: string`                                                                             | —     | Create a face from a closed wire.                           |
+| `extrude_shape`     | `object_name: string`, `direction: number[]`, `result_name?: string`, `doc_name?: string`                                                      | —     | Extrude a wire or face along a direction vector.            |
+| `revolve_shape`     | `object_name: string`, `axis_point: number[]`, `axis_direction: number[]`, `angle: number=360`, `result_name?: string`, `doc_name?: string`    | —     | Revolve a wire or face around an axis.                      |
+| `part_loft`         | `profile_names: string[]`, `solid: boolean=true`, `ruled: boolean=false`, `closed: boolean=false`, `result_name?: string`, `doc_name?: string` | —     | Create a loft (transition shape) between multiple profiles. |
+| `part_sweep`        | `profile_name: string`, `spine_name: string`, `solid: boolean=true`, `frenet: boolean=true`, `result_name?: string`, `doc_name?: string`       | —     | Sweep a profile along a spine path.                         |
+| `boolean_operation` | `operation: string`, `object1_name: string`, `object2_name: string`, `result_name?: string`, `doc_name?: string`                               | —     | Use `fuse`, `cut` (second from first) or `common`.          |
+| `fuse_all`          | `object_names: string[]`, `result_name?: string`, `doc_name?: string`                                                                          | —     | Fuse multiple shapes.                                       |
+| `common_all`        | `object_names: string[]`, `result_name?: string`, `doc_name?: string`                                                                          | —     | Find the common (intersection) of multiple shapes.          |
+| `shell_object`      | `object_name: string`, `thickness: number`, `faces_to_remove?: string[]`, `result_name?: string`, `doc_name?: string`                          | —     | Remove named faces or try the largest face if omitted.      |
+| `offset_3d`         | `object_name: string`, `offset: number`, `result_name?: string`, `doc_name?: string`                                                           | —     | Create a 3D offset of a shape.                              |
+| `slice_shape`       | `object_name: string`, `plane_point: number[]`, `plane_normal: number[]`, `result_name?: string`, `doc_name?: string`                          | —     | Slice a shape with a plane, returning the cross-section.    |
+| `section_shape`     | `object_name: string`, `plane: string="XY"`, `offset: number=0`, `result_name?: string`, `doc_name?: string`                                   | —     | Create a cross-section of a shape at a standard plane.      |
+| `make_compound`     | `object_names: string[]`, `result_name?: string`, `doc_name?: string`                                                                          | —     | Combine multiple shapes into a single compound.             |
+| `explode_compound`  | `object_name: string`, `doc_name?: string`                                                                                                     | —     | Separate a compound into individual shape objects.          |
 
----
+For a Boolean cut, supply the solid to keep as `object1_name` and the
+cutting tool as `object2_name`. Use a Part loft or sweep for existing
+shapes. For features in a PartDesign body, use the sketch-based tools below.
 
-## Object Tools
+## PartDesign tools
 
-| Tool                | Description                      |
-| ------------------- | -------------------------------- |
-| `list_objects`      | List objects in a document       |
-| `inspect_object`    | Get detailed object information  |
-| `edit_object`       | Modify object properties         |
-| `delete_object`     | Delete an object                 |
-| `boolean_operation` | Union, cut, or intersect objects |
-| `set_placement`     | Set position and rotation        |
-| `rotate_object`     | Rotate around an axis            |
-| `scale_object`      | Scale uniformly or non-uniformly |
-| `copy_object`       | Create a copy                    |
-| `mirror_object`     | Mirror across a plane            |
-| `get_selection`     | Get selected objects (GUI)       |
-| `set_selection`     | Select objects (GUI)             |
-| `clear_selection`   | Clear selection (GUI)            |
+| Tool                     | Arguments                                                                                                                                                                                                                  | Flags | Purpose                                                      |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------ |
+| `create_partdesign_body` | `name?: string`, `doc_name?: string`                                                                                                                                                                                       | —     | Create a container for PartDesign features.                  |
+| `create_sketch`          | `body_name?: string`, `plane: string="XY_Plane"`, `name?: string`, `doc_name?: string`                                                                                                                                     | —     | Create a standalone sketch or attach it to a body.           |
+| `create_datum_plane`     | `body_name: string`, `offset: number=0`, `base_plane: string="XY_Plane"`, `name?: string`, `doc_name?: string`                                                                                                             | —     | Create a datum plane in a PartDesign body.                   |
+| `create_datum_line`      | `body_name: string`, `base_axis: string="X_Axis"`, `name?: string`, `doc_name?: string`                                                                                                                                    | —     | Create a datum line (axis) in a PartDesign body.             |
+| `create_datum_point`     | `body_name: string`, `position?: number[]`, `name?: string`, `doc_name?: string`                                                                                                                                           | —     | Create a datum point in a PartDesign body.                   |
+| `pad_sketch`             | `sketch_name: string`, `length: number`, `symmetric: boolean=false`, `reversed: boolean=false`, `name?: string`, `doc_name?: string`                                                                                       | —     | Create a Pad (extrusion) from a sketch.                      |
+| `pocket_sketch`          | `sketch_name: string`, `length: number`, `type: string="Length"`, `name?: string`, `doc_name?: string`, `reversed: boolean=false`, `symmetric: boolean=false`                                                              | —     | Create a Pocket (cut extrusion) from a sketch.               |
+| `revolution_sketch`      | `sketch_name: string`, `angle: number=360`, `axis: string="Base_X"`, `symmetric: boolean=false`, `reversed: boolean=false`, `name?: string`, `doc_name?: string`                                                           | —     | Create a Revolution (rotational extrusion) from a sketch.    |
+| `groove_sketch`          | `sketch_name: string`, `angle: number=360`, `axis: string="Base_X"`, `symmetric: boolean=false`, `reversed: boolean=false`, `name?: string`, `doc_name?: string`                                                           | —     | Create a Groove (subtractive revolution) from a sketch.      |
+| `create_hole`            | `sketch_name: string`, `diameter: number=6`, `depth: number=10`, `hole_type: string="Dimension"`, `threaded: boolean=false`, `thread_type: string="ISO"`, `thread_size: string="M6"`, `name?: string`, `doc_name?: string` | —     | Create a Hole feature with optional threading.               |
+| `loft_sketches`          | `sketch_names: string[]`, `ruled: boolean=false`, `closed: boolean=false`, `name?: string`, `doc_name?: string`                                                                                                            | —     | Create a Loft (additive) through multiple sketches.          |
+| `sweep_sketch`           | `profile_sketch: string`, `spine_sketch: string`, `transition: string="Transformed"`, `name?: string`, `doc_name?: string`                                                                                                 | —     | Create a Sweep (additive) along a spine path.                |
+| `subtractive_loft`       | `sketch_names: string[]`, `ruled: boolean=false`, `closed: boolean=false`, `name?: string`, `doc_name?: string`                                                                                                            | —     | Create a subtractive loft (cut) through multiple sketches.   |
+| `subtractive_pipe`       | `profile_sketch: string`, `spine_sketch: string`, `transition: string="Transformed"`, `name?: string`, `doc_name?: string`                                                                                                 | —     | Create a subtractive pipe (sweep cut) along a spine path.    |
+| `fillet_edges`           | `object_name: string`, `radius: number`, `edges?: string[]`, `name?: string`, `doc_name?: string`                                                                                                                          | —     | Round selected edges such as `Edge1`.                        |
+| `chamfer_edges`          | `object_name: string`, `size: number`, `edges?: string[]`, `name?: string`, `doc_name?: string`                                                                                                                            | —     | Bevel selected edges.                                        |
+| `draft_feature`          | `object_name: string`, `angle: number`, `plane: string="XY"`, `faces?: string[]`, `name?: string`, `doc_name?: string`                                                                                                     | —     | Add draft angle to faces of an object.                       |
+| `thickness_feature`      | `object_name: string`, `thickness: number`, `faces_to_remove: string[]`, `name?: string`, `doc_name?: string`                                                                                                              | —     | Create a thickness (shell) feature in PartDesign.            |
+| `linear_pattern`         | `feature_name: string`, `direction: string="X"`, `length: number=50`, `occurrences: integer=3`, `name?: string`, `doc_name?: string`                                                                                       | —     | Create a Linear Pattern from a PartDesign feature.           |
+| `polar_pattern`          | `feature_name: string`, `axis: string="Z"`, `angle: number=360`, `occurrences: integer=6`, `name?: string`, `doc_name?: string`                                                                                            | —     | Create a Polar (circular) Pattern from a PartDesign feature. |
+| `mirrored_feature`       | `feature_name: string`, `plane: string="XY"`, `name?: string`, `doc_name?: string`                                                                                                                                         | —     | Create a Mirrored feature from a PartDesign feature.         |
 
----
+For `create_hole`, place a circle at each intended center and set `diameter`
+for plain holes. Use `Dimension` or `ThroughAll` for the depth type.
+[FreeCAD 1.0.2](https://github.com/FreeCAD/FreeCAD/blob/1.0.2/src/Mod/PartDesign/App/FeatureHole.cpp#L2020-L2036)
+uses circular edges. In [FreeCAD 1.1.4](https://github.com/FreeCAD/FreeCAD/blob/1.1.4/src/Mod/PartDesign/App/FeatureHole.cpp#L2193-L2229)
+the feature's `BaseProfileType` controls whether points, circles or arcs
+are used. The tool leaves that setting to FreeCAD. Verify the result.
 
-## PartDesign Tools
-
-### Bodies and Sketches
-
-| Tool                     | Description                     |
-| ------------------------ | ------------------------------- |
-| `create_partdesign_body` | Create a PartDesign body        |
-| `create_sketch`          | Create a sketch on a plane/face |
-
-### Datum Features
-
-| Tool                             | Description                           |
-| -------------------------------- | ------------------------------------- |
-| `partdesign_create_datum_point`  | Create a datum point for construction |
-| `partdesign_create_datum_line`   | Create a datum line/axis              |
-| `partdesign_create_datum_plane`  | Create a datum plane for sketches     |
-
-### Basic Sketch Geometry
-
-| Tool                     | Description                  |
-| ------------------------ | ---------------------------- |
-| `add_sketch_rectangle`   | Add rectangle to sketch      |
-| `add_sketch_circle`      | Add circle to sketch         |
-| `add_sketch_line`        | Add line to sketch           |
-| `add_sketch_arc`         | Add arc to sketch            |
-| `add_sketch_arc_ellipse` | Add elliptical arc to sketch |
-| `add_sketch_point`       | Add point to sketch          |
-
-### Additive Features
-
-| Tool                              | Description                    |
-| --------------------------------- | ------------------------------ |
-| `pad_sketch`                      | Extrude sketch (additive)      |
-| `revolution_sketch`               | Revolve sketch around axis     |
-| `loft_sketches`                   | Loft through multiple sketches |
-| `sweep_sketch`                    | Sweep profile along path       |
-| `partdesign_create_additive_pipe` | Pipe/sweep with auxiliary path |
-| `partdesign_create_additive_loft` | Loft with more options         |
-
-### Subtractive Features
-
-| Tool                                 | Description                  |
-| ------------------------------------ | ---------------------------- |
-| `pocket_sketch`                      | Cut by extruding sketch      |
-| `groove_sketch`                      | Cut by revolving sketch      |
-| `create_hole`                        | Create parametric holes      |
-| `partdesign_create_subtractive_pipe` | Subtractive pipe/sweep       |
-| `partdesign_create_subtractive_loft` | Subtractive loft             |
+For a principal support plane, use `XY_Plane`, `XZ_Plane` or `YZ_Plane`.
+Revolution and groove axes include `Base_X`, `Base_Y`, `Base_Z`, `Sketch_H`
+and `Sketch_V`. A Pocket reports `volume_before`, `volume_after` and
+`volume_removed` in mm³. A no-material warning calls for checking sketch
+placement and direction before exporting.
 
 !!! note "Symmetric Operations"
     `pad_sketch`, `pocket_sketch`, `revolution_sketch`, and `groove_sketch`
-    accept `symmetric=True` to distribute the operation on both sides of the
+    accept `symmetric=true` to distribute the operation on both sides of the
     sketch plane. The tools use FreeCAD's `SideType` property when available
     (1.1+) and fall back to `Midplane`/`Symmetric` on older releases.
     When `pocket_sketch` uses the `Midplane` fallback, symmetric pockets only
     support `Length` and `ThroughAll`. Other termination modes are rejected
     because FreeCAD would otherwise make a one-sided cut.
 
-### Dress-up Features
+## Sketcher geometry tools
 
-| Tool                          | Description               |
-| ----------------------------- | ------------------------- |
-| `fillet_edges`                | Add rounded edges         |
-| `chamfer_edges`               | Add beveled edges         |
-| `partdesign_create_thickness` | Shell/hollow a solid      |
-| `partdesign_create_draft`     | Add draft angle to faces  |
+| Tool                     | Arguments                                                                                                                                                                                             | Flags | Purpose                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------ |
+| `add_sketch_rectangle`   | `sketch_name: string`, `x: number`, `y: number`, `width: number`, `height: number`, `doc_name?: string`                                                                                               | —     | Add a rectangle to a sketch.                                       |
+| `add_sketch_circle`      | `sketch_name: string`, `center_x: number`, `center_y: number`, `radius: number`, `doc_name?: string`                                                                                                  | —     | Add a circle to a sketch.                                          |
+| `add_sketch_line`        | `sketch_name: string`, `x1: number`, `y1: number`, `x2: number`, `y2: number`, `construction: boolean=false`, `doc_name?: string`                                                                     | —     | Add a line to a sketch.                                            |
+| `add_sketch_arc`         | `sketch_name: string`, `center_x: number`, `center_y: number`, `radius: number`, `start_angle: number`, `end_angle: number`, `doc_name?: string`                                                      | —     | Add an arc to a sketch.                                            |
+| `add_sketch_point`       | `sketch_name: string`, `x: number`, `y: number`, `doc_name?: string`                                                                                                                                  | —     | Add a point to a sketch.                                           |
+| `add_sketch_ellipse`     | `sketch_name: string`, `center_x: number`, `center_y: number`, `major_radius: number`, `minor_radius: number`, `doc_name?: string`                                                                    | —     | Add an ellipse to a sketch.                                        |
+| `add_sketch_arc_ellipse` | `sketch_name: string`, `center_x: number`, `center_y: number`, `major_angle: number`, `major_radius: number`, `minor_radius: number`, `start_angle: number`, `end_angle: number`, `doc_name?: string` | —     | Add an elliptical arc to a sketch.                                 |
+| `add_sketch_polygon`     | `sketch_name: string`, `center_x: number`, `center_y: number`, `radius: number`, `sides: integer=6`, `doc_name?: string`                                                                              | —     | Add a regular polygon to a sketch.                                 |
+| `add_sketch_slot`        | `sketch_name: string`, `center1_x: number`, `center1_y: number`, `center2_x: number`, `center2_y: number`, `radius: number`, `doc_name?: string`                                                      | —     | Draw a slot between two centers.                                   |
+| `add_sketch_bspline`     | `sketch_name: string`, `points: number[][]`, `closed: boolean=false`, `doc_name?: string`                                                                                                             | —     | Add a B-spline curve to a sketch.                                  |
+| `add_external_geometry`  | `sketch_name: string`, `object_name: string`, `element: string`, `doc_name?: string`                                                                                                                  | —     | Reference a subelement such as `Edge1` on another object.          |
+| `delete_sketch_geometry` | `sketch_name: string`, `geometry_index: integer`, `doc_name?: string`                                                                                                                                 | —     | Delete a geometry element from a sketch.                           |
+| `toggle_construction`    | `sketch_name: string`, `geometry_index: integer`, `doc_name?: string`                                                                                                                                 | —     | Toggle construction mode for a sketch geometry.                    |
+| `get_sketch_info`        | `sketch_name: string`, `doc_name?: string`                                                                                                                                                            | —     | Read geometry and constraint counts, degrees of freedom and state. |
 
-### Patterns
+For an elliptical arc, provide positive semi-axis lengths with
+`major_radius > minor_radius`. The start and end parameters are degrees
+from the rotated major axis. Use `add_sketch_ellipse` for a full ellipse.
 
-| Tool               | Description                 |
-| ------------------ | --------------------------- |
-| `linear_pattern`   | Repeat feature linearly     |
-| `polar_pattern`    | Repeat feature circularly   |
-| `mirrored_feature` | Mirror feature across plane |
+After recomputing, inspect `state` as well as `fully_constrained` and
+`dof`. A null degree-of-freedom count means the value is unavailable.
+It can be stale before recomputation.
 
----
+## Sketcher constraints
 
-## Sketcher Geometry Tools
+| Tool                       | Arguments                                                                                                                                                                          | Flags | Purpose                                                       |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------- |
+| `add_sketch_constraint`    | `sketch_name: string`, `constraint_type: string`, `geometry1: integer`, `point1: integer=-1`, `geometry2: integer=-2`, `point2: integer=-1`, `value?: number`, `doc_name?: string` | —     | Add a constraint to a sketch.                                 |
+| `constrain_horizontal`     | `sketch_name: string`, `geometry_index: integer`, `doc_name?: string`                                                                                                              | —     | Constrain a line to be horizontal.                            |
+| `constrain_vertical`       | `sketch_name: string`, `geometry_index: integer`, `doc_name?: string`                                                                                                              | —     | Constrain a line to be vertical.                              |
+| `constrain_coincident`     | `sketch_name: string`, `geometry1: integer`, `point1: integer`, `geometry2: integer`, `point2: integer`, `doc_name?: string`                                                       | —     | Constrain two points to be coincident (same location).        |
+| `constrain_parallel`       | `sketch_name: string`, `geometry1: integer`, `geometry2: integer`, `doc_name?: string`                                                                                             | —     | Constrain two lines to be parallel.                           |
+| `constrain_perpendicular`  | `sketch_name: string`, `geometry1: integer`, `geometry2: integer`, `doc_name?: string`                                                                                             | —     | Constrain two lines to be perpendicular.                      |
+| `constrain_tangent`        | `sketch_name: string`, `geometry1: integer`, `geometry2: integer`, `doc_name?: string`                                                                                             | —     | Constrain two curves to be tangent.                           |
+| `constrain_equal`          | `sketch_name: string`, `geometry1: integer`, `geometry2: integer`, `doc_name?: string`                                                                                             | —     | Constrain two elements to have equal size (length or radius). |
+| `constrain_distance`       | `sketch_name: string`, `geometry1: integer`, `distance: number`, `point1: integer=-1`, `geometry2: integer=-2`, `point2: integer=-1`, `doc_name?: string`                          | —     | Add a distance constraint.                                    |
+| `constrain_distance_x`     | `sketch_name: string`, `geometry: integer`, `point: integer`, `distance: number`, `doc_name?: string`                                                                              | —     | Constrain horizontal distance from origin or between points.  |
+| `constrain_distance_y`     | `sketch_name: string`, `geometry: integer`, `point: integer`, `distance: number`, `doc_name?: string`                                                                              | —     | Constrain vertical distance from origin or between points.    |
+| `constrain_radius`         | `sketch_name: string`, `geometry_index: integer`, `radius: number`, `doc_name?: string`                                                                                            | —     | Constrain the radius of a circle or arc.                      |
+| `constrain_angle`          | `sketch_name: string`, `geometry1: integer`, `angle: number`, `geometry2: integer=-2`, `doc_name?: string`                                                                         | —     | Constrain angle of a line or between two lines.               |
+| `constrain_fix`            | `sketch_name: string`, `geometry_index: integer`, `point_index: integer=-1`, `doc_name?: string`                                                                                   | —     | Fix (lock) a point or geometry in place.                      |
+| `delete_sketch_constraint` | `sketch_name: string`, `constraint_index: integer`, `doc_name?: string`                                                                                                            | —     | Delete a constraint from a sketch.                            |
 
-Extended sketch geometry and manipulation tools beyond the basic shapes.
+Use geometry indices returned by the sketch tools. Point indices 1, 2 and
+3 identify start, end and center where applicable. The default −1 refers
+to the whole geometry. For a diameter constraint, pass
+`constraint_type="Diameter"` with the geometry index and a numeric
+`value` to `add_sketch_constraint`.
 
-### Additional Geometry
+## Spreadsheet tools
 
-| Tool                     | Description                            |
-| ------------------------ | -------------------------------------- |
-| `sketcher_add_ellipse`   | Add ellipse to sketch                  |
-| `sketcher_add_b_spline`  | Add B-spline curve from control points |
-| `sketcher_add_polygon`   | Add regular polygon                    |
-| `sketcher_add_slot`      | Add slot (rounded rectangle)           |
+| Tool                         | Arguments                                                                                                                                                 | Flags | Purpose                                                    |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------------------------------------------------------- |
+| `spreadsheet_create`         | `name?: string`, `doc_name?: string`                                                                                                                      | —     | Create a new Spreadsheet object.                           |
+| `spreadsheet_set_cell`       | `spreadsheet_name: string`, `cell: string`, `value: string/integer/number`, `doc_name?: string`                                                           | —     | Set the value of a cell in a spreadsheet.                  |
+| `spreadsheet_get_cell`       | `spreadsheet_name: string`, `cell: string`, `doc_name?: string`                                                                                           | —     | Get the value of a cell in a spreadsheet.                  |
+| `spreadsheet_set_alias`      | `spreadsheet_name: string`, `cell: string`, `alias: string`, `doc_name?: string`                                                                          | —     | Set an alias for a cell in a spreadsheet.                  |
+| `spreadsheet_get_aliases`    | `spreadsheet_name: string`, `doc_name?: string`                                                                                                           | —     | Get all aliases defined in a spreadsheet.                  |
+| `spreadsheet_clear_cell`     | `spreadsheet_name: string`, `cell: string`, `doc_name?: string`                                                                                           | —     | Clear a cell and its alias.                                |
+| `spreadsheet_bind_property`  | `spreadsheet_name: string`, `alias: string`, `target_object: string`, `target_property: string`, `doc_name?: string`                                      | —     | Drive a property from an alias using a FreeCAD expression. |
+| `spreadsheet_get_cell_range` | `spreadsheet_name: string`, `start_cell: string`, `end_cell: string`, `doc_name?: string`                                                                 | —     | Get values from a range of cells in a spreadsheet.         |
+| `spreadsheet_import_csv`     | `spreadsheet_name: string`, `file_path: string`, `delimiter: string=","`, `start_cell: string="A1"`, `doc_name?: string`                                  | File  | Import data from a CSV file into a spreadsheet.            |
+| `spreadsheet_export_csv`     | `spreadsheet_name: string`, `file_path: string`, `delimiter: string=","`, `max_row_limit: integer=1000`, `max_col_limit: integer=52`, `doc_name?: string` | File  | Export spreadsheet data to a CSV file.                     |
 
-### Edge Operations
+For a spreadsheet-driven length, set `A1` to `25 mm`, assign alias
+`Length` and bind it to the target object's `Length` property with
+`spreadsheet_bind_property`. Change the cell, recompute and inspect the
+object to verify the dependency.
 
-| Tool                    | Description                       |
-| ----------------------- | --------------------------------- |
-| `sketcher_add_fillet`   | Fillet corner between two lines   |
-| `sketcher_add_chamfer`  | Chamfer corner between two lines  |
-| `sketcher_trim_curve`   | Trim curve at intersection        |
-| `sketcher_extend_curve` | Extend curve to boundary          |
-| `sketcher_split_curve`  | Split curve at a point            |
-| `sketcher_offset_curve` | Create offset copy of curve       |
+## Draft tools
 
-### Transformations
+| Tool                          | Arguments                                                                                                                                                                                                              | Flags | Purpose                                                        |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------------------------------------- |
+| `draft_shapestring`           | `text: string`, `font_path?: string`, `size: number=10`, `position?: number[]`, `name?: string`, `doc_name?: string`                                                                                                   | File  | Create a ShapeString (3D text geometry) using Draft workbench. |
+| `draft_list_fonts`            | —                                                                                                                                                                                                                      | —     | List available font files on the system.                       |
+| `draft_shapestring_to_sketch` | `shapestring_name: string`, `body_name?: string`, `plane: string="XY_Plane"`, `sketch_name?: string`, `doc_name?: string`                                                                                              | —     | Convert a ShapeString to a Sketch for use with PartDesign.     |
+| `draft_shapestring_to_face`   | `shapestring_name: string`, `name?: string`, `doc_name?: string`                                                                                                                                                       | —     | Convert text outlines to a face for Part operations.           |
+| `draft_text_on_surface`       | `text: string`, `target_face: string`, `target_object: string`, `depth: number=2`, `font_path?: string`, `size: number=10`, `position?: number[]`, `operation: string="engrave"`, `name?: string`, `doc_name?: string` | File  | Engrave or emboss text on the selected face.                   |
+| `draft_extrude_shapestring`   | `shapestring_name: string`, `height: number=10`, `direction?: number[]`, `name?: string`, `doc_name?: string`                                                                                                          | —     | Extrude a ShapeString to create a 3D solid text object.        |
 
-| Tool                    | Description                       |
-| ----------------------- | --------------------------------- |
-| `sketcher_mirror`       | Mirror geometry across axis       |
-| `sketcher_array_linear` | Create linear array of geometry   |
-| `sketcher_array_polar`  | Create polar array of geometry    |
-
----
-
-## Sketcher Constraints
-
-Constraints define relationships between sketch geometry elements.
-
-### Geometric Constraints
-
-| Tool                                     | Description                            |
-| ---------------------------------------- | -------------------------------------- |
-| `sketcher_add_constraint_horizontal`     | Make line horizontal                   |
-| `sketcher_add_constraint_vertical`       | Make line vertical                     |
-| `sketcher_add_constraint_coincident`     | Make two points coincide               |
-| `sketcher_add_constraint_point_on_object`| Place point on line/curve              |
-| `sketcher_add_constraint_parallel`       | Make lines parallel                    |
-| `sketcher_add_constraint_perpendicular`  | Make lines perpendicular               |
-| `sketcher_add_constraint_tangent`        | Make curves tangent                    |
-| `sketcher_add_constraint_equal`          | Make lengths/radii equal               |
-| `sketcher_add_constraint_symmetric`      | Make points symmetric about a line     |
-
-### Dimensional Constraints
-
-| Tool                               | Description                          |
-| ---------------------------------- | ------------------------------------ |
-| `sketcher_add_constraint_distance` | Set distance between elements        |
-| `sketcher_add_constraint_radius`   | Set circle/arc radius                |
-| `sketcher_add_constraint_diameter` | Set circle/arc diameter              |
-| `sketcher_add_constraint_angle`    | Set angle between lines              |
-
-### Fix/Lock Constraints
-
-| Tool                            | Description                          |
-| ------------------------------- | ------------------------------------ |
-| `sketcher_add_constraint_lock`  | Lock point to specific coordinates   |
-| `sketcher_add_constraint_block` | Block element from moving            |
-| `sketcher_add_constraint_fix`   | Fix point position                   |
-
-### Constraint Management
-
-| Tool                        | Description                          |
-| --------------------------- | ------------------------------------ |
-| `sketcher_delete_constraint`| Delete a constraint by index         |
-
----
-
-## Spreadsheet Tools
-
-The Spreadsheet workbench enables parametric design by storing values in cells
-that can drive model dimensions through expressions.
-
-| Tool                         | Description                                   |
-| ---------------------------- | --------------------------------------------- |
-| `spreadsheet_create`         | Create a new Spreadsheet object               |
-| `spreadsheet_set_cell`       | Set cell value (number, string, or formula)   |
-| `spreadsheet_get_cell`       | Get cell value and computed result            |
-| `spreadsheet_set_alias`      | Set alias for parametric references           |
-| `spreadsheet_get_aliases`    | Get all aliases in a spreadsheet              |
-| `spreadsheet_clear_cell`     | Clear a cell and its alias                    |
-| `spreadsheet_bind_property`  | Bind object property to spreadsheet cell      |
-| `spreadsheet_get_cell_range` | Get values from a range of cells              |
-| `spreadsheet_import_csv`     | Import CSV data into spreadsheet              |
-| `spreadsheet_export_csv`     | Export spreadsheet to CSV file                |
-
-!!! tip "Parametric Design Workflow"
-    1. Create a spreadsheet with `spreadsheet_create`
-    2. Set parameter values with `spreadsheet_set_cell`
-    3. Define aliases with `spreadsheet_set_alias` (e.g., "Length", "Width")
-    4. Bind to object properties with `spreadsheet_bind_property`
-    5. Now changing the spreadsheet cell updates the model automatically!
-
----
-
-## Draft Tools
-
-The Draft workbench ShapeString tools create 3D text geometry that can be
-used for embossing, engraving, or standalone 3D text objects.
-
-| Tool                          | Description                              |
-| ----------------------------- | ---------------------------------------- |
-| `draft_shapestring`           | Create 3D text geometry from font        |
-| `draft_list_fonts`            | List available system fonts              |
-| `draft_shapestring_to_sketch` | Convert ShapeString to Sketch            |
-| `draft_shapestring_to_face`   | Convert ShapeString to Face              |
-| `draft_text_on_surface`       | Emboss or engrave text on a surface      |
-| `draft_extrude_shapestring`   | Extrude ShapeString to 3D solid          |
-
-`draft_shapestring` returns the internal object `name` for use with other tools;
-`label` is the displayed name. `draft_shapestring_to_sketch` accepts that
+`draft_shapestring` returns the internal object `name` for use with other tools. `draft_shapestring_to_sketch` accepts that
 internal name or an unambiguous label, preserves closed text contours, and
 reports conversion failures instead of returning an incomplete sketch. The
-converted sketch is a snapshot: editing the original ShapeString does not
+converted sketch is a snapshot. Editing the original ShapeString does not
 update it. Check placement and view direction before cutting or embossing.
 Use `recompute_document` and inspect any reported invalid objects before
 saving or exporting.
 
-<!-- markdownlint-disable MD046 -->
-!!! example "Text Embossing Workflow"
-    ```python
-    # Create a box
-    await create_box(length=100, width=50, height=20)
+For a 100 × 50 × 20 mm box, inspect the face names and use the intended
+face for engraving. For example, if the top face is `Face6`, pass these
+arguments to `draft_text_on_surface`.
 
-    # Engrave text on top face
-    await draft_text_on_surface(
-        text="SAMPLE",
-        target_face="Face6",  # Top face
-        target_object="Box",
-        depth=1.5,
-        size=8,
-        operation="engrave"  # or "emboss" for raised text
-    )
-    ```
-<!-- markdownlint-enable MD046 -->
+```json
+{"text":"SAMPLE","target_face":"Face6","target_object":"Box","depth":1.5,"size":8,"operation":"engrave"}
+```
 
----
+Use `"emboss"` for raised text.
 
-## Validation Tools
+## Validation tools
 
-Tools for checking object and document health, with automatic recovery.
+| Tool                | Arguments                                                                                                 | Flags    | Purpose                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------- |
+| `validate_object`   | `object_name: string`, `doc_name?: string`                                                                | —        | Check the health and validity of a FreeCAD object.                |
+| `validate_document` | `doc_name?: string`                                                                                       | —        | Check the health of all objects in a FreeCAD document.            |
+| `undo_if_invalid`   | `doc_name?: string`                                                                                       | —        | Attempt to undo the latest operation if the document is invalid.  |
+| `safe_execute`      | `code: string`, `doc_name?: string`, `validate_after: boolean=true`, `auto_undo_on_failure: boolean=true` | Optional | Run reviewed Python with optional validation and undo on failure. |
 
-| Tool                | Description                                       |
-| ------------------- | ------------------------------------------------- |
-| `validate_object`   | Check shape validity, error states, recompute     |
-| `validate_document` | Check all objects in document, return summary     |
-| `undo_if_invalid`   | Validate and auto-undo if invalid objects exist   |
-| `safe_execute`      | Execute code with validation and auto-rollback    |
+Check undo history before using `undo_if_invalid`. Existing errors can
+predate the last action. A document transaction cannot undo files or
+network access. Code in `safe_execute` runs with the FreeCAD user's privileges.
 
-!!! tip "Recovery Pattern"
-    Use `undo_if_invalid` after complex operations to automatically recover from failures.
+## View tools
 
----
+| Tool                    | Arguments                                                                                          | Flags | Purpose                                                         |
+| ----------------------- | -------------------------------------------------------------------------------------------------- | ----- | --------------------------------------------------------------- |
+| `get_screenshot`        | `view_angle: string="Isometric"`, `width: integer=800`, `height: integer=600`, `doc_name?: string` | GUI   | Return a base64 PNG in `data` with status and dimensions.       |
+| `get_screenshot_image`  | `view_angle: string="Isometric"`, `width: integer=800`, `height: integer=600`, `doc_name?: string` | GUI   | Return an image block and metadata for an image-capable client. |
+| `set_view_angle`        | `view_angle: string`, `doc_name?: string`                                                          | GUI   | Set the 3D view angle.                                          |
+| `list_workbenches`      | —                                                                                                  | —     | List all available FreeCAD workbenches.                         |
+| `activate_workbench`    | `workbench_name: string`                                                                           | GUI   | Activate a FreeCAD workbench.                                   |
+| `fit_all`               | `doc_name?: string`                                                                                | GUI   | Fit all objects in the current view.                            |
+| `set_object_visibility` | `object_name: string`, `visible: boolean`, `doc_name?: string`                                     | GUI   | Show or hide the object.                                        |
+| `set_display_mode`      | `object_name: string`, `mode: string`, `doc_name?: string`                                         | GUI   | Set the display mode of a FreeCAD object.                       |
+| `set_object_color`      | `object_name: string`, `color: number[]`, `doc_name?: string`                                      | GUI   | Set the color of a FreeCAD object.                              |
+| `zoom_in`               | `factor: number=1.5`, `doc_name?: string`                                                          | GUI   | Zoom in the 3D view.                                            |
+| `zoom_out`              | `factor: number=1.5`, `doc_name?: string`                                                          | GUI   | Zoom out the 3D view.                                           |
+| `set_camera_position`   | `position: number[]`, `look_at?: number[]`, `doc_name?: string`                                    | GUI   | Set the camera position and orientation.                        |
 
-## View Tools
+For `view_angle`, choose `Isometric`, `Front`, `Back`, `Top`, `Bottom`,
+`Left`, `Right` or `FitAll`. Screenshots fit the model and restore the
+camera after capture. Both tools take pixel dimensions and neither writes
+to a caller-specified path. For visual inspection, call
+`get_screenshot_image` with `{"view_angle":"Front"}`. A failed capture
+returns a tool error there. Check `success` and `error` on `get_screenshot`.
 
-!!! warning "GUI Mode Required"
-Tools marked with **GUI** only work when FreeCAD is running in GUI mode.
+Choose a name from `list_workbenches`, such as `PartWorkbench`,
+`PartDesignWorkbench`, `SketcherWorkbench`, `DraftWorkbench` or
+`MeshWorkbench`. A headless list may contain fallback names.
 
-| Tool                    | Mode | Description                        |
-| ----------------------- | ---- | ---------------------------------- |
-| `get_screenshot`        | GUI  | Capture 3D view screenshot         |
-| `get_screenshot_image`  | GUI  | Inspect 3D view as an MCP image    |
-| `set_view_angle`        | Both | Set camera angle                   |
-| `fit_all`               | Both | Fit all objects in view            |
-| `zoom_in`               | GUI  | Zoom in                            |
-| `zoom_out`              | GUI  | Zoom out                           |
-| `set_camera_position`   | GUI  | Set exact camera position          |
-| `set_object_visibility` | GUI  | Show/hide objects                  |
-| `set_display_mode`      | GUI  | Set display mode (wireframe, etc.) |
-| `set_object_color`      | GUI  | Change object color                |
-| `list_workbenches`      | Both | List available workbenches         |
-| `activate_workbench`    | Both | Switch workbench                   |
+## Export tools
 
-`get_screenshot` accepts `view_angle`, `width`, `height`, and `doc_name`. It
-returns PNG data encoded as base64 in `data`; it does not accept a file path.
-For visual inspection, call `get_screenshot_image` with the same arguments.
-It sends the image directly to clients that support MCP image blocks.
+| Tool          | Arguments                                                                                         | Flags | Purpose                          |
+| ------------- | ------------------------------------------------------------------------------------------------- | ----- | -------------------------------- |
+| `export_step` | `file_path: string`, `object_names?: string[]`, `doc_name?: string`                               | File  | Export objects to STEP format.   |
+| `export_stl`  | `file_path: string`, `object_names?: string[]`, `doc_name?: string`, `mesh_tolerance: number=0.1` | File  | Export objects to STL format.    |
+| `export_3mf`  | `file_path: string`, `object_names?: string[]`, `doc_name?: string`, `mesh_tolerance: number=0.1` | File  | Export objects to 3MF format.    |
+| `export_obj`  | `file_path: string`, `object_names?: string[]`, `doc_name?: string`, `mesh_tolerance: number=0.1` | File  | Export objects to OBJ format.    |
+| `export_iges` | `file_path: string`, `object_names?: string[]`, `doc_name?: string`                               | File  | Export objects to IGES format.   |
+| `import_step` | `file_path: string`, `doc_name?: string`                                                          | File  | Import a STEP file into FreeCAD. |
+| `import_stl`  | `file_path: string`, `doc_name?: string`                                                          | File  | Import an STL file into FreeCAD. |
 
----
+Pass `object_names` to select shapes explicitly. By default exports use
+visible objects with shapes in GUI sessions and all objects with shapes
+in headless sessions. Specify the final body to avoid including intermediate
+geometry. File paths refer to the machine running FreeCAD.
 
-## Export Tools
+## CAM tools
 
-| Tool          | Description                        |
-| ------------- | ---------------------------------- |
-| `export_step` | Export to STEP format              |
-| `export_stl`  | Export to STL (3D printing)        |
-| `export_3mf`  | Export to 3MF (modern 3D printing) |
-| `export_obj`  | Export to OBJ format               |
-| `export_iges` | Export to IGES format              |
-| `import_step` | Import STEP files                  |
-| `import_stl`  | Import STL files                   |
-
----
-
-## CAM Tools
-
-Build CAM jobs and G-code without dialogs. Available operations and dressups
-depend on the FreeCAD version and GUI availability; use `cam_get_capabilities`
+Build CAM jobs without the interactive job editor. Available operations and dressups
+depend on the FreeCAD version and GUI availability. Use `cam_get_capabilities`
 and `cam_describe_type` to discover the options. CAM requires a compatible
 Robust MCP Bridge workbench. The simulation and path inspection fixes below
 require workbench 0.8.2 or later. After updating, restart FreeCAD.
 
-| Tool                         | Description                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------------- |
-| `cam_get_capabilities`       | List CAM operation/dressup types, post processors, templates, known FreeCAD issues |
-| `cam_list_tool_library`      | List tool libraries, tool bits and tool shapes                                     |
-| `cam_analyze_model`          | List model faces and drillable holes to choose Base features                       |
-| `cam_create_job`             | Create a CAM job (no dialog), optional template, model offset, stock               |
-| `cam_set_stock`              | Replace job stock (from_base margins, box, cylinder) and/or set its material       |
-| `cam_add_tool_controller`    | Add tool bit; speeds and feeds from its preset for the stock material, or given    |
-| `cam_feeds_speeds`           | Compare tool controllers with FreeCAD's feeds & speeds presets; optionally apply   |
-| `cam_remove_tool_controller` | Remove an unused tool controller                                                   |
-| `cam_add_operation`          | Add any CAM operation (Profile, Pocket, Adaptive, Drilling, Helix, ...)            |
-| `cam_add_dressup`            | Add a dressup (Tags, Boundary, Dogbone, LeadInOut, RampEntry, ...)                 |
-| `cam_describe_type`          | List every option of an operation/dressup type with defaults                       |
-| `cam_get_properties`         | Read all properties of a CAM object with metadata                                  |
-| `cam_set_properties`         | Set validated properties/expressions on a CAM object                               |
-| `cam_set_operation_order`    | Reorder job operations (G-code order)                                              |
-| `cam_inspect_job`            | Describe job: stock, tools, operations with path checks                            |
-| `cam_inspect_path`           | Toolpath summary and warnings of one operation                                     |
-| `cam_post_process`           | Post-process to G-code without dialogs, write file                                 |
-| `cam_export_job_template`    | Save job settings as FreeCAD job_*.json template                                   |
-| `cam_check_job`              | FreeCAD job check (Sanity): findings, summary, optional HTML report                |
-| `cam_simulate`               | Voxel material removal simulation; gouge and material-left check against the part  |
-| `cam_place_model`            | Turn/move the part in a job (flip for a second setup), stock follows               |
-| `cam_import_tool_library`    | Import a .fctl or Camotics .json tool library with its tool bits                   |
-| `cam_export_tool_library`    | Export a tool library as .fctl, Camotics .json or LinuxCNC .tbl                    |
+| Tool                         | Arguments                                                                                                                                                                                                                                                                                              | Flags | Purpose                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----- | -------------------------------------------------------------------------- |
+| `cam_get_capabilities`       | —                                                                                                                                                                                                                                                                                                      | —     | List what the CAM workbench offers in the connected FreeCAD.               |
+| `cam_list_tool_library`      | `library?: string`                                                                                                                                                                                                                                                                                     | —     | List FreeCAD's tool libraries, their tool bits and the tool shapes.        |
+| `cam_analyze_model`          | `object_name: string`, `doc_name?: string`, `face_types?: string[]`                                                                                                                                                                                                                                    | —     | List a model's faces and drillable holes, to choose operation Base faces.  |
+| `cam_create_job`             | `model_objects: string[]`, `doc_name?: string`, `label?: string`, `template?: string`, `model_offset?: number[]`, `stock?: object`, `default_tool_controller: boolean=true`, `properties?: object`                                                                                                     | File  | Create a CAM job with optional template, offset and stock.                 |
+| `cam_set_stock`              | `kind?: string`, `job_name?: string`, `doc_name?: string`, `extent_neg?: number[]`, `extent_pos?: number[]`, `size?: number[]`, `radius?: number`, `height?: number`, `placement?: object`, `material?: string`                                                                                        | —     | Replace a job's stock and/or assign the stock material.                    |
+| `cam_add_tool_controller`    | `tool: object`, `job_name?: string`, `doc_name?: string`, `tool_number?: integer`, `label?: string`, `spindle_speed?: number`, `spindle_dir?: string`, `horiz_feed?: string`, `vert_feed?: string`, `properties?: object`, `expressions?: object`, `feeds_speeds: string="preset"`, `op_type?: string` | File  | Add a bit and configure feeds and speeds using presets or explicit values. |
+| `cam_feeds_speeds`           | `job_name?: string`, `doc_name?: string`, `tool_controllers?: string[]`, `mode: string="preset"`, `op_type?: string`, `apply: boolean=false`                                                                                                                                                           | —     | Compare against presets and optionally apply them.                         |
+| `cam_remove_tool_controller` | `tool_controller: string`, `doc_name?: string`                                                                                                                                                                                                                                                         | —     | Remove a tool controller (and its tool bit) that no operation uses.        |
+| `cam_add_operation`          | `op_type: string`, `job_name?: string`, `tool_controller?: string`, `base?: object[]`, `properties?: object`, `expressions?: object`, `name?: string`, `label?: string`, `doc_name?: string`, `source_operations?: string[]`                                                                           | —     | Add an operation such as Profile, Pocket or Drilling.                      |
+| `cam_add_dressup`            | `dressup_type: string`, `base_operation: string`, `properties?: object`, `expressions?: object`, `tag_count?: integer`, `label?: string`, `doc_name?: string`                                                                                                                                          | —     | Add a dressup to an operation (or to another dressup).                     |
+| `cam_describe_type`          | `type_name: string`, `kind: string="operation"`, `groups?: string[]`, `include_hidden: boolean=false`                                                                                                                                                                                                  | —     | List every option of an operation or dressup type with its defaults.       |
+| `cam_get_properties`         | `object_name: string`, `groups?: string[]`, `include_hidden: boolean=false`, `doc_name?: string`                                                                                                                                                                                                       | —     | Read all properties of a CAM object with their metadata.                   |
+| `cam_set_properties`         | `object_name: string`, `values?: object`, `expressions?: object`, `recompute: boolean=true`, `doc_name?: string`                                                                                                                                                                                       | —     | Set properties of any CAM object, with validation.                         |
+| `cam_set_operation_order`    | `order: string[]`, `job_name?: string`, `doc_name?: string`                                                                                                                                                                                                                                            | —     | Reorder the operations for posting.                                        |
+| `cam_inspect_job`            | `job_name?: string`, `doc_name?: string`                                                                                                                                                                                                                                                               | —     | Inspect models, stock, controllers, operations and postprocessor.          |
+| `cam_inspect_path`           | `object_name: string`, `gcode_lines: integer=0`, `doc_name?: string`                                                                                                                                                                                                                                   | —     | Summarize the toolpath of one operation or dressup.                        |
+| `cam_post_process`           | `job_name?: string`, `post_processor?: string`, `post_args?: string`, `output_file?: string`, `split_files: boolean=true`, `use_job_output: boolean=false`, `return_lines: integer=0`, `doc_name?: string`, `overwrite: boolean=false`                                                                 | File  | Post-process a job to G-code and optionally write it to a file.            |
+| `cam_export_job_template`    | `file_path: string`, `job_name?: string`, `include_tool_controllers: boolean=true`, `include_stock: boolean=true`, `include_setup_sheet: boolean=true`, `include_post: boolean=true`, `doc_name?: string`                                                                                              | File  | Save job settings as a FreeCAD job template.                               |
+| `cam_check_job`              | `job_name?: string`, `report_file?: string`, `images: boolean=false`, `doc_name?: string`                                                                                                                                                                                                              | File  | Collect job findings with an optional report.                              |
+| `cam_simulate`               | `job_name?: string`, `operations?: string[]`, `resolution?: number`, `compare_with_model: boolean=true`, `result_file?: string`, `show_result: boolean=false`, `doc_name?: string`                                                                                                                     | File  | Simulate material removal and check for cuts into the part.                |
+| `cam_place_model`            | `job_name?: string`, `rotate?: object`, `face_up?: object`, `origin?: object`, `move?: number[]`, `doc_name?: string`                                                                                                                                                                                  | —     | Move or rotate a model in the job for a new setup.                         |
+| `cam_import_tool_library`    | `file_path: string`, `library_id?: string`, `label?: string`, `overwrite: boolean=false`                                                                                                                                                                                                               | File  | Import .fctl or Camotics JSON with its tool bits.                          |
+| `cam_export_tool_library`    | `library: string`, `file_path: string`                                                                                                                                                                                                                                                                 | File  | Choose .fctl, Camotics .json or LinuxCNC .tbl by file extension.           |
+
+For reviewed G-code output, set `output_file` explicitly and pass
+`split_files=false`. Job-defined paths and split output cannot currently
+be reviewed as individual targets. The job and split behaviors described
+below apply only with the explicit server-side file review override.
 
 Always independently review generated G-code and verify it in a suitable machine
 simulator before running it. The included voxel simulation is top-down and
-three-axis only; it does not model feeds, tool holders, or machine collisions.
-Explicit output files are protected from overwrite unless `overwrite=True`.
+three-axis only. It does not model feeds, tool holders, or machine collisions.
+Explicit output files are protected from overwrite unless `overwrite=true`.
 On POSIX systems, new output files respect the process umask and are never
-world-writable; replacing an existing file preserves its permission bits.
+world-writable. Replacing an existing file preserves its permission bits.
 Replacement creates a new file and does not guarantee preservation of its
-previous owner, group, or access-control list; review those settings when they
+previous owner, group, or access-control list. Review those settings when they
 matter to your workflow.
+
 For secure staging, the POSIX output directory and its ancestors must be owned
 by the current user or root and must not be writable by other users unless the
 sticky bit is set. If needed, export to a private directory and copy the
 verified program to the destination.
+
 Split output is prepared before publication. Publication is not atomic as a
 group. If publication fails partway through, some files may already exist.
 Inspect the output directory before using any of the files.
 If a filesystem cannot publish a new file atomically without replacing an
 existing one, select another output location and copy the verified program.
 
-`cam_post_process(use_job_output=True)` writes the files where FreeCAD's Post
+With `use_job_output=true`, `cam_post_process` writes files where FreeCAD's Post
 Process command would, named by the job's output pattern
 (`Job.PostProcessorOutputFile`, e.g. `%D/%S-%t-%d.nc`). On FreeCAD 26.3+ a job
 with a machine (`Job.Machine`, a `.fcm` file in `CamAssets/Machines`) gets its
 post processor and options from the machine.
 
-Speeds and feeds (FreeCAD 26.3+): a tool bit can carry presets (cutting speed
+In FreeCAD 26.3+, a tool bit can carry presets (cutting speed
 and chipload per stock material and operation type, the tool editor's
 "Presets" tab). `cam_add_tool_controller` applies the preset matching the
 job's stock material (`cam_set_stock(material=...)`, choices in
 `cam_get_capabilities` `stock_materials`), as the tool controller's "Feeds
 and Speeds Wizard" does. `feeds_speeds="resolver"` also allows FreeCAD's
-fallback to the material's generic surface speed; `"none"` turns it off.
+fallback to the material's generic surface speed. `"none"` turns it off.
 
 `cam_add_operation` also creates Comment, Stop, Copy, Array and SimpleCopy
-(`source_operations=[...]`); `cam_add_dressup` also Boundary2, Mirror and
+(`source_operations=[...]`). `cam_add_dressup` supports Boundary2, Mirror and
 PlungeMilling (FreeCAD 26.3+, GUI only). LeadInOut, RampEntry, Dragknife,
 AxisMap and ZCorrect also require the GUI.
 
-FreeCAD versions: the CAM tools are tested with FreeCAD 1.0, 1.1, 26.3 and
+The CAM tools are tested with FreeCAD 1.0, 1.1, 26.3 and
 the weekly builds. FreeCAD 1.0 keeps tool bits as files, so it takes
-`tool={"shape": ...}` or `{"bit_file": ...}`; library bits and tool library
+`tool={"shape": ...}` or `{"bit_file": ...}`. Library bits and tool library
 import/export need FreeCAD 1.1+. Known FreeCAD bugs are reported in
-`known_freecad_issues` instead of being worked around: without the GUI,
+`known_freecad_issues`. Without the GUI,
 FreeCAD before 26.3 cannot add an operation to a job with several tool
 controllers (`tc-console-mode`), and FreeCAD 1.0 cannot create hole
 operations such as Drilling from a script (`hole-op-create`).
@@ -541,42 +512,45 @@ internal voids, tool holders or machine collisions. Verify the posted program
 separately before machining. Update the Robust MCP Bridge in FreeCAD's Addon
 Manager and restart FreeCAD to pick up changes to the simulation engine.
 
----
+## Macro tools
 
-## Macro Tools
+| Tool                         | Arguments                                                            | Flags          | Purpose                                                    |
+| ---------------------------- | -------------------------------------------------------------------- | -------------- | ---------------------------------------------------------- |
+| `list_macros`                | —                                                                    | —              | List names, paths, descriptions and system status.         |
+| `run_macro`                  | `macro_name: string`, `args?: object`                                | Optional       | Execute the locally captured version with named arguments. |
+| `create_macro`               | `name: string`, `code: string`, `description: string=""`             | Optional, File | Create a user macro with standard imports.                 |
+| `read_macro`                 | `macro_name: string`                                                 | File           | Read a user or system macro without running it.            |
+| `delete_macro`               | `macro_name: string`                                                 | File           | Delete a user macro. System macros are protected.          |
+| `create_macro_from_template` | `name: string`, `template: string="basic"`, `description: string=""` | Optional, File | Create a new macro from a predefined template.             |
 
-| Tool                         | Description                              |
-| ---------------------------- | ---------------------------------------- |
-| `list_macros`                | List available macros                    |
-| `run_macro`                  | Run a macro after local review           |
-| `create_macro`               | Create a new macro                       |
-| `read_macro`                 | Read macro source code                   |
-| `delete_macro`               | Delete a user macro                      |
-| `create_macro_from_template` | Create from predefined template          |
+Supply macro names without paths or the `.FCMacro` extension. Templates are
+`basic` (imports), `part` (Part operations), `sketch` (Sketcher),
+`gui` (dialog) and `selection` (selected objects).
 
----
+To develop a macro, ask your assistant to read and explain the existing
+version first. For example, ask it to inspect `ExportSTL` and propose a
+version that also exports STEP. Create a separately named copy and review
+the source and arguments before testing it on a disposable document. Check
+the console for errors. A new selection macro might compute a combined
+bounding box and add 5 mm of clearance on each side.
 
-## Utility Tools
+FreeCAD reviews a captured copy before execution by default. Unsupported
+connections return `ReviewUnavailable`. Saved approvals
+apply to a path and exact contents. Arguments and imported files can change.
+See [macro review and saved versions](security.md#macro-review-and-saved-versions)
+for local settings, timed bypasses and limitations.
 
-| Tool                       | Description                 |
-| -------------------------- | --------------------------- |
-| `undo`                     | Undo last operation         |
-| `redo`                     | Redo undone operation       |
-| `get_undo_redo_status`     | Get undo/redo availability  |
-| `recompute`                | Force recompute all objects |
-| `get_console_log`          | Get console log with levels |
-| `list_parts_library`       | List parts library          |
-| `insert_part_from_library` | Insert part from library    |
+## Utility tools
 
----
+| Tool                       | Arguments                                                                        | Flags | Purpose                                                 |
+| -------------------------- | -------------------------------------------------------------------------------- | ----- | ------------------------------------------------------- |
+| `undo`                     | `doc_name?: string`                                                              | —     | Undo the last operation.                                |
+| `redo`                     | `doc_name?: string`                                                              | —     | Redo the last undone operation.                         |
+| `get_undo_redo_status`     | `doc_name?: string`                                                              | —     | Get the current undo/redo status.                       |
+| `list_parts_library`       | —                                                                                | —     | List available parts from the FreeCAD parts library.    |
+| `insert_part_from_library` | `part_path: string`, `name?: string`, `position?: number[]`, `doc_name?: string` | File  | Insert a part from the parts library into the document. |
 
 ## Handling failures
-
-With server 0.8.2, handle both kinds of resource errors. In the Python SDK,
-catch `MCPError` for protocol errors from `read_resource()`. If the call returns
-JSON, also check for a nonempty `error` field before using the data. For example,
-`freecad://documents/{name}` returns a JSON error when the document is missing,
-as does `freecad://console` when console history is unavailable.
 
 For tool calls, check the result's `isError` flag (`is_error` in the Python
 SDK). For example, a missing sketch returns `Error executing tool get_sketch_info: Sketch
@@ -593,28 +567,3 @@ check the returned `success` and `error` fields.
 - **Unexpected failure** — Check the server logs. Ordinary tool failures omit
   Python traceback frames. Explicit code and macro execution tools can return
   diagnostic output, including local paths.
-
-## GUI vs Headless Mode
-
-When running in headless mode, GUI-only tools return structured errors instead of crashing:
-
-```json
-{
-  "success": false,
-  "error": "GUI not available - screenshots cannot be captured in headless mode"
-}
-```
-
-To check the current mode programmatically:
-
-```python
-result = await execute_python("_result_ = FreeCAD.GuiUp")
-is_gui_mode = result["result"]
-```
-
----
-
-## Next Steps
-
-- [MCP Tools Reference](../MCP_TOOLS_REFERENCE.md) - Detailed documentation with parameters and examples
-- [MCP Resources](resources.md) - Query FreeCAD state via MCP resources

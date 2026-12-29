@@ -1,17 +1,24 @@
 """FreeCAD Robust MCP prompts for common CAD tasks.
 
-This module provides reusable prompt templates that help Claude
-understand FreeCAD concepts and guide users through complex tasks.
-
-Prompt Categories:
-    - Design Workflows: Part design, sketching, modeling
-    - Export/Import: File format handling
-    - Analysis: Shape inspection, validation
-    - Macro Development: Scripting guidance
-    - Troubleshooting: Common issues and solutions
+MCP clients request these instructions for session setup, modeling,
+import, export, validation, macro development and troubleshooting.
+See docs/guide/resources.md for names and arguments.
 """
 
 from typing import Any
+
+_UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
+Only recorded document transactions can be undone. A failed operation may
+already have rolled back. Verify the latest change before undoing it.
+Undo cannot reverse file writes or other external effects."""
+
+_EXECUTION = """Check `tools/list` first. The server hides Python execution and macro
+creation and execution unless started with `FREECAD_ALLOW_UNSAFE_CODE=true`.
+Running code or macros requires a compatible GUI/socket bridge and local
+review by default. Code runs with the FreeCAD user's permissions."""
+
+_FILE_REVIEW = """Paths refer to the FreeCAD host. File review requires a compatible
+GUI/socket bridge by default. Check the target and any overwrite before approval."""
 
 
 def register_prompts(mcp: Any, get_bridge: Any) -> None:  # noqa: ARG001
@@ -23,7 +30,7 @@ def register_prompts(mcp: Any, get_bridge: Any) -> None:  # noqa: ARG001
             for interface consistency with other register functions).
     """
     # =========================================================================
-    # Session Initialization Prompt (RECOMMENDED: Auto-load on connection)
+    # Session initialization prompt
     # =========================================================================
 
     @mcp.prompt()
@@ -50,7 +57,7 @@ def register_prompts(mcp: Any, get_bridge: Any) -> None:  # noqa: ARG001
                 guidance = await mcp.get_prompt("freecad_startup")
                 print(guidance)  # Displays session initialization checklist
         """
-        return """# FreeCAD MCP Session Initialized
+        return f"""# FreeCAD MCP Session Initialized
 
 ## IMPORTANT: Read Before Starting
 
@@ -61,19 +68,18 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 ## Session Checklist (Do These First)
 
 1. **Verify connection**: Call `get_connection_status()` to confirm FreeCAD is responding
-2. **Check capabilities**: Read `freecad://best-practices` resource for detailed guidance
-3. **Check GUI mode**: Call `get_freecad_version()` - note `gui_available` field
-   - If `false`: Screenshot and visibility tools won't work (this is OK for modeling)
-
----
+2. Read `freecad://best-practices` for workflow guidance.
+3. Check `gui_available` in the connection status before requesting a view.
 
 ## Critical Rules
 
 ### Transaction Support (Undo/Redo)
-**ALL tool operations are wrapped in transactions** - every change can be undone:
-- Use `undo()` to revert any operation
-- Use `redo()` to redo after undo
-- Use `get_undo_redo_status()` to see available undo steps
+{_UNDO}
+
+### Optional tools and approvals
+{_EXECUTION}
+
+{_FILE_REVIEW}
 
 ### For Parametric Parts (PartDesign)
 ```
@@ -84,15 +90,9 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 ```
 
 ### For Error Prevention
-- **All operations support undo** - simply call `undo()` if something goes wrong
-- **Use safe_execute()** for risky operations - auto-undoes on failure
-- **Use validate_document()** to check all objects after complex operations
-
-### Version Compatibility
-The MCP tools automatically handle FreeCAD version differences (1.0 vs older).
-No special handling needed on your part.
-
----
+- Use internal object names returned by the tools. FreeCAD may append a suffix.
+- Check `validate_document()` after complex operations.
+- Check `get_freecad_version()` for version-dependent features.
 
 ## Quick Reference
 
@@ -100,29 +100,26 @@ No special handling needed on your part.
 |------|---------|
 | Create parametric part | `create_partdesign_body` → `create_sketch` → `pad_sketch` |
 | Simple primitive | `create_box`, `create_cylinder`, `create_sphere` |
-| Combine shapes | `boolean_operation(operation="fuse/cut/common")` or `fuse_all` |
+| Combine shapes | `boolean_operation(operation="cut", object1_name="Box", object2_name="Cylinder")` or `fuse_all` |
 | Add sketch constraints | `constrain_horizontal`, `constrain_distance`, etc. |
 | Check for errors | `validate_object` or `validate_document` |
 | Debug issues | `get_console_output(lines=50)` |
-| Undo any operation | `undo()` (all operations are undoable) |
-| Safe execution | `safe_execute(code="...", validate_after=True)` |
+| Check undo history | `get_undo_redo_status()` |
+| Optional reviewed Python | `safe_execute(code="...", validate_after=True)` |
 
 ---
 
 ## GUI-Only Tools (Skip in Headless Mode)
 
-These require `gui_available=true`:
-- `get_screenshot_image()`, `get_screenshot()`, `set_object_visibility()`, `set_object_color()`
-- Camera controls: `zoom_in()`, `zoom_out()`, `set_view_angle()`
+Skip screenshots, object display, selection, camera controls and workbench
+activation in headless sessions. A view command may succeed without changing
+the display. Check `cam_get_capabilities()` before using CAM.
 
-All other tools work in both GUI and headless modes.
-
----
-
-For detailed guidance on specific tasks, use the `freecad-guidance` prompt with:
+For detailed guidance, request the `freecad_guidance` prompt with:
 - `task_type="partdesign"` - Parametric modeling workflow
 - `task_type="sketching"` - 2D sketch creation
 - `task_type="boolean"` - Boolean operations
+- `task_type="export"` - File export
 - `task_type="cam"` - CAM jobs, toolpaths and G-code
 - `task_type="debugging"` - Troubleshooting
 - `task_type="validation"` - Checking model health
@@ -162,40 +159,30 @@ Or read the full `freecad://best-practices` resource for comprehensive documenta
                 guidance = await freecad_guidance(task_type="partdesign")
         """
         guidance = {
-            "general": """# FreeCAD AI Assistant Guidance
+            "general": f"""# FreeCAD AI Assistant Guidance
 
 ## Before Starting Any Task
 1. **Check connection**: Use `get_connection_status()` to verify FreeCAD connection
-2. **Check GUI**: Use `get_freecad_version()` - GUI features only work if gui_available=true
-3. **Check document**: Use `get_active_document()` or create one with `create_document()`
+2. Check `gui_available` in that response before using view, selection or workbench tools.
+3. Use `get_active_document()` or create one with `create_document(name="MyPart")`.
+4. Use `get_freecad_version()` to check version compatibility.
 
 ## Key Principles
-- **All Operations are Undoable**: Every tool operation is wrapped in a transaction
-- **Validate Early**: After any geometry creation, use `validate_object()` to check validity
-- **Use safe_execute()**: For risky operations with automatic rollback on failure
-- **Check Version Compatibility**: FreeCAD 1.x changed some APIs (see best-practices resource)
+- Check each new feature with `validate_object(object_name="Pad")`, using its actual name.
+- Check `validate_document()` for existing issues before a batch of edits.
+- When available, use `get_console_output()` to diagnose errors.
 
 ## Undo/Redo Support
-All tool operations support undo:
-- `undo()` - Reverts the last operation
-- `redo()` - Redoes after undo
-- `get_undo_redo_status()` - Shows available undo/redo steps
-- `undo_if_invalid()` - Checks and reverts if geometry is invalid
+{_UNDO}
 
-## Error Recovery
-- If something breaks: `undo()` reverts the last operation
-- For batch issues: `undo_if_invalid()` checks and reverts if needed
-- Always check `get_console_output()` for error messages
+## Optional tools
+{_EXECUTION}
 
-## GUI vs Headless
-These tools require GUI mode (fail gracefully in headless):
-- `get_screenshot_image()`, `get_screenshot()`, `set_object_visibility()`, `set_object_color()`
-- Camera controls: `zoom_in()`, `zoom_out()`, `set_camera_position()`
-All other tools work in both modes.""",
-            "partdesign": """# PartDesign Workflow Guidance
+{_FILE_REVIEW}""",
+            "partdesign": f"""# PartDesign Workflow Guidance
 
 ## Undo Support
-All PartDesign operations are wrapped in transactions - use `undo()` to revert any operation.
+{_UNDO}
 
 ## Critical Rules
 1. **Always create a Body first** - PartDesign features MUST be inside a Body
@@ -238,10 +225,10 @@ Use constraints to fully define sketches:
 - Using wrong plane name (must be exact: "XY_Plane" not "XY")
 - Not closing sketch contour (pad requires closed profile)
 - Not constraining sketches (use get_sketch_info to check degrees of freedom)""",
-            "sketching": """# Sketch Creation Guidance
+            "sketching": f"""# Sketch Creation Guidance
 
 ## Undo Support
-All sketch operations are wrapped in transactions - use `undo()` to revert any operation.
+{_UNDO}
 
 ## Basic Workflow
 1. Create sketch attached to plane or face
@@ -254,21 +241,21 @@ All sketch operations are wrapped in transactions - use `undo()` to revert any o
 - `add_sketch_circle(sketch_name, center_x, center_y, radius)`
 - `add_sketch_line(sketch_name, x1, y1, x2, y2)`
 - `add_sketch_arc(sketch_name, center_x, center_y, radius, start_angle, end_angle)`
-- `add_sketch_point(sketch_name, x, y)` - for hole placement
+- `add_sketch_point(sketch_name, x, y)` - reference location
 - `add_sketch_ellipse(sketch_name, center_x, center_y, major_radius, minor_radius)`
 - `add_sketch_arc_ellipse(sketch_name, center_x, center_y, major_angle, major_radius, minor_radius, start_angle, end_angle)`
-- `add_sketch_polygon(sketch_name, center_x, center_y, sides, radius)`
-- `add_sketch_slot(sketch_name, x1, y1, x2, y2, width)` - rounded rectangle
+- `add_sketch_polygon(sketch_name, center_x, center_y, radius, sides)`
+- `add_sketch_slot(sketch_name, center1_x, center1_y, center2_x, center2_y, radius)` - rounded rectangle
 - `add_sketch_bspline(sketch_name, points)` - smooth curve through points
 
 ## Constraint Tools
 - `constrain_horizontal(sketch_name, geometry_index)` - make line horizontal
 - `constrain_vertical(sketch_name, geometry_index)` - make line vertical
-- `constrain_distance(sketch_name, value, geo1, point1, ...)` - set distance
-- `constrain_radius(sketch_name, geometry_index, value)` - set radius
-- `constrain_coincident(sketch_name, geo1, point1, geo2, point2)` - join points
-- `constrain_parallel(sketch_name, geo1, geo2)` - make lines parallel
-- `constrain_perpendicular(sketch_name, geo1, geo2)` - make lines perpendicular
+- `constrain_distance(sketch_name, geometry1, distance, point1, geometry2, point2)` - set distance
+- `constrain_radius(sketch_name, geometry_index, radius)` - set radius
+- `constrain_coincident(sketch_name, geometry1, point1, geometry2, point2)` - join points
+- `constrain_parallel(sketch_name, geometry1, geometry2)` - make lines parallel
+- `constrain_perpendicular(sketch_name, geometry1, geometry2)` - make lines perpendicular
 - `get_sketch_info(sketch_name)` - check degrees of freedom
 
 ## Coordinate System
@@ -284,8 +271,9 @@ For Pad/Pocket operations, sketches must be closed:
 ## Tips
 - Start simple: rectangle or circle first
 - Build complex shapes with multiple sketch elements
-- Use `add_sketch_point` for hole features (then `create_hole`)
-- Use `get_sketch_info` to check if fully constrained (0 DOF)
+- For `create_hole`, use `add_sketch_circle` to locate hole centers on FreeCAD 1.0.2.
+  On newer versions check the Hole profile settings before using isolated points.
+- Recompute before reading `get_sketch_info`. Check `state`, `fully_constrained` and `dof` (may be null).
 - Use `toggle_construction` for reference geometry""",
             "boolean": """# Boolean Operations Guidance
 
@@ -298,14 +286,14 @@ For Pad/Pocket operations, sketches must be closed:
 ```
 boolean_operation(
     operation="fuse",  # or "cut" or "common"
-    object1="Box",     # Base shape
-    object2="Cylinder", # Tool shape
+    object1_name="Box",     # Base shape
+    object2_name="Cylinder", # Tool shape
     result_name="FusedShape"  # Optional result name
 )
 ```
 
 ## Prerequisites
-- Both shapes must be **solids** (not curves, meshes, or compounds)
+- Use valid overlapping solids for solid modeling. Convert meshes to shapes first.
 - Shapes should **overlap** for meaningful results
 - Both objects must have **valid geometry**
 
@@ -316,10 +304,10 @@ validate_object(object_name="Box")
 validate_object(object_name="Cylinder")
 
 # Perform operation
-boolean_operation(operation="fuse", object1="Box", object2="Cylinder")
+result = boolean_operation(operation="fuse", object1_name="Box", object2_name="Cylinder")
 
 # After boolean
-validate_object(object_name="Fused")  # Check result is valid
+validate_object(object_name=result["name"])  # Check result is valid
 ```
 
 ## Common Issues
@@ -329,34 +317,35 @@ validate_object(object_name="Fused")  # Check result is valid
 
 ## Recovery
 If boolean fails:
-1. `undo()` to revert
-2. Check source shapes with `validate_object()`
+1. Check the current state and `get_undo_redo_status()`. Failed transactions may already have rolled back.
+2. Check each source shape with `validate_object`
 3. Ensure shapes actually intersect
 4. Try simplifying geometry""",
-            "export": """# Export Operations Guidance
+            "export": f"""# Export Operations Guidance
 
 ## Available Formats
 | Format | Tool | Best For |
 |--------|------|----------|
-| STEP | `export_step()` | CAD interchange, precise geometry |
-| STL | `export_stl()` | 3D printing (mesh format) |
-| 3MF | `export_3mf()` | 3D printing with color/material |
-| OBJ | `export_obj()` | Graphics, rendering, games |
-| IGES | `export_iges()` | Legacy CAD systems |
+| STEP | `export_step` | CAD interchange, precise geometry |
+| STL | `export_stl` | 3D printing (mesh format) |
+| 3MF | `export_3mf` | 3D printing (mesh format) |
+| OBJ | `export_obj` | Graphics, rendering, games |
+| IGES | `export_iges` | Legacy CAD systems |
 
 ## Pre-Export Checklist
-1. `validate_document()` - Ensure all objects are valid
-2. `list_objects()` - Verify correct objects will export
-3. `recompute_document()` - Force update before export
+1. `recompute_document()` - Refresh the model
+2. `validate_document()` - Check for errors
+3. `list_objects()` - Verify internal names for export
 
 ## Export Tips
 - Specify `object_names` list to export specific objects
-- Omit `object_names` to export all visible objects
-- Use absolute paths for `file_path`
+- By default, GUI sessions export visible objects with shapes and headless
+  sessions export all objects with shapes. Select the final body explicitly.
+- Use an absolute `file_path`. {_FILE_REVIEW}
 
 ## Import Formats
-- `import_step()` - Preserves precise CAD geometry
-- `import_stl()` - Imports as mesh (may need conversion for CAD ops)
+- `import_step` - Preserves precise CAD geometry
+- `import_stl` - Imports as mesh (may need conversion for CAD ops)
 
 ## Common Issues
 - **Export fails**: Object has invalid shape
@@ -380,8 +369,9 @@ If boolean fails:
 7. `cam_inspect_job()` - check every path summary: warnings and notes
 8. `cam_check_job()` - FreeCAD's job check (missing feeds, speeds, ...)
 9. `cam_simulate()` - cut the stock, report gouges into the part
-10. `cam_post_process(use_job_output=True)`: folder and file names from the
-   job's output pattern, as FreeCAD's Post Process command. With a machine
+10. For file review use `cam_post_process(output_file="/path/to/job.nc", split_files=False)`.
+   Job-defined paths (`use_job_output=True`) and split files require the
+   server-side file review override. With a machine
    (FreeCAD 26.3+, Job.Machine) the machine sets post processor and
    options; otherwise pass a legacy `post_processor`.
 
@@ -421,10 +411,10 @@ If boolean fails:
 `cam_add_dressup` fails (and is undone) if FreeCAD leaves the dressed
 operation in the job, which would cut it twice. That is a FreeCAD bug,
 reported in `cam_get_capabilities()` under known_freecad_issues.""",
-            "debugging": """# Debugging Guidance
+            "debugging": f"""# Debugging Guidance
 
 ## First Steps
-1. `get_console_output(lines=50)` - Check for error messages
+1. `get_console_output(lines=50)` - Check for errors if console history is available
 2. `validate_document()` - Find all invalid objects
 3. `list_objects()` - See document structure
 
@@ -433,7 +423,7 @@ reported in `cam_get_capabilities()` under known_freecad_issues.""",
 inspect_object(object_name="ProblemObject")
 ```
 Check these fields:
-- `state`: Should be empty; "Error" or "Invalid" indicates problems
+- Check `state` from `validate_object(object_name="ProblemObject")` for "Error" or "Invalid"
 - `is_valid` in shape_info: Geometry validity
 - `type_id`: Ensure correct object type
 
@@ -447,7 +437,7 @@ Check these fields:
 ### Invalid Shape
 - Geometry computation failed
 - Check parent objects (sketch, body)
-- `undo()` and try simpler approach
+- Check the last recorded edit before considering undo
 
 ### Recompute Errors
 - Circular dependencies
@@ -455,84 +445,50 @@ Check these fields:
 - `recompute_document()` after fixing
 
 ## Recovery Steps
-1. `undo()` - Revert last operation
-2. `validate_document()` - Check what's broken
-3. Fix or delete problem objects
-4. `recompute_document()` - Refresh everything
+{_UNDO}
 
-## Using safe_execute
-For risky operations:
+Fix the affected inputs, then recompute and validate again.
+
+## Optional Python diagnostics
+{_EXECUTION}
+
+`safe_execute` can roll back its document transaction on validation failure.
+Inspect `success`, `execution_success` and `rolled_back` before retrying.""",
+            "validation": f"""# Validation Guidance
+
+## Check the document
+Use `validate_document()` before and after changes. Read `valid` and `summary`.
+- `total_objects` and `valid_objects` are counts.
+- `invalid_objects` lists objects with invalid or unreadable shapes.
+- `objects_with_errors` lists objects with Error or Invalid state flags.
+- Check `recompute_needed` and `objects_needing_recompute` separately.
+  A touched object can pass validation. Recompute and check again.
+
+## Check a feature
 ```
-safe_execute(
-    code="... risky Python code ...",
-    validate_after=True,
-    auto_undo_on_failure=True
-)
-```
-Automatically reverts if validation fails.""",
-            "validation": """# Validation Guidance
-
-## Transaction Support
-**All MCP tool operations are wrapped in transactions** - this means:
-- Every operation can be undone with `undo()`
-- Use `get_undo_redo_status()` to see available undo steps
-- Transaction names appear in FreeCAD's Edit > Undo menu
-
-## Validation Tools
-
-### validate_object(object_name, doc_name)
-Checks a single object:
-- `is_valid`: Shape geometry is valid
-- `has_shape`: Object has geometry
-- `state`: Error flags from FreeCAD
-- `error_messages`: Human-readable errors
-
-### validate_document(doc_name)
-Checks all objects in document:
-- `overall_valid`: True if ALL objects valid
-- `invalid_count`: Number of problem objects
-- `invalid_objects`: List of problem object names
-- `objects`: Detailed status of each object
-
-### undo_if_invalid(doc_name)
-Checks document and auto-undoes if problems:
-- Runs validation
-- If invalid objects found, calls undo()
-- Returns both validation and undo results
-
-### safe_execute(code, validate_after, auto_undo_on_failure)
-Protected code execution:
-- Wraps code in transaction
-- Validates result if validate_after=True
-- Auto-reverts if validation fails and auto_undo_on_failure=True
-
-## Validation Pattern
-After any operation:
-```
-# Option 1: Simple undo if something goes wrong
-create_box(length=10, width=10, height=10)
-# Oops, wrong size
-undo()  # Reverts the box creation
-
-# Option 2: Manual validation
 result = validate_object(object_name="NewFeature")
-if not result["is_valid"]:
-    undo()
-    # Try different approach
-
-# Option 3: Automatic protection
-safe_execute(
-    code="...",
-    validate_after=True,
-    auto_undo_on_failure=True
-)
+if not result["valid"]:
+    print(result["state"], result["error_messages"])
 ```
+Check `shape_valid`, `has_errors`, `recompute_needed` and `warnings`.
+An object without geometry can pass validation. For a solid, also inspect
+the expected volume and area.
 
-## What Gets Checked
-- Shape.isValid() - Geometry integrity
-- Object.State - FreeCAD error flags
-- Shape existence - Object has geometry
-- Recompute state - Object up to date""",
+## Recovery
+{_UNDO}
+
+`undo_if_invalid()` attempts to undo the last change if the document has
+errors, even if those errors predate the change. Check `was_valid`,
+`undone` and `validation_after`.
+
+## Optional Python execution
+{_EXECUTION}
+
+`safe_execute(code="...", validate_after=True, auto_undo_on_failure=True)`
+wraps code in a transaction and attempts rollback on execution or validation
+failure. Inspect `success`, `execution_error`, `validation` and `rolled_back`.
+If `execution_success` or `rolled_back` is null, the outcome is unknown.
+Inspect the document and any external effects before retrying.""",
         }
 
         return guidance.get(task_type, guidance["general"])
@@ -576,14 +532,14 @@ Create a PartDesign body to contain the parametric features:
 
 ### 3. Create Base Sketch
 Design the base profile:
-- Use `create_sketch` on the XY plane (or appropriate plane)
+- Pass the body name to `create_sketch(body_name="Body", plane="XY_Plane")`
 - Add geometry with `add_sketch_rectangle`, `add_sketch_circle`, etc.
 - Close the sketch when complete
 
 ### 4. Extrude the Base
 Create the base 3D shape:
 - Use `pad_sketch` to extrude the sketch
-- Specify length in {units}
+- Convert lengths from {units} to millimeters before calling the tool
 
 ### 5. Add Features
 Add additional features as needed:
@@ -594,11 +550,13 @@ Add additional features as needed:
 ### 6. Verify and Export
 When complete:
 - Use `inspect_object` to verify dimensions
-- Use `get_screenshot_image` to visualize the result
+- In GUI sessions use `get_screenshot_image` to visualize the result
 - Export with `export_step` or `export_stl` as needed
 
+{_FILE_REVIEW}
+
 ## Units
-All dimensions should be specified in **{units}**.
+Report dimensions in **{units}**. Numeric length inputs use millimeters.
 """
 
     @mcp.prompt()
@@ -615,28 +573,28 @@ All dimensions should be specified in **{units}**.
         Returns:
             Sketch creation guidance.
         """
+        if plane.upper() in {"XY", "XZ", "YZ"}:
+            plane = f"{plane.upper()}_Plane"
+        geometry = {
+            "rectangle": "Use `add_sketch_rectangle` with corner `x`, `y`, `width` and `height`.",
+            "circle": "Use `add_sketch_circle` with `center_x`, `center_y` and `radius`.",
+            "polygon": (
+                "Use `add_sketch_polygon` with `center_x`, `center_y`, `radius` and `sides` "
+                "for a regular polygon. Connect lines for an irregular polygon."
+            ),
+        }
         return f"""# FreeCAD Sketch Creation Guide
 
 ## Target Shape: {shape_type}
 ## Sketch Plane: {plane}
 
 ### Step 1: Create Sketch
-Use `create_sketch` with plane="{plane}" to start a new sketch.
+Create or reuse a PartDesign Body. Use its internal name in
+`create_sketch(body_name="Body", plane="{plane}")`.
 
 ### Step 2: Add Geometry
-
-{"#### Rectangle" if shape_type == "rectangle" else ""}
-{"Use `add_sketch_rectangle` with:" if shape_type == "rectangle" else ""}
-{"- x, y: Starting corner position" if shape_type == "rectangle" else ""}
-{"- width, height: Rectangle dimensions" if shape_type == "rectangle" else ""}
-
-{"#### Circle" if shape_type == "circle" else ""}
-{"Use `add_sketch_circle` with:" if shape_type == "circle" else ""}
-{"- x, y: Center position" if shape_type == "circle" else ""}
-{"- radius: Circle radius" if shape_type == "circle" else ""}
-
-{"#### Custom Polygon" if shape_type == "polygon" else ""}
-{"Use `execute_python` with Part.makePolygon() for custom shapes." if shape_type == "polygon" else ""}
+Pass the returned name as `sketch_name`.
+{geometry.get(shape_type.lower(), "Choose a geometry tool from tools/list.")}
 
 ### Step 3: Constrain the Sketch
 For a fully constrained sketch:
@@ -647,7 +605,7 @@ For a fully constrained sketch:
 The sketch can then be:
 - Padded (extruded) with `pad_sketch`
 - Pocketed (cut) with `pocket_sketch`
-- Revolved with `execute_python` using PartDesign Revolution
+- Revolved with `revolution_sketch`
 """
 
     @mcp.prompt()
@@ -667,8 +625,8 @@ Boolean operations combine two or more shapes into a new shape.
 Combines two shapes into one:
 ```
 boolean_operation(
-    object1="Box",
-    object2="Cylinder",
+    object1_name="Box",
+    object2_name="Cylinder",
     operation="fuse",
     result_name="FusedShape"
 )
@@ -678,8 +636,8 @@ boolean_operation(
 Removes the second shape from the first:
 ```
 boolean_operation(
-    object1="Box",
-    object2="Cylinder",
+    object1_name="Box",
+    object2_name="Cylinder",
     operation="cut",
     result_name="CutShape"
 )
@@ -689,8 +647,8 @@ boolean_operation(
 Keeps only the overlapping region:
 ```
 boolean_operation(
-    object1="Box",
-    object2="Cylinder",
+    object1_name="Box",
+    object2_name="Cylinder",
     operation="common",
     result_name="CommonShape"
 )
@@ -699,7 +657,7 @@ boolean_operation(
 ## Tips
 - Shapes must overlap for meaningful results
 - The original objects remain in the document
-- Use `set_object_visibility` to hide originals after operation
+- In GUI sessions use `set_object_visibility` to hide originals after operation
 - Recompute the document after boolean operations
 """
 
@@ -712,7 +670,7 @@ boolean_operation(
         """Guide for exporting FreeCAD models to various formats.
 
         Args:
-            target_format: Target export format (STEP, STL, OBJ, IGES).
+            target_format: Target export format (STEP, STL, 3MF, OBJ, IGES).
 
         Returns:
             Export guidance for the specified format.
@@ -732,12 +690,19 @@ boolean_operation(
                 "best_for": "3D printing, mesh-based workflows",
                 "params": "file_path, object_names (optional), mesh_tolerance (default 0.1)",
             },
+            "3MF": {
+                "tool": "export_3mf",
+                "extension": ".3mf",
+                "description": "3D Manufacturing Format",
+                "best_for": "3D printing",
+                "params": "file_path, object_names (optional), mesh_tolerance (default 0.1)",
+            },
             "OBJ": {
                 "tool": "export_obj",
                 "extension": ".obj",
                 "description": "Wavefront OBJ mesh format",
                 "best_for": "3D graphics, rendering, game engines",
-                "params": "file_path, object_names (optional)",
+                "params": "file_path, object_names (optional), mesh_tolerance (default 0.1)",
             },
             "IGES": {
                 "tool": "export_iges",
@@ -748,7 +713,9 @@ boolean_operation(
             },
         }
 
-        info = format_info.get(target_format.upper(), format_info["STEP"])
+        if target_format.upper() not in format_info:
+            return f"Choose a supported export format from {', '.join(format_info)}."
+        info = format_info[target_format.upper()]
 
         return f"""# FreeCAD Export Guide: {target_format.upper()}
 
@@ -758,6 +725,11 @@ boolean_operation(
 **Best for:** {info["best_for"]}
 
 ## Export Command
+{_FILE_REVIEW}
+
+Select the final body explicitly. Without `object_names`, the GUI exports
+visible objects with shapes and headless sessions export all objects with shapes.
+
 Use the `{info["tool"]}` tool with parameters:
 - {info["params"]}
 
@@ -765,15 +737,15 @@ Use the `{info["tool"]}` tool with parameters:
 ```python
 {info["tool"]}(
     file_path="/path/to/output{info["extension"]}",
-    object_names=["Part1", "Part2"]  # Optional: exports all if not specified
+    object_names=["Part1", "Part2"]
 )
 ```
 
 ## Pre-Export Checklist
-1. Verify all objects are visible with `list_objects`
-2. Check object validity with `inspect_object`
-3. Recompute document if needed: `recompute_document`
-4. Consider using `fit_all` and `get_screenshot_image` to verify visually
+1. Check internal names and the target document with `list_objects`.
+2. Recompute with `recompute_document`.
+3. Verify the selected shapes with `validate_object` and `inspect_object`.
+4. In GUI sessions use `fit_all` and `get_screenshot_image` for a visual check.
 
 ## Post-Export
 - Verify the exported file exists
@@ -804,7 +776,9 @@ Use the `{info["tool"]}` tool with parameters:
             },
         }
 
-        info = format_info.get(source_format.upper(), format_info["STEP"])
+        if source_format.upper() not in format_info:
+            return f"Choose a supported import format from {', '.join(format_info)}."
+        info = format_info[source_format.upper()]
 
         return f"""# FreeCAD Import Guide: {source_format.upper()}
 
@@ -814,6 +788,11 @@ Use the `{info["tool"]}` tool with parameters:
 **Notes:** {info["notes"]}
 
 ## Import Command
+{_FILE_REVIEW}
+
+Pass an existing `doc_name` or omit it to use the active document.
+FreeCAD creates a document if none is active and the name is omitted.
+
 Use the `{info["tool"]}` tool:
 ```python
 {info["tool"]}(
@@ -825,8 +804,8 @@ Use the `{info["tool"]}` tool:
 ## Post-Import Steps
 1. List imported objects: `list_objects`
 2. Inspect geometry: `inspect_object` on each object
-3. Adjust view: `fit_all` to see all imported geometry
-4. Take screenshot: `get_screenshot_image` to verify import
+3. In GUI sessions adjust the view with `fit_all` to see all imported geometry
+4. In GUI sessions take a screenshot with `get_screenshot_image` to verify import
 
 ## Common Issues
 - Large files may take time to process
@@ -845,17 +824,23 @@ Use the `{info["tool"]}` tool:
         Returns:
             Shape analysis guidance.
         """
-        return """# FreeCAD Shape Analysis Guide
+        return (
+            """# FreeCAD Shape Analysis Guide
 
 ## Quick Analysis
 Use `inspect_object` with `include_shape=True` to get:
 - Volume
 - Surface area
-- Bounding box
 - Vertex/edge/face counts
 - Validity status
 
+If `shape_info` is missing, check that the object has a readable shape.
+
 ## Detailed Analysis with Python
+
+"""
+            + _EXECUTION
+            + """
 
 ### Bounding Box
 ```python
@@ -901,11 +886,12 @@ shape = obj.Shape
 _result_ = {
     "is_valid": shape.isValid(),
     "is_closed": shape.isClosed() if hasattr(shape, 'isClosed') else None,
-    "has_shape": shape.ShapeType != "Compound" or len(shape.Solids) > 0
+    "is_null": shape.isNull()
 }
 ''')
 ```
 """
+        )
 
     @mcp.prompt()
     async def debug_model() -> str:
@@ -914,12 +900,20 @@ _result_ = {
         Returns:
             Model debugging guidance.
         """
-        return """# FreeCAD Model Debugging Guide
+        return (
+            """# FreeCAD Model Debugging Guide
+
+Start with `validate_document`, `validate_object` and `get_sketch_info`.
+The Python examples below are optional diagnostics.
+
+"""
+            + _EXECUTION
+            + """
 
 ## Common Issues and Solutions
 
 ### 1. Recompute Errors
-**Symptom:** Objects show error state, model doesn't update
+**Symptom:** Objects show error state, model remains stale
 **Solution:**
 ```python
 recompute_document()  # Force full recompute
@@ -955,27 +949,28 @@ _result_ = {
 ```
 
 ### 4. Object Dependencies
-**Symptom:** Can't delete object, unexpected behavior
+**Symptom:** An object cannot be removed or behaves unexpectedly
 **Check dependencies:**
 ```python
 inspect_object("ObjectName")  # Check children and parents
 ```
 
-### 5. View Not Updating
+### 5. View Not Updating (GUI only)
 **Symptom:** Display doesn't match model
 **Solution:**
 ```python
 fit_all()  # Reset view
-get_screenshot()  # Force view update
+get_screenshot()  # Inspect the current model
 ```
 
 ## Diagnostic Workflow
-1. `list_objects` - See all objects and their states
+1. `list_objects` - Check object names, types and visibility
 2. `inspect_object` on problematic objects
 3. `get_console_output` - Check for error messages
-4. `recompute_document` - Force update
-5. `get_screenshot_image` - Visual verification
+4. `recompute_document` - Refresh the model
+5. `get_screenshot_image` - Visual verification in GUI sessions
 """
+        )
 
     # =========================================================================
     # Macro Development Prompts
@@ -988,7 +983,14 @@ get_screenshot()  # Force view update
         Returns:
             Macro development guidance.
         """
-        return """# FreeCAD Macro Development Guide
+        return f"""# FreeCAD Macro Development Guide
+
+{_EXECUTION}
+
+{_FILE_REVIEW}
+
+Use a macro name without a directory or `.FCMacro` extension. Start with
+`list_macros` and inspect existing code using `read_macro`.
 
 ## Macro Structure
 A FreeCAD macro is a Python script that automates tasks.
@@ -1000,7 +1002,6 @@ A FreeCAD macro is a Python script that automates tasks.
 # Description: What the macro does
 
 import FreeCAD
-import FreeCADGui
 
 def main():
     # Get active document
@@ -1031,8 +1032,8 @@ create_macro(
 Or use a template:
 ```python
 create_macro_from_template(
-    template_name="part",  # basic, part, sketch, gui, selection
-    macro_name="MyPartMacro"
+    name="MyPartMacro",
+    template="part"
 )
 ```
 
@@ -1044,8 +1045,10 @@ create_macro_from_template(
 - **selection**: Working with selected objects
 
 ## Running Macros
+Review the captured source and any arguments before running a macro.
+Saved approvals cover a path and exact contents. Arguments and dependencies may change.
 ```python
-run_macro("MacroName")
+run_macro(macro_name="MyPartMacro")
 ```
 
 ## Best Practices
@@ -1063,7 +1066,11 @@ run_macro("MacroName")
         Returns:
             Python API reference.
         """
-        return """# FreeCAD Python API Quick Reference
+        return f"""# FreeCAD Python API Quick Reference
+
+These are Python fragments for use inside FreeCAD. For MCP execution:
+
+{_EXECUTION}
 
 ## Document Operations
 ```python
@@ -1123,14 +1130,13 @@ import Sketcher
 
 # Create sketch
 sketch = doc.addObject("Sketcher::SketchObject", "Sketch")
-sketch.MapMode = "FlatFace"
 
 # Add geometry
 sketch.addGeometry(Part.LineSegment(p1, p2))
 sketch.addGeometry(Part.Circle(center, normal, radius))
 
 # Add constraints
-sketch.addConstraint(Sketcher.Constraint("Coincident", 0, 1, 1, 2))
+sketch.addConstraint(Sketcher.Constraint("Coincident", 0, 1, 1, 3))
 sketch.addConstraint(Sketcher.Constraint("Horizontal", 0))
 ```
 
@@ -1145,7 +1151,7 @@ view.fitAll()
 view.saveImage("/path/to/image.png", 800, 600)
 
 # Object visibility
-obj.ViewObject.Visibility = True/False
+obj.ViewObject.Visibility = True
 obj.ViewObject.ShapeColor = (r, g, b)  # 0.0-1.0
 ```
 
@@ -1176,13 +1182,14 @@ p.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 45)
         Returns:
             Troubleshooting guidance.
         """
-        return """# FreeCAD Robust MCP Troubleshooting Guide
+        return (
+            """# FreeCAD Robust MCP Troubleshooting Guide
 
 ## Connection Issues
 
 ### Cannot Connect to FreeCAD
 1. Verify FreeCAD is running (for socket/xmlrpc modes)
-2. Check the MCP plugin is started in FreeCAD
+2. Check pairing and start the Robust MCP Bridge in FreeCAD
 3. Verify port numbers match (default: 9876 socket, 9875 xmlrpc)
 
 **Check status:**
@@ -1197,8 +1204,13 @@ get_connection_status()
 
 ## Execution Issues
 
+"""
+            + _EXECUTION
+            + """
+
 ### Code Execution Timeout
-- Increase timeout_ms parameter
+- Check the document and any output files before retrying. Work may have started.
+- For `execute_python`, `timeout_ms` accepts 1,000 to 600,000 milliseconds.
 - Break complex operations into smaller steps
 - Check for infinite loops in code
 
@@ -1220,7 +1232,7 @@ except Exception as e:
 ## GUI Issues
 
 ### Screenshots Fail
-- Ensure GUI mode is available: `get_freecad_version()`
+- Check `gui_available` in `get_connection_status()`
 - Check for active document and view
 - Verify view type supports screenshots
 
@@ -1238,12 +1250,16 @@ fit_all()
 - Try with simpler geometry first
 
 ### Export Fails
+"""
+            + _FILE_REVIEW
+            + """
 - Verify objects have valid shapes
 - Check file path is writable
 - Ensure correct format for geometry type
 
 ## Getting Help
-1. Check console output: `get_console_output()`
-2. Inspect problematic objects: `inspect_object()`
+1. Check `get_console_output()` where console history is available
+2. Inspect problematic objects with `inspect_object(object_name="ProblemObject")`
 3. Verify document state: `list_documents()`, `list_objects()`
 """
+        )

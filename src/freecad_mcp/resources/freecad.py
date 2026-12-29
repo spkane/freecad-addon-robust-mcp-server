@@ -1,22 +1,9 @@
 """FreeCAD Robust MCP resources for exposing FreeCAD state.
 
-This module provides MCP resources that expose FreeCAD's current state
-as read-only data. Resources are URI-addressable data that Claude can
-access to understand the current FreeCAD environment.
-
-Resource URIs:
-    - freecad://capabilities - Complete list of all available tools/resources
-    - freecad://version - FreeCAD version information
-    - freecad://status - Connection and runtime status
-    - freecad://documents - List of open documents
-    - freecad://documents/{name} - Single document details
-    - freecad://documents/{name}/objects - Objects in a document
-    - freecad://objects/{doc_name}/{obj_name} - Object details
-    - freecad://active-document - Currently active document
-    - freecad://workbenches - Available workbenches
-    - freecad://workbenches/active - Currently active workbench
-    - freecad://macros - Available macros
-    - freecad://console - Recent console output
+Resources expose read-only FreeCAD state and session guidance. The
+freecad://capabilities catalog includes optional tools. Use tools/list
+for the current registrations and docs/guide/resources.md for the URI
+templates, response fields and prompt arguments.
 """
 
 import json
@@ -346,9 +333,9 @@ def register_resources(mcp: Any, get_bridge: Any) -> None:
                     "description": "Always validate objects after creation or modification",
                     "pattern": """After any operation that creates or modifies geometry:
 1. Call validate_object(object_name) to check shape validity
-2. Check the 'is_valid' field in the response
-3. If invalid, use undo() to revert and try a different approach
-4. For complex operations, use safe_execute() which auto-validates""",
+2. Check the 'valid' field and any errors in the response
+3. If invalid, stop and inspect the operation and available undo steps
+4. Check dimensions separately, even for a valid shape""",
                     "tools": ["validate_object", "validate_document", "safe_execute"],
                 },
                 "partdesign_workflow": {
@@ -374,31 +361,17 @@ Example sequence:
                     ],
                 },
                 "transaction_safety": {
-                    "description": "All tool operations support undo/redo",
-                    "pattern": """IMPORTANT: All MCP tool operations are wrapped in FreeCAD transactions,
-meaning every operation can be undone with the undo() tool.
+                    "description": "Check the document's undo history before reverting changes",
+                    "pattern": """Save a copy before risky edits. For document changes:
+1. Check get_undo_redo_status() and confirm which operation would be undone.
+2. Use undo() or redo() only for the intended transaction and validate again.
+3. undo_if_invalid() can undo the latest operation for an existing error.
+4. File writes and external effects cannot be reversed by a document undo.
 
-Built-in transaction support:
-1. Every tool that modifies the document opens a transaction
-2. Operations can be undone with undo() and redone with redo()
-3. Transaction names appear in FreeCAD's undo history
-
-For complex or risky operations:
-1. Use safe_execute() for automatic validation + rollback
-2. If validation fails after execution, it automatically undoes
-3. Use undo_if_invalid() to check and undo in one call
-4. Check get_undo_redo_status() to see available undo steps
-
-Example - automatic rollback on failure:
-safe_execute(
-    code="... complex operation ...",
-    validate_after=True,
-    auto_undo_on_failure=True
-)
-
-Example - manual undo:
-create_box(length=10, width=10, height=10)  # Can be undone
-undo()  # Reverts the box creation""",
+Optional Python and macro tools require FREECAD_ALLOW_UNSAFE_CODE=true.
+Code review requires a socket connection to the FreeCAD GUI by default.
+safe_execute(code=..., validate_after=True, auto_undo_on_failure=True)
+can attempt recovery. Check its result and inspect the document afterward.""",
                     "tools": [
                         "safe_execute",
                         "undo",
@@ -432,7 +405,7 @@ sketch.MapMode = 'FlatFace'""",
             },
             "gui_vs_headless": {
                 "description": "Understanding GUI mode limitations",
-                "check_gui": "Use get_freecad_version() - check 'gui_available' field",
+                "check_gui": "Use get_connection_status() and check 'gui_available' field",
                 "gui_only_features": [
                     "get_screenshot() - capturing views",
                     "set_object_visibility() - show/hide objects",
@@ -441,18 +414,13 @@ sketch.MapMode = 'FlatFace'""",
                     "Camera controls (zoom, view angles)",
                 ],
                 "headless_safe_features": [
-                    "All document operations",
-                    "All object creation/modification",
-                    "All export/import operations",
+                    "Create and inspect in-memory documents",
+                    "Build primitives and PartDesign features",
                     "Validation and inspection",
-                    "Python code execution",
                 ],
-                "graceful_degradation": """GUI tools return structured errors in headless mode:
-{
-    "success": false,
-    "error": "GUI not available - ... cannot be set in headless mode"
-}
-Check for this pattern and handle gracefully.""",
+                "graceful_degradation": """GUI tools may fail or have no effect in a headless session.
+Default local review of supported files and optional code needs the GUI
+socket bridge. Check tool availability and review settings before use.""",
             },
             "common_pitfalls": {
                 "standalone_features": {
@@ -463,8 +431,8 @@ Check for this pattern and handle gracefully.""",
                 "unconstrained_sketches": {
                     "problem": "Sketches with free degrees of freedom",
                     "symptom": "Geometry moves unexpectedly on recompute",
-                    "solution": """Add constraints or use the construction mode.
-Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
+                    "solution": """Constrain the intended size and position. Recompute and check
+get_sketch_info() for dof and state. A null dof means the count is unavailable.""",
                 },
                 "invalid_booleans": {
                     "problem": "Boolean operations on non-overlapping shapes",
@@ -478,9 +446,9 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                     "problem": "Operations require specific shape types",
                     "symptom": "Error about wrong shape type",
                     "examples": {
-                        "fillet_edges": "Requires solid shape, not mesh or compound",
-                        "export_stl": "Works with any shape but quality depends on tessellation",
-                        "boolean_operation": "Requires solid shapes, not curves or faces",
+                        "fillet_edges": "Select edges on the current feature and check the result",
+                        "export_stl": "Export a valid shape and verify mesh tolerance",
+                        "boolean_operation": "For a through cut, verify that the cutter crosses the solid",
                     },
                 },
                 "document_state": {
@@ -509,38 +477,39 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                     "steps": [
                         "1. open_document(path='...')",
                         "2. list_objects() to see what exists",
-                        "3. inspect_object(name='...') for details",
-                        "4. Use safe_execute() for modifications",
-                        "5. validate_document() after changes",
-                        "6. save_document()",
+                        "3. inspect_object(object_name='...') for details",
+                        "4. Use edit_object() for property changes and recompute",
+                        "5. Read back each requested property with inspect_object(), even after failure",
+                        "6. Verify the values and validate_document() before saving",
+                        "7. save_document()",
                     ],
                 },
                 "debugging_issues": {
                     "steps": [
                         "1. get_console_output(lines=50) for error messages",
                         "2. validate_document() to find invalid objects",
-                        "3. inspect_object() on problem objects",
-                        "4. Check object State - look for 'Error' entries",
-                        "5. Use undo() to revert to known good state",
+                        "3. inspect_object(object_name='...') for properties and dependencies",
+                        "4. Check state and error_messages from validate_object(object_name='...')",
+                        "5. Verify the latest undo step before reverting it",
                         "6. recompute_document() to refresh all objects",
                     ],
                 },
                 "safe_experimentation": {
                     "description": "When trying operations that might fail",
                     "steps": [
-                        "1. save_document() first (backup)",
-                        "2. Use safe_execute() with validate_after=True",
-                        "3. If failed, operation auto-reverts",
-                        "4. Or use get_undo_redo_status() before, undo() after",
+                        "1. save_document() with a new path to preserve the original",
+                        "2. Record get_undo_redo_status() before making a change",
+                        "3. Recompute and validate after the operation",
+                        "4. Verify the affected transaction before any undo",
                     ],
                 },
             },
             "error_recovery": {
                 "invalid_geometry": {
-                    "detection": "validate_object() returns is_valid=false",
+                    "detection": "validate_object() returns valid=false",
                     "recovery": [
-                        "1. undo() to revert last operation",
-                        "2. Try different parameters (larger fillet radius, etc.)",
+                        "1. Check what undo() would revert before using it",
+                        "2. Try different parameters (smaller fillet radius, etc.)",
                         "3. Simplify the operation (fewer features at once)",
                         "4. Check source sketch is closed and valid",
                     ],
@@ -548,7 +517,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 "recompute_failure": {
                     "detection": "object State contains 'Error' or 'Invalid'",
                     "recovery": [
-                        "1. inspect_object() to see error details",
+                        "1. validate_object(object_name='...') to see error details",
                         "2. Check parent objects are valid",
                         "3. May need to delete and recreate feature",
                         "4. recompute_document() after fixes",
@@ -567,7 +536,10 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
             },
             "performance_tips": {
                 "minimize_recomputes": "Group multiple changes, recompute once at end",
-                "batch_operations": "Use execute_python for multiple related operations",
+                "batch_operations": (
+                    "Read back every edit_object change. Unknown properties can be "
+                    "skipped and a later failure can leave earlier assignments in place."
+                ),
                 "use_validate_document": "Check all objects at once vs individual validate_object calls",
                 "incremental_building": "Build complex models step-by-step, validating each step",
             },
@@ -578,9 +550,8 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
     async def resource_capabilities() -> str:
         """Get comprehensive list of all MCP capabilities.
 
-        This resource provides a complete catalog of all available tools,
-        resources, and prompts. Use this to discover what functionality
-        is available when working with the FreeCAD Robust MCP Server.
+        This static catalog includes optional tools. Query tools/list for the
+        current session's registrations and full argument schemas.
 
         Returns:
             JSON string containing:
@@ -590,7 +561,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 - examples: Common usage patterns
         """
         capabilities = {
-            "description": "FreeCAD Robust MCP Server - Control FreeCAD via Model Context Protocol",
+            "description": "FreeCAD Robust MCP Server catalog including optional tools. Use tools/list for enabled tools and complete argument schemas.",
             "tools": {
                 "execution": {
                     "description": "Execute Python code and access console",
@@ -669,7 +640,6 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 },
                 "objects": {
                     "description": "Object creation and manipulation",
-                    "note": "All operations are wrapped in transactions for undo support",
                     "tools": [
                         {
                             "name": "list_objects",
@@ -746,17 +716,27 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "create_prism",
                             "description": "Create Part::Prism (extruded polygon)",
-                            "key_params": ["polygon", "height"],
+                            "key_params": [
+                                "polygon_sides",
+                                "circumradius",
+                                "height",
+                                "name",
+                            ],
                         },
                         {
                             "name": "create_regular_polygon",
                             "description": "Create regular polygon face",
-                            "key_params": ["num_sides", "radius"],
+                            "key_params": ["polygon_sides", "circumradius", "name"],
                         },
                         {
                             "name": "boolean_operation",
                             "description": "Union, cut, or intersection of two shapes",
-                            "key_params": ["operation", "object1", "object2"],
+                            "key_params": [
+                                "operation",
+                                "object1_name",
+                                "object2_name",
+                                "result_name",
+                            ],
                         },
                         {
                             "name": "fuse_all",
@@ -771,7 +751,12 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "shell_object",
                             "description": "Create hollow shell from solid",
-                            "key_params": ["object_name", "thickness", "faces"],
+                            "key_params": [
+                                "object_name",
+                                "thickness",
+                                "faces_to_remove",
+                                "result_name",
+                            ],
                         },
                         {
                             "name": "offset_3d",
@@ -781,7 +766,12 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "slice_shape",
                             "description": "Slice object with a plane",
-                            "key_params": ["object_name", "plane"],
+                            "key_params": [
+                                "object_name",
+                                "plane_point",
+                                "plane_normal",
+                                "result_name",
+                            ],
                         },
                         {
                             "name": "section_shape",
@@ -801,32 +791,50 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "make_wire",
                             "description": "Create wire from edges/curves",
-                            "key_params": ["object_names"],
+                            "key_params": ["points", "closed", "name"],
                         },
                         {
                             "name": "make_face",
                             "description": "Create face from wire",
-                            "key_params": ["wire_name"],
+                            "key_params": ["object_name", "result_name"],
                         },
                         {
                             "name": "extrude_shape",
                             "description": "Extrude shape along vector",
-                            "key_params": ["object_name", "direction", "length"],
+                            "key_params": ["object_name", "direction", "result_name"],
                         },
                         {
                             "name": "revolve_shape",
                             "description": "Revolve shape around axis",
-                            "key_params": ["object_name", "axis", "angle"],
+                            "key_params": [
+                                "object_name",
+                                "axis_point",
+                                "axis_direction",
+                                "angle",
+                                "result_name",
+                            ],
                         },
                         {
                             "name": "part_loft",
                             "description": "Create Part loft between shapes",
-                            "key_params": ["object_names", "solid"],
+                            "key_params": [
+                                "profile_names",
+                                "solid",
+                                "ruled",
+                                "closed",
+                                "result_name",
+                            ],
                         },
                         {
                             "name": "part_sweep",
                             "description": "Sweep profile along path",
-                            "key_params": ["profile_name", "path_name"],
+                            "key_params": [
+                                "profile_name",
+                                "spine_name",
+                                "solid",
+                                "frenet",
+                                "result_name",
+                            ],
                         },
                         {
                             "name": "edit_object",
@@ -841,12 +849,12 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "set_placement",
                             "description": "Set object position and rotation",
-                            "key_params": ["object_name", "x", "y", "z"],
+                            "key_params": ["object_name", "position", "rotation"],
                         },
                         {
                             "name": "scale_object",
                             "description": "Scale an object by a factor",
-                            "key_params": ["object_name", "scale_factor"],
+                            "key_params": ["object_name", "scale", "result_name"],
                         },
                         {
                             "name": "rotate_object",
@@ -887,7 +895,6 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 },
                 "partdesign": {
                     "description": "Parametric modeling with PartDesign workbench",
-                    "note": "All operations are wrapped in transactions for undo support",
                     "tools": [
                         {
                             "name": "create_partdesign_body",
@@ -907,7 +914,12 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "add_sketch_circle",
                             "description": "Add circle to sketch",
-                            "key_params": ["sketch_name", "x", "y", "radius"],
+                            "key_params": [
+                                "sketch_name",
+                                "center_x",
+                                "center_y",
+                                "radius",
+                            ],
                         },
                         {
                             "name": "add_sketch_line",
@@ -922,11 +934,13 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                                 "center_x",
                                 "center_y",
                                 "radius",
+                                "start_angle",
+                                "end_angle",
                             ],
                         },
                         {
                             "name": "add_sketch_point",
-                            "description": "Add point to sketch (for holes)",
+                            "description": "Add a reference point to a sketch",
                             "key_params": ["sketch_name", "x", "y"],
                         },
                         {
@@ -970,11 +984,11 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                             "description": "Add slot (rounded rectangle) to sketch",
                             "key_params": [
                                 "sketch_name",
-                                "x1",
-                                "y1",
-                                "x2",
-                                "y2",
-                                "width",
+                                "center1_x",
+                                "center1_y",
+                                "center2_x",
+                                "center2_y",
+                                "radius",
                             ],
                         },
                         {
@@ -1024,7 +1038,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         },
                         {
                             "name": "create_hole",
-                            "description": "Create parametric hole feature",
+                            "description": "Create a Hole feature. Use sketch circles for FreeCAD 1.0.2.",
                             "key_params": ["sketch_name", "diameter", "depth"],
                         },
                         {
@@ -1054,7 +1068,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "create_datum_plane",
                             "description": "Create reference plane for sketches",
-                            "key_params": ["body_name", "offset", "plane"],
+                            "key_params": ["body_name", "offset", "base_plane", "name"],
                         },
                         {
                             "name": "create_datum_line",
@@ -1070,7 +1084,6 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 },
                 "patterns": {
                     "description": "Pattern and transform features",
-                    "note": "All operations are wrapped in transactions for undo support",
                     "tools": [
                         {
                             "name": "linear_pattern",
@@ -1101,7 +1114,6 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 },
                 "spreadsheet": {
                     "description": "Spreadsheet workbench for parametric design",
-                    "note": "All mutating operations are wrapped in transactions for undo support",
                     "tools": [
                         {
                             "name": "spreadsheet_create",
@@ -1166,7 +1178,6 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 },
                 "draft": {
                     "description": "Draft workbench - ShapeString for 3D text",
-                    "note": "All mutating operations are wrapped in transactions for undo support",
                     "tools": [
                         {
                             "name": "draft_shapestring",
@@ -1208,12 +1219,19 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                 },
                 "sketcher_constraints": {
                     "description": "Sketcher constraint tools for fully defining geometry",
-                    "note": "All operations are wrapped in transactions for undo support",
                     "tools": [
                         {
                             "name": "add_sketch_constraint",
                             "description": "Add generic constraint (flexible API)",
-                            "key_params": ["sketch_name", "constraint_type", "params"],
+                            "key_params": [
+                                "sketch_name",
+                                "constraint_type",
+                                "geometry1",
+                                "point1",
+                                "geometry2",
+                                "point2",
+                                "value",
+                            ],
                         },
                         {
                             "name": "constrain_horizontal",
@@ -1230,56 +1248,78 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                             "description": "Make two points coincident",
                             "key_params": [
                                 "sketch_name",
-                                "geo1",
+                                "geometry1",
                                 "point1",
-                                "geo2",
+                                "geometry2",
                                 "point2",
                             ],
                         },
                         {
                             "name": "constrain_parallel",
                             "description": "Make lines parallel",
-                            "key_params": ["sketch_name", "geo1", "geo2"],
+                            "key_params": ["sketch_name", "geometry1", "geometry2"],
                         },
                         {
                             "name": "constrain_perpendicular",
                             "description": "Make lines perpendicular",
-                            "key_params": ["sketch_name", "geo1", "geo2"],
+                            "key_params": ["sketch_name", "geometry1", "geometry2"],
                         },
                         {
                             "name": "constrain_tangent",
                             "description": "Make curves tangent",
-                            "key_params": ["sketch_name", "geo1", "geo2"],
+                            "key_params": ["sketch_name", "geometry1", "geometry2"],
                         },
                         {
                             "name": "constrain_equal",
                             "description": "Make lengths/radii equal",
-                            "key_params": ["sketch_name", "geo1", "geo2"],
+                            "key_params": ["sketch_name", "geometry1", "geometry2"],
                         },
                         {
                             "name": "constrain_distance",
                             "description": "Set distance between elements",
-                            "key_params": ["sketch_name", "value", "geo1", "point1"],
+                            "key_params": [
+                                "sketch_name",
+                                "geometry1",
+                                "distance",
+                                "point1",
+                                "geometry2",
+                                "point2",
+                            ],
                         },
                         {
                             "name": "constrain_distance_x",
                             "description": "Set horizontal distance",
-                            "key_params": ["sketch_name", "value", "geo1", "point1"],
+                            "key_params": [
+                                "sketch_name",
+                                "geometry",
+                                "point",
+                                "distance",
+                            ],
                         },
                         {
                             "name": "constrain_distance_y",
                             "description": "Set vertical distance",
-                            "key_params": ["sketch_name", "value", "geo1", "point1"],
+                            "key_params": [
+                                "sketch_name",
+                                "geometry",
+                                "point",
+                                "distance",
+                            ],
                         },
                         {
                             "name": "constrain_radius",
                             "description": "Set circle/arc radius",
-                            "key_params": ["sketch_name", "geometry_index", "value"],
+                            "key_params": ["sketch_name", "geometry_index", "radius"],
                         },
                         {
                             "name": "constrain_angle",
                             "description": "Set angle between lines",
-                            "key_params": ["sketch_name", "geo1", "geo2", "angle"],
+                            "key_params": [
+                                "sketch_name",
+                                "geometry1",
+                                "angle",
+                                "geometry2",
+                            ],
                         },
                         {
                             "name": "constrain_fix",
@@ -1336,7 +1376,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "set_view_angle",
                             "description": "Set camera to standard views",
-                            "key_params": ["angle"],
+                            "key_params": ["view_angle"],
                         },
                         {
                             "name": "fit_all",
@@ -1356,7 +1396,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "set_camera_position",
                             "description": "Set exact camera position and orientation",
-                            "key_params": ["position", "direction", "up_vector"],
+                            "key_params": ["position", "look_at"],
                         },
                         {
                             "name": "set_object_visibility",
@@ -1371,7 +1411,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "set_object_color",
                             "description": "Change object color (GUI only)",
-                            "key_params": ["object_name", "r", "g", "b"],
+                            "key_params": ["object_name", "color"],
                         },
                         {
                             "name": "list_workbenches",
@@ -1624,7 +1664,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "create_macro",
                             "description": "Create new macro",
-                            "key_params": ["macro_name", "code"],
+                            "key_params": ["name", "code", "description"],
                         },
                         {
                             "name": "read_macro",
@@ -1639,7 +1679,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         {
                             "name": "create_macro_from_template",
                             "description": "Create macro from predefined template",
-                            "key_params": ["macro_name", "template_name"],
+                            "key_params": ["name", "template", "description"],
                         },
                     ],
                 },
@@ -1673,12 +1713,12 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                         },
                         {
                             "name": "undo_if_invalid",
-                            "description": "Check last operation and undo if it created invalid geometry",
+                            "description": "Check the document and attempt an undo if invalid",
                             "key_params": ["doc_name"],
                         },
                         {
                             "name": "safe_execute",
-                            "description": "Execute Python code with automatic rollback on failure",
+                            "description": "Run optional reviewed Python with validation and an undo attempt on failure",
                             "key_params": ["code", "doc_name"],
                         },
                     ],
@@ -1687,7 +1727,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
             "resources": [
                 {
                     "uri": "freecad://capabilities",
-                    "description": "This resource - lists all available capabilities",
+                    "description": "Full catalog including optional tools",
                 },
                 {
                     "uri": "freecad://best-practices",
@@ -1740,53 +1780,53 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
             ],
             "prompts": [
                 {
-                    "name": "freecad-startup",
-                    "description": "★ RECOMMENDED: Auto-load on connection - Essential startup guidance and session checklist",
+                    "name": "freecad_startup",
+                    "description": "Request startup guidance and a session checklist",
                     "key_params": [],
                 },
                 {
-                    "name": "freecad-guidance",
+                    "name": "freecad_guidance",
                     "description": "Task-specific AI guidance (general, partdesign, sketching, boolean, export, cam, debugging, validation)",
                     "key_params": ["task_type"],
                 },
                 {
-                    "name": "design-part",
+                    "name": "design_part",
                     "description": "Guided workflow for designing parametric parts",
                     "key_params": ["description", "units"],
                 },
                 {
-                    "name": "create-sketch-guide",
+                    "name": "create_sketch_guide",
                     "description": "Guide for creating 2D sketches",
                     "key_params": ["shape_type", "plane"],
                 },
                 {
-                    "name": "boolean-operations-guide",
+                    "name": "boolean_operations_guide",
                     "description": "Guide for boolean operations (fuse, cut, common)",
                 },
                 {
-                    "name": "export-guide",
-                    "description": "Guide for exporting models (STEP, STL, OBJ, IGES)",
+                    "name": "export_guide",
+                    "description": "Guide for exporting models (STEP, STL, 3MF, OBJ, IGES)",
                     "key_params": ["target_format"],
                 },
                 {
-                    "name": "import-guide",
+                    "name": "import_guide",
                     "description": "Guide for importing files",
                     "key_params": ["source_format"],
                 },
                 {
-                    "name": "analyze-shape",
+                    "name": "analyze_shape",
                     "description": "Guide for shape analysis (volume, area, etc.)",
                 },
                 {
-                    "name": "debug-model",
+                    "name": "debug_model",
                     "description": "Troubleshooting guide for model issues",
                 },
                 {
-                    "name": "macro-development",
+                    "name": "macro_development",
                     "description": "Guide for developing FreeCAD macros",
                 },
                 {
-                    "name": "python-api-reference",
+                    "name": "python_api_reference",
                     "description": "Quick reference for FreeCAD Python API",
                 },
                 {
@@ -1799,7 +1839,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                     "description": "Debug a macro by checking console output",
                     "steps": [
                         "Use get_console_output(lines=50) to see recent errors",
-                        "Use execute_python to inspect document state",
+                        "Use list_objects and inspect_object to check document state",
                     ],
                 },
                 "create_simple_part": {
@@ -1816,7 +1856,7 @@ Check with: sketch.DoF gives the DoF count (0 = fully constrained).""",
                     "description": "Export model for 3D printing",
                     "steps": [
                         "export_stl(object_names=['Body'], file_path='...')",
-                        "Or export_3mf for color/material support",
+                        "Or use export_3mf for a 3MF mesh",
                     ],
                 },
             },

@@ -1,5 +1,5 @@
 site_name: FreeCAD Robust MCP Suite
-site_description: FreeCAD Robust MCP Suite - MCP Server, Bridge Workbench, and Macros for AI assistant integration
+site_description: FreeCAD Robust MCP Suite - Connect an MCP client to FreeCAD with the server and bridge workbench
 site_url: https://spkane.github.io/freecad-addon-robust-mcp-server/
 repo_url: https://github.com/spkane/freecad-addon-robust-mcp-server
 repo_name: spkane/freecad-addon-robust-mcp-server
@@ -77,6 +77,17 @@ markdown_extensions:
 
 plugins:
   - search
+  - redirects:
+      redirect_maps:
+        getting-started/quickstart.md: getting-started/installation.md
+        USER_GUIDE.md: guide/workflows.md
+        MCP_TOOLS_REFERENCE.md: guide/tools.md
+        guide/macros.md: guide/tools.md#macro-tools
+        # The redirect plugin appends incoming API fragments to the destination.
+        api/config.md: api/server.md
+        api/bridge.md: api/server.md
+        COMPARISON.md: development/architecture.md#design-influences
+        development/architecture-detailed.md: development/architecture.md
   - mkdocstrings:
       handlers:
         python:
@@ -123,29 +134,22 @@ extra:
 
 nav:
   - Home: index.md
-  - Getting Started:
-      - Quick Start: getting-started/quickstart.md
-      - Installation: getting-started/installation.md
-      - Configuration: getting-started/configuration.md
-  - User Guide:
-      - Connection Modes: guide/connection-modes.md
-      - Security: guide/security.md
-      - Robust MCP Bridge Workbench: guide/workbench.md
-      - MCP Macro Tools: guide/macros.md
-      - Tools Overview: guide/tools.md
-      - MCP Resources: guide/resources.md
-      - Detailed User Guide: USER_GUIDE.md
-      - Tools Reference: MCP_TOOLS_REFERENCE.md
-  - Comparisons:
-      - Other Implementations: COMPARISON.md
-  - API Reference:
-      - Server: api/server.md
-      - Bridge: api/bridge.md
-      - Config: api/config.md
+  - Setup:
+      - Installation and updates: getting-started/installation.md
+      - Client and server configuration: getting-started/configuration.md
+      - Connection modes: guide/connection-modes.md
+      - Workbench controls: guide/workbench.md
+      - Permissions and approvals: guide/security.md
+  - Modeling:
+      - Example workflows: guide/workflows.md
+      - Tool reference: guide/tools.md
+      - Resources and prompts: guide/resources.md
   - Development:
       - Contributing: development/contributing.md
       - Architecture: development/architecture.md
-      - Detailed Architecture: development/architecture-detailed.md
-      - Release Process: development/releasing.md
-      - Release Candidate and Recovery: development/release-recovery.md
-      - MkDocs Guide: development/mkdocs-guide.md
+      - Bridge security design: development/bridge-security-design.md
+      - Python API: api/server.md
+      - Addon Manager testing: development/addon-manager-testing.md
+      - Writing documentation: development/mkdocs-guide.md
+      - Releasing: development/releasing.md
+      - Release recovery: development/release-recovery.md

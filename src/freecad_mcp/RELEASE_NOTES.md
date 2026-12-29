@@ -1,5 +1,9 @@
 # Robust MCP Server Release Notes
 
+This history tracks server releases and their compatibility with the
+workbench. See the [suite changelog](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/CHANGELOG.md)
+for coordinated upgrades.
+
 ## Version 0.8.2 (2026-12-24)
 
 ### Fixed

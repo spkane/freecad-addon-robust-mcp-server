@@ -171,7 +171,7 @@ repos:
       - id: md-toc
         name: md-toc (table of contents)
         args: ["-p", "github", "-l", "6"]  # GitHub parser, max 6 levels
-        files: ^(README|docs/development/architecture-detailed)\.md$
+        files: ^(README|docs/development/architecture)\.md$
 
   # ==========================================================================
   # Spell Checking

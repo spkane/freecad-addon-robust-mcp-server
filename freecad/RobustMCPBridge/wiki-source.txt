@@ -11,32 +11,50 @@
 ==Description== <!--T:2-->
 
 <!--T:3-->
-The '''Robust MCP Bridge Workbench''' is the server-side connection point that bridges to the [https://pypi.org/project/freecad-robust-mcp/ Robust MCP Server], which enables external applications to control FreeCAD through the [https://modelcontextprotocol.io/ Model Context Protocol (MCP)]. The workbench runs inside FreeCAD and exposes XML-RPC and JSON-RPC interfaces that external MCP clients can connect to.
+Use this page to install, pair and operate the '''Robust MCP Bridge Workbench''' inside FreeCAD. Your assistant speaks the [https://modelcontextprotocol.io/ Model Context Protocol (MCP)] to a separate [https://pypi.org/project/freecad-robust-mcp/ Robust MCP Server]. The server sends requests to the workbench through a local socket or XML-RPC. The bridge queues work for FreeCAD's main thread.
 
 <!--T:4-->
-This workbench is designed to work with the [https://pypi.org/project/freecad-robust-mcp/ Robust MCP Server] (available on PyPI), which allows AI assistants like [https://claude.ai Claude] to interact with FreeCAD through natural language. The full documentation and source code can be found at [https://github.com/spkane/freecad-addon-robust-mcp-server GitHub repository], where you will find the MCP Server, Bridge and some FreeCAD Macros used for various things, not necessarily related to AI or the MCP work.
+'''Only pair clients you trust.''' A paired client can run Python with your full permissions, including access to files and the network. [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/guide/security/ Local review] covers specific MCP requests and cannot restrict all code sent to the bridge.
 
 <!--T:5-->
-'''Key Features:'''
-* Toolbar controls for starting/stopping the MCP bridge.
-* Status indicator showing connection state (green=running, red=stopped).
-* XML-RPC server on configurable port (default: 9875).
-* JSON-RPC socket server on configurable port (default: 9876).
-* Headless mode support for automation and CI/CD pipelines.
-* Thread-safe queue system ensuring safe FreeCAD operations.
-* Configurable auto-start on FreeCAD launch.
+Use the FreeCAD GUI with the default socket connection for interactive modeling and local review. Use console FreeCAD for headless automation. Both listeners stay on loopback.
 
 ==Installation== <!--T:6-->
+
+Install '''Robust MCP Bridge''' from {{MenuCommand|Tools → Addon Manager}} and restart FreeCAD. Install the MCP server separately with Python 3.11 or newer under the same user account. Follow the [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/ installation guide] for compatible versions, server commands and upgrades. Choose one of the following alternatives only if you need a development build or a specific workbench release.
 
 ===From a source checkout=== <!--T:7-->
 
 <!--T:8-->
-The workbench is not currently listed in the public Addon Manager. From a matching source checkout, run {{incode|just install::mcp-bridge-workbench}} and restart FreeCAD. The installer selects the latest versioned profile when present and installs to {{FileName|Mod/RobustMCPBridge/freecad/RobustMCPBridge/}}. Pair the server and bridge with {{incode|uv run freecad-mcp --pair-bridge}} as the FreeCAD user before starting the bridge. See the [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/ installation and pairing guide].
+Quit FreeCAD. From the same checkout as the server, run {{incode|just install::mcp-bridge-workbench}} or {{incode|uv run python scripts/install_workbench.py}}. The installer selects the latest versioned profile when available. Verify that {{FileName|Mod/RobustMCPBridge/freecad/RobustMCPBridge/}} is in the profile you use, then restart FreeCAD.
 
 ===Manual installation=== <!--T:9-->
 
 <!--T:10-->
-Download a pairing-capable workbench archive matching your server from the [https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench&expanded=true workbench releases]. Remove older workbench copies from the selected profile's {{FileName|Mod}} directory, including previous {{FileName|freecad-mcp-workbench-*}} archive directories and the source-installed {{FileName|RobustMCPBridge}} directory. Extract the archive's top-level package directory into that {{FileName|Mod}} directory, and restart FreeCAD. The archive contains {{FileName|package.xml}} and {{FileName|freecad/RobustMCPBridge/}}.
+Download a compatible archive from the [https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench&expanded=true workbench releases]. Find the active profile with {{incode|App.getUserAppDataDir()}} in {{MenuCommand|View → Panels → Python console}}. Quit FreeCAD and move previous copies out of that profile's {{FileName|Mod}} directory. Extract the archive's entire {{FileName|freecad-mcp-workbench-*}} directory into {{FileName|Mod}} and restart FreeCAD. The extracted directory should directly contain {{FileName|package.xml}} and {{FileName|freecad/RobustMCPBridge/}}.
+
+==Connecting MCP clients== <!--T:29-->
+
+<!--T:30-->
+Pair once before starting the bridge. Pairing requires version 0.7.0 or later of both components. Keep your existing credential when upgrading. Run this command as the FreeCAD user in the environment containing the server.
+
+</translate>
+{{Code|code=
+freecad-mcp --pair-bridge
+}}
+<translate>
+
+<!--T:47-->
+For a source checkout, use this command from the project directory instead.
+
+</translate>
+{{Code|code=
+uv run freecad-mcp --pair-bridge
+}}
+<translate>
+
+<!--T:32-->
+[https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/configuration/#mcp-client-configuration Configure your assistant] to launch {{incode|freecad-mcp}} over standard input and output (stdio). Keep the credential out of client settings. Start the bridge as described below, run {{incode|freecad-mcp --check}} in a terminal and ask the assistant to report the FreeCAD version.
 
 ==Usage== <!--T:12-->
 
@@ -46,59 +64,63 @@ Download a pairing-capable workbench archive matching your server from the [http
 [[Image:Addon_RobustMCPBridge_toolbar.png|Robust MCP Bridge workbench toolbar]]
 
 <!--T:15-->
-# Switch to the '''Robust MCP Bridge''' workbench using the workbench selector
-# Click {{Button|Start Bridge}} in the toolbar
-# The status indicator turns green when running
-# External MCP clients can now connect to localhost:9875 (XML-RPC) or localhost:9876 (Socket)
+# Select the '''Robust MCP Bridge''' workbench.
+# Click {{Button|Start MCP Bridge}}. The amber permissions warning indicates that the bridge is running. It can appear even when no assistant is connected.
+# Hover over the status indicator or use {{Button|MCP Bridge Status}} to check each listener. For the default socket mode, verify that JSON-RPC is listening on port 9876.
 
 <!--T:16-->
-To stop the bridge, click {{Button|Stop Bridge}} in the toolbar.
+Click {{Button|Stop MCP Bridge}} when finished. This clears temporary review bypasses and preserves pairing and saved macro approvals.
 
 <!--T:17-->
-[[Image:Addon_RobustMCPBridge_statusbar.png|Robust MCP Bridge workbench statusbar]]
+[[Image:Addon_RobustMCPBridge_statusbar.png|Robust MCP Bridge workbench status bar]]
 
 ===Headless mode=== <!--T:18-->
 
 <!--T:19-->
-For automation and CI/CD pipelines, pair the bridge first as described in the [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/ installation and pairing guide], then run it without the GUI. These paths are FreeCAD 1.1 source-installation examples; use the active profile and actual archive directory. Run {{incode|App.getUserAppDataDir()}} in the FreeCAD Python console to find its user data directory. On Linux use {{incode|FreeCADCmd}} if that is the installed executable:
+After pairing, run the blocking bridge script in console FreeCAD. These examples use FreeCAD 1.1 and a source-installed workbench. Substitute your profile and package folder. For a release archive, replace the first {{FileName|RobustMCPBridge}} after {{FileName|Mod}} with the versioned folder name.
 
 <!--T:20-->
-'''Linux:'''
+'''Linux''' (use {{incode|FreeCADCmd}} if installed under that name)
 </translate>
 {{Code|code=
 freecadcmd ~/.local/share/FreeCAD/v1-1/Mod/RobustMCPBridge/freecad/RobustMCPBridge/freecad_mcp_bridge/blocking_bridge.py
 }}
 <translate>
 
-<!--T:19-->
-'''macOS:'''
+'''macOS'''
 
 </translate>
 {{Code|code=
 /Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd \
-    ~/Library/Application\ Support/FreeCAD/v1-1/Mod/RobustMCPBridge/freecad/RobustMCPBridge/freecad_mcp_bridge/blocking_bridge.py
+    "$HOME/Library/Application Support/FreeCAD/v1-1/Mod/RobustMCPBridge/freecad/RobustMCPBridge/freecad_mcp_bridge/blocking_bridge.py"
 }}
 <translate>
 
 <!--T:22-->
-The bridge will start and keep FreeCAD running until you press Ctrl+C.
+Check the terminal for listener status. The script keeps FreeCAD running until you press Ctrl+C.
 
 ==Configuration== <!--T:23-->
 
 <!--T:24-->
-Access preferences via {{MenuCommand|Edit → Preferences → Robust MCP Bridge}} or {{MenuCommand|Robust MCP Bridge → MCP Bridge Preferences...}}
+Open {{MenuCommand|Preferences → Robust MCP Bridge}} for all settings. Restart the bridge after changing ports or review settings there. The smaller {{MenuCommand|Robust MCP Bridge → MCP Bridge Preferences...}} dialog restarts a running bridge when you change ports.
 
 <!--T:25-->
 {| class="wikitable"
 ! Setting !! Description !! Default
 |-
-| Auto-start bridge || Start bridge automatically when FreeCAD launches || Disabled
+| Auto-start || Separate options for GUI, console and console batch runs. Batch runs require console auto-start. || All disabled
 |-
-| Show status indicator || Display connection status in FreeCAD's status bar || Enabled
+| Show status indicator || The running permissions warning remains visible even when this setting is off. || Enabled
 |-
-| XML-RPC Port || Port for XML-RPC connections || 9875
+| Local review || Ask before supported Python requests and file operations. || Both enabled
 |-
-| Socket Port || Port for JSON-RPC socket connections || 9876
+| Time-limited review bypass || Offer a temporary bypass in the review dialog. || Disabled
+|-
+| Saved macro approvals || Inspect or revoke approvals for specific macro versions. || Empty
+|-
+| Socket Port || JSON-RPC listener for the server's default socket mode || 9876
+|-
+| XML-RPC Port || Listener for XML-RPC mode || 9875
 |}
 
 <!--T:26-->
@@ -108,80 +130,46 @@ Access preferences via {{MenuCommand|Edit → Preferences → Robust MCP Bridge}
 
 <!--T:28-->
 {| class="wikitable"
-! Feature !! GUI Mode !! Headless Mode
+! MCP operation !! GUI !! Headless bridge
 |-
-| Object creation || Yes || Yes
+| Create documents, model solids and apply boolean operations || Yes || Yes
 |-
-| Boolean operations || Yes || Yes
+| Screenshots, colors, visibility, selection and camera controls || Yes || No
 |-
-| Export (STEP, STL, 3MF) || Yes || Yes
+| Open or save documents, import files, export STEP, STL or 3MF || Socket for local review || Requires explicit file-review override
 |-
-| Macro execution || Yes || Yes
-|-
-| Document management || Yes || Yes
-|-
-| Screenshots || Yes || No
-|-
-| Object colors/visibility || Yes || No
-|-
-| Camera/view control || Yes || No
+| Run Python or macros with optional MCP tools || Socket with tools enabled || No
 |}
 
-==Connecting MCP clients== <!--T:29-->
-
-<!--T:30-->
-The workbench provides the bridge used by the Robust MCP Server. Install compatible server and workbench releases at version 0.7.0 or later, or use the same source checkout for development; see the [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/ installation guide]. Run the pairing command as the FreeCAD user:
-
-</translate>
-{{Code|code=
-freecad-mcp --pair-bridge
-}}
-<translate>
-
-<!--T:47-->
-For a source checkout, run the following from the checkout directory instead:
-
-</translate>
-{{Code|code=
-uv run freecad-mcp --pair-bridge
-}}
-<translate>
-
-<!--T:32-->
-See the [https://github.com/spkane/freecad-addon-robust-mcp-server GitHub repository] for full documentation on configuring MCP clients.
+Local review requires a current GUI workbench and socket connection. XML-RPC has no review dialog. The server hides arbitrary-code tools by default. A server-side file-review override applies to '''all''' supported file operations. See [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/guide/security/#tools-files-and-approvals permissions and approvals] before changing these settings.
 
 ==Troubleshooting== <!--T:33-->
 
 ===Bridge won't start=== <!--T:34-->
 
 <!--T:35-->
-# Check the FreeCAD Python console ({{MenuCommand|View → Panels → Python console}}) for error messages.
-# Ensure no other process is using ports 9875/9876.
-# Try restarting FreeCAD.
+# Open {{MenuCommand|View → Panels → Report view}} and check for pairing or startup errors.
+# Confirm that FreeCAD and the server run under the same account and can read the same pairing credential.
+# Check for another process using either port. One listener can remain available if the other fails.
 
 ===Connection refused=== <!--T:36-->
 
 <!--T:37-->
-# Verify the bridge is running (green status indicator in toolbar).
-# Check that ports match between the workbench preferences and your MCP client configuration.
-# If connecting from Docker, use {{incode|host.docker.internal}} instead of {{incode|localhost}}.
+# Match the server's [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/guide/connection-modes/ mode and port] to a running listener. The server does not switch protocols automatically.
+# Run the server directly on the host. Docker Desktop networking alone does not supply pairing credentials. Docker Engine on Linux cannot reach the loopback listener through its host gateway. Keep the bridge on loopback. See [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/configuration/#container-networking container networking].
 
 ===Headless mode won't start=== <!--T:38-->
 
 <!--T:39-->
-# Ensure you're using {{incode|freecadcmd}} (not {{incode|freecad}}).
-# Verify the script path is correct for your installation.
-# Test FreeCAD first: {{incode|freecadcmd -c "print('test')"}}.
+# Verify that the console executable works with {{incode|freecadcmd -c "print('test')"}}.
+# Check the active profile, package directory and path to {{FileName|blocking_bridge.py}}. A running script waits for requests.
 
 ==Links== <!--T:40-->
 
 <!--T:41-->
-* [https://github.com/spkane/freecad-addon-robust-mcp-server/releases?q=robust-mcp-workbench&expanded=true Workbench Releases]
-* [https://pypi.org/project/freecad-robust-mcp/ Robust MCP Server on PyPI] - The MCP Server that connects to this bridge.
-* [https://spkane.github.io/freecad-addon-robust-mcp-server/ Full Documentation] - Complete guides, API reference, and tutorials.
-* [https://github.com/spkane/freecad-addon-robust-mcp-server GitHub Repository] - Source code and issue tracker.
-* [https://modelcontextprotocol.io/ Model Context Protocol] - The protocol specification.
-
+* [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/guide/workbench/ Workbench guide]
+* [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/ Full documentation and API reference]
+* [https://github.com/spkane/freecad-addon-robust-mcp-server Source code and issue tracker]
 
 </translate>
 [[Category:Addons{{#translation:}}]]

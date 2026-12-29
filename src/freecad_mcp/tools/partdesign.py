@@ -873,19 +873,19 @@ _result_ = {{
         name: str | None = None,
         doc_name: str | None = None,
     ) -> dict[str, Any]:
-        """Create a Hole feature from a sketch containing point(s).
+        """Create a Hole feature from a sketch in a PartDesign Body.
 
-        Creates parametric holes with optional threading. The sketch should
-        contain points defining hole center locations.
+        Use circles to locate the hole centers on FreeCAD 1.0.2. Newer
+        versions can also use isolated points when the Hole profile
+        settings allow them. The tool leaves those settings unchanged.
 
         Args:
-            sketch_name: Name of the sketch with hole center point(s).
+            sketch_name: Name of the sketch locating the holes.
             diameter: Hole diameter (for non-threaded). Defaults to 6.0.
             depth: Hole depth. Defaults to 10.0.
             hole_type: Hole depth type. Options:
                 - "Dimension" - Specific depth
                 - "ThroughAll" - Through entire part
-                - "UpToFirst" - Up to first face
             threaded: Whether hole is threaded. Defaults to False.
             thread_type: Thread standard. Options: "ISO", "UNC", "UNF".
             thread_size: Thread size (e.g., "M6", "M8", "#10", "1/4").
@@ -1327,7 +1327,8 @@ _result_ = {{
     ) -> dict[str, Any]:
         """Add a point to a sketch.
 
-        Points are useful for defining hole centers and reference locations.
+        Use points for reference locations. For Hole features on FreeCAD
+        1.0.2, use circles instead.
 
         Args:
             sketch_name: Name of the sketch to add point to.

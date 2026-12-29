@@ -1,41 +1,70 @@
 # Architecture
 
-This document provides a technical overview of the FreeCAD Robust MCP Server architecture.
+For contributors tracing a tool call from the MCP client to a FreeCAD
+document. This page covers the two processes, registration, request flow,
+queue ownership and failures. See [bridge security design](bridge-security-design.md)
+for authentication and approval internals, [Python API](../api/server.md) for
+types and signatures, and the [roadmap](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/dev-notes/freecad-mcp-ecosystem-roadmap.md)
+for proposed work.
 
-For the full architecture document with design decisions and rationale, see [Detailed Architecture](architecture-detailed.md).
+<!--TOC-->
 
----
+- [Architecture](#architecture)
+  - [Process and transport boundaries](#process-and-transport-boundaries)
+  - [Why the server is separate](#why-the-server-is-separate)
+  - [Module structure](#module-structure)
+  - [Workbench modules](#workbench-modules)
+  - [Registration and startup](#registration-and-startup)
+  - [Ordinary modeling calls](#ordinary-modeling-calls)
+  - [Reviewed operations](#reviewed-operations)
+  - [Timeouts and failure reporting](#timeouts-and-failure-reporting)
+  - [Configuration and test environments](#configuration-and-test-environments)
+  - [Verification references](#verification-references)
+  - [Design influences](#design-influences)
 
-## Overview
+<!--TOC-->
 
-The FreeCAD Robust MCP Server follows a **Bridge with Adapter** pattern:
+## Process and transport boundaries
+
+There are two independent protocol choices. The MCP client communicates
+with the server via stdio or Streamable HTTP. The server communicates with
+FreeCAD via the selected bridge. Choosing HTTP does not change which bridge
+is used or supply its pairing credential.
 
 ```text
-┌─────────────────────────────────────────────────────────────────────────┐
-│                         MCP Server Layer                                 │
-│  ┌────────────────────────────────────────────────────────────────────┐ │
-│  │                    MCPServer Application                            │ │
-│  │  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐           │ │
-│  │  │  Tools   │  │ Resources│  │  Prompts │  │ Lifecycle│           │ │
-│  │  │ (150+)   │  │          │  │          │  │ Manager  │           │ │
-│  │  └──────────┘  └──────────┘  └──────────┘  └──────────┘           │ │
-│  └────────────────────────────────────────────────────────────────────┘ │
-│                                    │                                     │
-│  ┌────────────────────────────────────────────────────────────────────┐ │
-│  │                    FreeCAD Bridge Interface                         │ │
-│  │                    (Abstract Base Class)                            │ │
-│  └────────────────────────────────────────────────────────────────────┘ │
-│           ╱               │               ╲                              │
-│  ┌────────────────┐ ┌────────────────┐ ┌────────────────┐              │
-│  │ EmbeddedBridge │ │  SocketBridge  │ │  XMLRPCBridge  │              │
-│  │ (Linux only)   │ │ (JSON-RPC)     │ │ (Recommended)  │              │
-│  └────────────────┘ └────────────────┘ └────────────────┘              │
-└─────────────────────────────────────────────────────────────────────────┘
+MCP client
+    │ stdio (default) or Streamable HTTP
+    ▼
+freecad-mcp process
+    ├── socket (default) ── JSON-RPC on loopback:9876 ──┐
+    ├── xmlrpc ──────────── XML-RPC on loopback:9875 ───┤
+    │                                                   ▼
+    │                                            FreeCAD process
+    │                                            bridge → queue → FreeCAD
+    └── embedded ────────── in-process FreeCAD (Linux only)
 ```
 
----
+The workbench and server can be updated independently. Network modes
+avoid loading FreeCAD's Python extension into the MCP server's interpreter.
+Embedded mode runs in a separate configuration with no network bridge.
+See [connection modes](../guide/connection-modes.md) for compatibility.
 
-## Module Structure
+## Why the server is separate
+
+The workbench runs with FreeCAD's bundled Python and Qt. The MCP server
+installs its own SDK dependencies and runs in a separate process for the
+two network modes. This lets the components ship independently without
+installing server dependencies into FreeCAD. Users must install compatible
+versions of both components. Workbench auto-start controls the bridge
+listener. The MCP client normally launches the stdio server.
+
+Bundling a server subprocess with the addon was deferred pending evidence
+of demand for one-step installation and a tested way to isolate and update
+dependencies across platforms.
+
+## Module structure
+
+The following map highlights the modules involved in a request.
 
 ```text
 src/freecad_mcp/
@@ -43,22 +72,33 @@ src/freecad_mcp/
 ├── _version.py            # Version info (auto-generated)
 ├── server.py              # Main MCP server entry point
 ├── config.py              # Configuration management
+├── errors.py              # Error reporting
+├── http_auth.py           # HTTP bearer authentication
 ├── py.typed               # PEP 561 marker for type hints
 │
 ├── bridge/                # FreeCAD communication layer
-│   ├── __init__.py        # Bridge factory
+│   ├── __init__.py        # Bridge types and exports
 │   ├── base.py            # Abstract bridge interface
+│   ├── authentication.py  # Request authentication
+│   ├── credential_store.py # Pairing credentials
+│   ├── file_review.py     # Review explicit file targets
 │   ├── embedded.py        # In-process FreeCAD (Linux only)
 │   ├── socket.py          # JSON-RPC socket bridge
 │   └── xmlrpc.py          # XML-RPC bridge
 │
 ├── tools/                 # MCP tool implementations
 │   ├── __init__.py
+│   ├── _registration.py   # Optional tools and file targets
+│   ├── utils.py           # Document transaction wrapping
 │   ├── execution.py       # Python execution & debugging
 │   ├── documents.py       # Document management
 │   ├── objects.py         # Object creation/manipulation
 │   ├── partdesign.py      # PartDesign parametric modeling
-│   ├── view.py            # View, camera, display
+│   ├── cam.py             # CAM jobs and simulation
+│   ├── draft.py           # Draft text and shapes
+│   ├── spreadsheet.py     # Cells, aliases and CSV
+│   ├── validation.py      # Model and document checks
+│   ├── view.py            # View, undo and parts library
 │   ├── export.py          # Export/import operations
 │   └── macros.py          # Macro management
 │
@@ -76,53 +116,9 @@ src/freecad_mcp/
 
 ---
 
-## Bridge Architecture
+## Workbench modules
 
-### Base Interface
-
-All bridges implement `FreecadBridge`:
-
-```python
-class FreecadBridge(ABC):
-    @abstractmethod
-    async def connect(self) -> None: ...
-
-    @abstractmethod
-    async def disconnect(self) -> None: ...
-
-    @abstractmethod
-    async def is_connected(self) -> bool: ...
-
-    @abstractmethod
-    async def execute_python(
-        self, code: str, timeout_ms: int | None = None
-    ) -> ExecutionResult: ...
-```
-
-### XML-RPC Bridge (Recommended)
-
-- Connects to FreeCAD via XML-RPC on port 9875
-- Proven, reliable protocol
-- Works on all platforms
-
-### Socket Bridge
-
-- Uses JSON-RPC over TCP sockets on port 9876
-- Lower overhead than XML-RPC
-- Easier to debug (JSON format)
-
-### Embedded Bridge
-
-- Imports FreeCAD directly into the MCP server process
-- **Linux only** (crashes on macOS/Windows)
-- Fastest execution (no IPC overhead)
-- Headless mode only
-
----
-
-## Workbench Addon Architecture
-
-The workbench addon runs inside FreeCAD:
+These modules run inside FreeCAD.
 
 ```text
 freecad/RobustMCPBridge/
@@ -137,217 +133,140 @@ freecad/RobustMCPBridge/
 └── freecad_mcp_bridge/    # Bridge plugin
     ├── __init__.py
     ├── server.py          # XML-RPC/JSON-RPC server
+    ├── approval.py        # Local review state
+    ├── authentication.py  # Request authentication
+    ├── document_reservations.py # Document identity during review
+    ├── file_review.py     # File review decisions
+    ├── review_dialog.py   # Approval dialog
+    ├── cam_runtime.py     # CAM operations and simulation
     ├── blocking_bridge.py # Blocking server (keeps FreeCAD running)
     └── startup_bridge.py  # Non-blocking startup (for interactive GUI)
 
 package.xml                # FreeCAD addon metadata (in project root)
 ```
 
-Note: The `package.xml` file is in the project root, not inside the addon directory. This is because it defines metadata for multiple components (workbench and macros) in a single manifest.
+The root `package.xml` declares the workbench and its release branch.
 
-### Thread Safety
+## Registration and startup
 
-The workbench uses a queue-based system for thread-safe GUI operations:
+[The server entry point](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/server.py)
+creates an `MCPServer` with the installed package version. At registration,
+`register_all_components` supplies a bridge accessor to the tools, resources
+and prompts. The [tool registry](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/__init__.py)
+calls each domain's registration function. Optional code tools are enabled
+by configuration. Adding a module alone does not expose its functions.
+The plugin interface in the early design was a proposal. Today, follow
+[the tool registration procedure](contributing.md#adding-mcp-tools).
 
-```python
-# Operations queued from network thread
-request_queue.put(operation)
+The server lifespan selects a bridge from `ServerConfig`, loads credentials
+for network modes, connects, queries the FreeCAD version and disconnects at
+shutdown. A connection failure during startup propagates to the caller.
+The server and FreeCAD have separate lifetimes. Starting an MCP client does
+not automatically approve starting a listener inside FreeCAD.
 
-# Executed on main GUI thread via QTimer
-def process_queue():
-    while not request_queue.empty():
-        op = request_queue.get()
-        result = op()
-        response_queue.put(result)
-```
+## Ordinary modeling calls
 
----
+1. The registered handler validates its arguments and obtains the connected
+   bridge. Many handlers build a Python program for FreeCAD. For example,
+   [PartDesign](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/partdesign.py)
+   resolves a specified document or uses the active one and recomputes after
+   editing features.
+2. The socket or XML-RPC client authenticates the request. The workbench
+   accepts authenticated work into its execution queue. Both network modes
+   share the FreeCAD execution path.
+3. In the GUI, a Qt timer invokes `_process_queue` on the owning thread.
+   A confirmed headless process can use a background queue processor.
+   During ambiguous GUI startup the bridge refuses to assume headless mode
+   merely because `GuiUp` is false.
+4. The worker executes the program and collects `_result_`, captured output
+   and failure information within the bridge's serialization limits. The
+   handler maps the result to the tool's response. An empty collection can
+   be valid. Callers must check the operation's success and diagnostics.
 
-## Data Flow
+[The workbench server](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/freecad/RobustMCPBridge/freecad_mcp_bridge/server.py)
+owns the listeners, execution requests and dispatch. The GUI queue serializes
+execution. It does not make a sequence of MCP calls atomic or prevent a
+person from editing the document between calls.
 
-### Tool Execution
+## Reviewed operations
 
-```text
-1. AI Assistant sends tool request
-   ↓
-2. MCP Server receives request
-   ↓
-3. Tool handler prepares Python code
-   ↓
-4. Bridge.execute_python() sends code
-   ↓
-5. FreeCAD executes code (main thread)
-   ↓
-6. Result returned via bridge
-   ↓
-7. MCP Server formats response
-   ↓
-8. AI Assistant receives result
-```
+[Registration helpers](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/_registration.py)
+distinguish optional code tools from operations with explicit file targets.
+The default review path requires a current GUI workbench and socket bridge.
+The server opens a dedicated authenticated connection. A decision authorizes
+a specific pending request. The same session must commit the ticket, and
+FreeCAD must claim it before execution.
 
-### Code Execution Pattern
+- Python review displays supplied code. Macro review uses captured content.
+  A saved macro approval binds a path and digest, while arguments and
+  imported dependencies may change.
+- File review covers supported targets. A reservation can guard against
+  closing and recreating the target document. It does not freeze edits
+  within that document or guarantee atomic filesystem access.
+- Tool annotations help clients present risk. The paired raw bridge can
+  execute Python with the FreeCAD user's privileges. There is no Python
+  sandbox. Review is scoped to the selected MCP tool paths.
 
-Tools generate Python code that runs in FreeCAD:
+See the [review protocol](bridge-security-design.md#local-code-review-protocol)
+and [user-controlled overrides](../guide/security.md#tools-files-and-approvals)
+for the exact boundaries. HTTP transport requires a separate
+`FREECAD_HTTP_API_KEY`, independent of bridge pairing.
 
-```python
-@mcp.tool()
-async def create_box(length: float = 10.0, ...) -> dict:
-    bridge = await get_bridge()
+## Timeouts and failure reporting
 
-    code = f'''
-doc = FreeCAD.ActiveDocument or FreeCAD.newDocument("Unnamed")
-obj = doc.addObject("Part::Box", "Box")
-obj.Length = {length}
-doc.recompute()
-_result_ = {{"name": obj.Name, "volume": obj.Shape.Volume}}
-'''
+A queued execution can be cancelled before it starts. Once FreeCAD starts
+executing the request, the caller's timeout cannot stop it. A lost
+response may therefore leave an unknown outcome. Inspect the model before
+resubmitting a change. An undo transaction cannot reverse filesystem or
+network effects.
 
-    result = await bridge.execute_python(code)
-    return result.result
-```
+[Socket client](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/bridge/socket.py)
+requests share a lock on the ordinary stream. A timeout while waiting for a
+reply discards the stream so a late response cannot satisfy a later request.
+The connection status call uses normal bridge operations. Its latency can
+include time waiting for another call.
 
----
+[Error handling](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/errors.py)
+distinguishes expected tool and bridge failures from unexpected internal
+exceptions. A successful RPC establishes that a response arrived. For
+modeling tasks, inspect the actual geometry and recompute state separately.
 
-## GUI Detection
+## Configuration and test environments
 
-Tools check `FreeCAD.GuiUp` to handle headless mode:
+The [configuration reference](../getting-started/configuration.md) describes
+the packaged defaults. The development checkout explicitly sets
+`FREECAD_MODE=xmlrpc` in `.mise.toml`. Check the effective mode when testing
+socket-only review. Use `get_connection_status` to check the connection
+and GUI availability before requesting a view.
 
-```python
-code = f'''
-if not FreeCAD.GuiUp:
-    _result_ = {{"success": False, "error": "GUI not available"}}
-else:
-    # GUI-only operations
-    obj.ViewObject.Visibility = True
-    _result_ = {{"success": True}}
-'''
-```
+Network integration tests exercise FreeCAD as a separate process in both
+GUI and headless modes. Embedded unit tests use mocks. They cannot verify
+binary compatibility between a system interpreter and FreeCAD.
 
----
+## Verification references
 
-## Configuration
+| Behavior                           | Regression coverage                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| MCP registration and transport     | [Server tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_server.py)                                    |
+| Cancellation and late replies      | [Socket tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_socket_bridge.py)                             |
+| Listener state and queue deadlines | [Workbench tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/addon/test_addon_timeouts.py)                   |
+| Reviewed document identity         | [Socket integration](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_document_reservation_socket.py)  |
+| Real FreeCAD pairing               | [Standalone integration](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_authenticated_standalone.py) |
 
-Configuration via environment variables:
+## Design influences
 
-| Variable              | Default     | Description                 |
-| --------------------- | ----------- | --------------------------- |
-| `FREECAD_MODE`        | `xmlrpc`    | Connection mode             |
-| `FREECAD_PATH`        | auto        | FreeCAD lib path (embedded) |
-| `FREECAD_SOCKET_HOST` | `localhost` | Socket/XML-RPC host         |
-| `FREECAD_SOCKET_PORT` | `9876`      | JSON-RPC socket port        |
-| `FREECAD_XMLRPC_PORT` | `9875`      | XML-RPC port                |
-| `FREECAD_TIMEOUT_MS`  | `30000`     | Default execution timeout   |
+The following projects informed the implementation. Shared protocols
+do not guarantee interoperability with the authenticated bridge.
 
----
+| Project                                                                             | Influence on this suite                       | Current implementation                                                                                                                           |
+| ----------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp)                     | Main-thread dispatch and XML-RPC on port 9875 | GUI work runs through a Qt timer. Both network bridges require pairing, so sharing a port and protocol does not imply client interchangeability. |
+| [jango-blockchained/mcp-freecad](https://github.com/jango-blockchained/mcp-freecad) | Connection recovery and multiple modes        | The socket client discards a desynchronized connection. An uncertain mutation must be reconciled before retrying.                                |
+| [contextform/freecad-mcp](https://github.com/contextform/freecad-mcp)               | Part and PartDesign workflows                 | Dedicated sketch, feature and validation operations expose model state.                                                                          |
+| [ATOI-Ming/FreeCAD-MCP](https://github.com/ATOI-Ming/FreeCAD-MCP)                   | Macro creation, templates and imports         | Creating and executing macros requires explicit tool registration. Execution uses a captured version and local review by default.                |
+| [bonninr/freecad_mcp](https://github.com/bonninr/freecad_mcp)                       | Simple socket communication                   | JSON-RPC on port 9876 is the default and supports local review with the GUI workbench.                                                           |
 
-## Testing Strategy
-
-### Unit Tests
-
-- Mock FreeCAD module
-- Test bridge logic in isolation
-- Run on all platforms
-
-### Integration Tests
-
-- Use FreeCAD AppImage in CI
-- Test actual FreeCAD operations
-- Run in headless mode
-
-### Embedded Mode Testing
-
-Embedded mode receives **minimal testing**:
-
-- Unit tests with mocked FreeCAD
-- No CI integration tests (would require Linux + FreeCAD in-process)
-- Recommended to use xmlrpc/socket modes for production
-
----
-
-## Future Considerations
-
-### Bundled vs. Separate Server Architecture
-
-The current architecture keeps the MCP server separate from the FreeCAD addon/workbench. This section documents the trade-offs and potential future directions.
-
-#### Current Approach: Separate Components
-
-```text
-┌─────────────────┐     XML-RPC/Socket      ┌─────────────────┐
-│   MCP Server    │◄──────────────────────►│    FreeCAD      │
-│ (separate venv) │                         │  (+ Workbench)  │
-└─────────────────┘                         └─────────────────┘
-```
-
-**Advantages:**
-
-- Server runs in its own Python environment with full control over dependencies
-- Allows remote server scenarios (AI/server on powerful machine, FreeCAD on workstation)
-- Server can be updated independently of the addon
-- No dependency conflicts with FreeCAD's embedded Python
-- Easier testing and development
-
-**Disadvantages:**
-
-- Users must install two components separately
-- More complex setup process
-- Need to manage version compatibility between server and workbench
-
-#### Potential Future: Bundled Server in Addon
-
-```text
-┌─────────────────────────────────────────┐
-│              FreeCAD Addon              │
-│  ┌─────────────┐    ┌─────────────────┐ │
-│  │  Workbench  │◄──►│  Bundled Server │ │
-│  │   (GUI)     │    │  (subprocess)   │ │
-│  └─────────────┘    └─────────────────┘ │
-└─────────────────────────────────────────┘
-```
-
-A bundled approach could:
-
-- Provide single-install experience from FreeCAD Addon Manager
-- Auto-start server when workbench loads
-- Still support "Remote Server" mode for advanced users via preferences
-
-**Implementation considerations:**
-
-1. **Dependency management**: Server requires `fastmcp`, `httpx`, `uvicorn`, etc. These may conflict with FreeCAD's Python. Options:
-   - Bundle dependencies in addon (vendor them)
-   - Use subprocess with bundled `requirements.txt` and pip install on first run
-   - Create a minimal server that uses only stdlib
-
-2. **Startup modes**:
-
-   ```python
-   if preferences.use_remote_server:
-       connect_to(preferences.server_url)
-   else:
-       # Start bundled server in subprocess
-       subprocess.Popen([sys.executable, "-m", "robust_mcp_server"])
-   ```
-
-3. **Hybrid approach**: Default to bundled local server, but expose preferences for remote server URL (host:port) for advanced deployments.
-
-#### Decision
-
-Currently maintaining separate components because:
-
-- Cleaner separation of concerns
-- Proven reliability across platforms
-- Easier to develop and test independently
-- Remote server use case, while less common, is valuable for some workflows
-
-May revisit bundling in a future major version when:
-
-- Dependency requirements stabilize
-- User feedback indicates strong preference for single-install
-- A clean subprocess-based bundling approach is validated
-
----
-
-## Next Steps
-
-- [Contributing](contributing.md) - How to contribute
-- [Detailed Architecture](architecture-detailed.md) - Complete design details
+The [original comparison](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/deec6eb/docs/COMPARISON.md)
+and [early design sketches](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/deec6eb/docs/development/architecture-detailed.md)
+preserve the historical proposals. The [tool catalog](../guide/tools.md)
+describes what is implemented.

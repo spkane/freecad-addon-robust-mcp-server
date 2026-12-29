@@ -1,4 +1,8 @@
-# CLAUDE.md - AI Assistant Guidelines for This Project
+# AI assistant guidelines
+
+Use this file when changing the repository. It covers the development
+environment, coding and review rules, test requirements and release procedures.
+For using the running server, start with the [documentation](docs/index.md).
 
 ## Project Overview
 
@@ -24,9 +28,14 @@ This MCP server supports three connection modes. **Embedded mode does NOT work o
 
 | Mode       | Description                                 | Platform Support                  | Testing Level    |
 | ---------- | ------------------------------------------- | --------------------------------- | ---------------- |
-| `xmlrpc`   | Connects to FreeCAD via XML-RPC (port 9875) | **All platforms** (recommended)   | Full integration |
-| `socket`   | Connects via JSON-RPC socket (port 9876)    | **All platforms**                 | Full integration |
+| `xmlrpc`   | Connects to FreeCAD via XML-RPC (port 9875) | **All platforms**                 | Full integration |
+| `socket`   | Connects via JSON-RPC socket (port 9876)    | **All platforms** (recommended)   | Full integration |
 | `embedded` | Imports FreeCAD directly into process       | **Linux only** (crashes on macOS) | Unit tests only  |
+
+The packaged server defaults to `socket`. The development environment in
+`.mise.toml` sets `FREECAD_MODE=xmlrpc`. The default local review flow for code
+and supported file operations needs a GUI socket connection. See
+[connection modes](docs/guide/connection-modes.md).
 
 **Embedded mode testing:** Embedded mode is tested via mocked unit tests in CI. It does not have integration tests with actual FreeCAD because that would require running FreeCAD in-process on Linux CI runners. For production use, prefer `xmlrpc` or `socket` modes which have full integration test coverage.
 
@@ -290,7 +299,7 @@ Pre-commit runs these checks:
 **Documentation & Config:**
 
 - **Markdownlint**: Markdown linting with auto-fix
-- **md-toc**: Table of contents generation for README
+- **md-toc**: Keep marked tables of contents current in the README and architecture guide
 - **Codespell**: Spell checking in code and docs
 - **MkDocs build**: Validates documentation builds successfully
 - **YAML/TOML/JSON/XML validation**: Config file validation
@@ -803,9 +812,9 @@ project-root/
 ├── docs/                     # MkDocs documentation source
 │   ├── assets/               # Images, diagrams
 │   ├── development/          # Developer guides
-│   ├── getting-started/      # Installation, quickstart
+│   ├── getting-started/      # Installation, pairing and configuration
 │   ├── guide/                # User guides
-│   ├── reference/            # API reference
+│   ├── api/                  # Python API reference
 │   ├── variables.yaml        # MkDocs macro variables
 │   └── index.md              # Documentation home
 ├── just/                     # Just module files
@@ -840,7 +849,7 @@ project-root/
 ├── .pre-commit-config.yaml   # Pre-commit hook configuration
 ├── .safety-policy.yml        # Safety CLI scan policy
 ├── .secrets.baseline         # detect-secrets baseline
-├── CLAUDE.md                 # This file (AI assistant guidelines)
+├── AGENTS.md                 # This file (AI assistant guidelines)
 ├── Dockerfile                # Docker image definition
 ├── justfile                  # Main task runner (imports modules)
 ├── mkdocs.yaml               # MkDocs configuration
@@ -1586,208 +1595,41 @@ modes, and camera operations that cannot be tested in headless mode.
 | `mcp-server-release.yaml`    | Tag: `robust-mcp-server-v*`    | Builds and publishes MCP server to PyPI and Docker Hub |
 | `mcp-workbench-release.yaml` | Tag: `robust-mcp-workbench-v*` | Creates GitHub Release with workbench addon archive    |
 
-### Release Workflow Features
-
-**MCP Server Release** (`mcp-server-release.yaml`):
-
-- Validates SemVer tag format
-- Builds Python wheel and sdist
-- Tests installation on Ubuntu and macOS
-- Publishes to PyPI (stable) or TestPyPI (alpha, beta, rc)
-- Builds multi-arch Docker image (amd64 + arm64)
-- Pushes to Docker Hub with version tags
-- Creates GitHub Release with artifacts and changelog
-
-**Workbench/Macro Releases**:
-
-- Validates tag format
-- Updates version in source files automatically
-- Updates `package.xml` per-component version
-- Creates tar.gz and zip archives
-- Extracts changelog section for release notes
-- Creates GitHub Release with archives
-
----
-
 ## Release Process
 
-This project uses **component-specific versioning**. Each component has its own git tag and release workflow:
+Use the [release procedure](docs/development/releasing.md) for version formats,
+release notes, branch requirements, tag commands and publication checks. Use
+[release recovery](docs/development/release-recovery.md) for a failed or
+partially published version.
 
-| Component         | Tag Format                    | Releases To                                |
-| ----------------- | ----------------------------- | ------------------------------------------ |
-| MCP Server        | `robust-mcp-server-vX.Y.Z`    | PyPI/TestPyPI*, Docker Hub, GitHub Release |
-| Robust MCP Bridge | `robust-mcp-workbench-vX.Y.Z` | GitHub Release (archive)                   |
+- Run `just testing::release-test` and require every step to pass before
+  releasing. It covers unit tests, headless and GUI integration, Docker
+  and the command suite.
+- Draft notes with `just release::draft-notes <component>`. Prepend the
+  version section to the correct file using the release guide's format.
+  Verify the extracted notes before tagging.
+- Bump the workbench version in source and `package.xml` before committing.
+  The server derives its version from the tag.
+- Commit and push the reviewed changes before creating a release tag.
+  Tags trigger publication. Follow the component-specific sequence in
+  the release procedure.
 
-*Stable releases (`X.Y.Z`) publish to PyPI; non-stable releases (alpha, beta, rc) publish to TestPyPI only.
-
-### Release Notes Management
-
-Each component has its own `RELEASE_NOTES.md` file. Release workflows automatically extract the relevant section for GitHub Releases.
-
-| Component         | Release Notes File                             |
-| ----------------- | ---------------------------------------------- |
-| MCP Server        | `src/freecad_mcp/RELEASE_NOTES.md`             |
-| Robust MCP Bridge | `freecad/RobustMCPBridge/RELEASE_NOTES.md`     |
-
-**Before releasing a component:**
-
-1. **Draft release notes** from git commits since the last release:
-
-   ```bash
-   just release::draft-notes mcp-server
-   just release::draft-notes workbench
-   ```
-
-2. **Edit the component's RELEASE_NOTES.md** file, adding a new version section at the top:
-
-   ```markdown
-   ## Version X.Y.Z (YYYY-MM-DD)
-
-   Release notes for changes between vA.B.C and vX.Y.Z.
-
-   ### Added
-
-   - New feature description
-
-   ### Changed
-
-   - Change description
-
-   ### Fixed
-
-   - Bug fix description
-   ```
-
-3. The release workflow automatically extracts the version section for GitHub Releases.
-
-### Creating a Release
-
-**Step 1: Run release tests** to ensure everything passes:
-
-```bash
-just testing::release-test
-```
-
-This runs unit tests, integration tests (headless + GUI), Docker tests, and just command tests. All must pass before proceeding.
-
-**Step 2: Update release notes** for each component you're releasing:
-
-```bash
-# Generate draft notes from git commits
-just release::draft-notes mcp-server
-
-# Edit the RELEASE_NOTES.md file (add version section at top)
-# See "Release Notes Management" above for format
-```
-
-**Step 3: Bump versions** (for workbench only - MCP server auto-bumps from tag):
-
-```bash
-just release::bump-workbench 1.0.0
-```
-
-**Step 4: Commit and push** your RELEASE_NOTES.md and version bump changes.
-
-**Step 5: Create release tags** (this triggers the release workflows):
-
-```bash
-# Release the MCP server (triggers PyPI, Docker, GitHub release)
-just release::tag-mcp-server 1.0.0
-
-# Release the Robust MCP Bridge workbench
-just release::tag-workbench 1.0.0
-```
-
-**Utility commands:**
-
-```bash
-# Check what has unreleased changes
-just release::status
-
-# Preview changes since last release
-just release::changes-since mcp-server
-
-# View release tags
-just release::list-tags
-just release::latest-versions
-
-# Extract changelog for a version (for testing)
-just release::extract-changelog mcp-server 1.0.0
-```
-
-### Version Format
-
-All versions follow SemVer 2.0:
-
-- `X.Y.Z` - Stable release (PyPI only)
-- `X.Y.Z-alpha` or `X.Y.Z-alpha.N` - Alpha (TestPyPI only)
-- `X.Y.Z-beta` or `X.Y.Z-beta.N` - Beta (TestPyPI only)
-- `X.Y.Z-rc.N` - Release candidate (TestPyPI only)
-
-### What Happens on Release
-
-**MCP Server Release:**
-
-1. Validates tag format
-2. Builds Python wheel and sdist
-3. Tests installation on Ubuntu and macOS
-4. Publishes to PyPI (or TestPyPI for alpha, beta, rc)
-5. Builds multi-arch Docker image
-6. Pushes to Docker Hub
-7. Creates GitHub release with artifacts
-
-**Workbench/Macro Release:**
-
-1. Validates tag format
-2. Updates version in source files
-3. Updates version in package.xml
-4. Creates archive (tar.gz + zip)
-5. Creates GitHub release with archives
-
-### Package.xml Versioning
-
-The `package.xml` file contains metadata for the FreeCAD addon:
-
-```xml
-<content>
-    <workbench>
-        <name>Robust MCP Bridge</name>
-        <version>1.0.0</version>
-        ...
-    </workbench>
-</content>
-```
-
-The release workflow automatically updates the version when the workbench is released.
-
----
-
-## Release Notes Maintenance
-
-Each component has its own `RELEASE_NOTES.md` file that is updated before releases. Release workflows automatically extract the relevant version section for GitHub Releases.
-
-**When preparing a release:**
-
-1. Use `just release::draft-notes <component>` to generate draft notes from commits
-2. Edit the component's `RELEASE_NOTES.md` file, adding a new version section at the top
-3. Follow the format: `## Version X.Y.Z (YYYY-MM-DD)` with `### Added`, `### Changed`, `### Fixed` sections
-
-**Release notes files:**
-
-| Component         | File                                           |
-| ----------------- | ---------------------------------------------- |
-| MCP Server        | `src/freecad_mcp/RELEASE_NOTES.md`             |
-| Robust MCP Bridge | `freecad/RobustMCPBridge/RELEASE_NOTES.md`     |
-
----
+| Component         | Release notes                                                       |
+| ----------------- | ------------------------------------------------------------------- |
+| MCP Server        | [Server release notes](src/freecad_mcp/RELEASE_NOTES.md)            |
+| Robust MCP Bridge | [Workbench release notes](freecad/RobustMCPBridge/RELEASE_NOTES.md) |
 
 ## FreeCAD Robust MCP Tools Reference
 
-When Claude Code is connected to the FreeCAD Robust MCP server, the following tools are available for interacting with FreeCAD. Use these tools to control FreeCAD, create/modify objects, and debug issues.
+See the [tool catalog](docs/guide/tools.md) for inputs and availability,
+[workflows](docs/guide/workflows.md) for modeling and debugging examples,
+and [resources and prompts](docs/guide/resources.md) for reusable guidance.
 
 ### Discovering Capabilities at Runtime
 
-The MCP server provides a `freecad://capabilities` resource that returns a complete JSON catalog of all available tools, resources, and prompts. This is the authoritative source for what's available.
+Run `tools/list` for the current session's tool names and schemas.
+The `freecad://capabilities` resource describes the full catalog, including
+optional tools. Check GUI support and review requirements before use.
 
 ### Updating Documentation When Tools Change
 
@@ -1798,7 +1640,7 @@ The MCP server provides a `freecad://capabilities` resource that returns a compl
 | `src/freecad_mcp/resources/freecad.py` | `freecad://capabilities` resource (tool catalog)  |
 | `src/freecad_mcp/prompts/freecad.py`   | AI guidance prompts (tool references, workflows)  |
 | `docs/guide/tools.md`                  | User-facing tool reference (categories, tables)   |
-| `CLAUDE.md` (this file)                | Tools Reference section (if adding new category)  |
+| `AGENTS.md` (this file)                | Tools Reference section (if adding new category)  |
 
 **What to update in each file:**
 
@@ -1818,327 +1660,16 @@ The MCP server provides a `freecad://capabilities` resource that returns a compl
    - Create new section if adding a new category
    - Update the category summary table
 
-4. **CLAUDE.md** (this file):
+4. **AGENTS.md** (this file):
    - Only update if adding a completely new tool category
-   - The Tools Reference section serves as quick reference for AI agents
+   - Keep the links to the tool reference and discovery guidance current
 
-**Note on transaction support**: All tool operations are wrapped in FreeCAD transactions for undo support. Document this in the `transaction_safety` section of capabilities and in relevant prompts.
+Document transaction behavior in the `transaction_safety` section of
+`freecad://best-practices` and in relevant prompts. Verify undo support
+for the operation and explain side effects outside the document.
 
-### Execution & Debugging Tools
-
-| Tool                         | Description                                                                                                                                           |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `execute_python`             | Execute arbitrary Python code in FreeCAD's context. Use `_result_ = value` to return data. Has access to FreeCAD, App, Part, and all FreeCAD modules. |
-| `get_console_output`         | **Get recent FreeCAD console output** - useful for debugging macros and seeing error messages. Returns up to N lines of console history.              |
-| `get_console_log`            | Alternative console log access with different formatting.                                                                                             |
-| `get_freecad_version`        | Get FreeCAD version, build date, Python version, and GUI availability.                                                                                |
-| `get_connection_status`      | Check MCP bridge connection status, mode, and latency.                                                                                                |
-| `get_mcp_server_environment` | Get MCP server environment info (OS, hostname, Docker detection). Useful for verifying container vs host.                                             |
-
-### Document Management Tools
-
-| Tool                  | Description                                          |
-| --------------------- | ---------------------------------------------------- |
-| `list_documents`      | List all open FreeCAD documents.                     |
-| `get_active_document` | Get information about the currently active document. |
-| `create_document`     | Create a new FreeCAD document.                       |
-| `open_document`       | Open an existing .FCStd file.                        |
-| `save_document`       | Save a document to disk.                             |
-| `close_document`      | Close a document.                                    |
-| `recompute_document`  | Force recomputation of document features.            |
-
-### Object Creation Tools (Part Workbench)
-
-| Tool                      | Description                                                     |
-| ------------------------- | --------------------------------------------------------------- |
-| `list_objects`            | List all objects in a document with their types and properties. |
-| `inspect_object`          | Get detailed information about a specific object.               |
-| `create_object`           | Create a generic FreeCAD object.                                |
-| `create_box`              | Create a Part::Box primitive.                                   |
-| `create_cylinder`         | Create a Part::Cylinder primitive.                              |
-| `create_sphere`           | Create a Part::Sphere primitive.                                |
-| `create_cone`             | Create a Part::Cone primitive.                                  |
-| `create_torus`            | Create a Part::Torus primitive.                                 |
-| `create_wedge`            | Create a Part::Wedge primitive.                                 |
-| `create_helix`            | Create a Part::Helix primitive.                                 |
-| `create_line`             | Create a Part::Line between two points.                         |
-| `create_plane`            | Create a Part::Plane surface.                                   |
-| `create_ellipse`          | Create a Part::Ellipse curve.                                   |
-| `create_prism`            | Create a Part::Prism (extruded polygon).                        |
-| `create_regular_polygon`  | Create a Part::RegularPolygon (flat polygon face).              |
-
-### Part Shape Operations
-
-| Tool            | Description                                                       |
-| --------------- | ----------------------------------------------------------------- |
-| `shell_object`  | Create a hollow shell from a solid (remove faces, add thickness). |
-| `offset_3d`     | Create an offset copy of a shape (expand/shrink).                 |
-| `slice_shape`   | Slice a shape with a plane, returning cross-section edges.        |
-| `section_shape` | Create a section (intersection) of a shape with a standard plane. |
-
-### Part Compound Operations
-
-| Tool               | Description                                           |
-| ------------------ | ----------------------------------------------------- |
-| `make_compound`    | Combine multiple objects into a single compound.      |
-| `explode_compound` | Separate a compound into individual shape objects.    |
-| `fuse_all`         | Fuse (union) multiple objects into one solid.         |
-| `common_all`       | Create intersection (common volume) of all objects.   |
-
-### Part Wire and Face Operations
-
-| Tool             | Description                                            |
-| ---------------- | ------------------------------------------------------ |
-| `make_wire`      | Create a wire (connected edges) from a list of points. |
-| `make_face`      | Create a face from a closed wire or edge object.       |
-| `extrude_shape`  | Extrude a 2D shape along a direction vector.           |
-| `revolve_shape`  | Revolve a 2D shape around an axis.                     |
-
-### Part Loft and Sweep
-
-| Tool         | Description                                           |
-| ------------ | ----------------------------------------------------- |
-| `part_loft`  | Create a loft (skin) through multiple profile shapes. |
-| `part_sweep` | Sweep a profile along a spine path.                   |
-
-### Object Manipulation Tools
-
-| Tool                | Description                                     |
-| ------------------- | ----------------------------------------------- |
-| `edit_object`       | Modify object properties.                       |
-| `delete_object`     | Delete an object from the document.             |
-| `boolean_operation` | Perform union, cut, or intersection operations. |
-| `set_placement`     | Set object position and rotation.               |
-| `scale_object`      | Scale an object by a factor.                    |
-| `rotate_object`     | Rotate an object around an axis.                |
-| `copy_object`       | Create a copy of an object.                     |
-| `mirror_object`     | Mirror an object across a plane.                |
-
-### Selection Tools
-
-| Tool              | Description                     |
-| ----------------- | ------------------------------- |
-| `get_selection`   | Get currently selected objects. |
-| `set_selection`   | Select specific objects.        |
-| `clear_selection` | Clear the current selection.    |
-
-### PartDesign Tools (Parametric Modeling)
-
-| Tool                     | Description                                       |
-| ------------------------ | ------------------------------------------------- |
-| `create_partdesign_body` | Create a new PartDesign::Body container.          |
-| `create_sketch`          | Create a sketch attached to a plane or face.      |
-| `pad_sketch`             | Extrude a sketch (additive).                      |
-| `pocket_sketch`          | Cut into solid using a sketch (subtractive).      |
-| `revolution_sketch`      | Revolve a sketch around an axis (additive).       |
-| `groove_sketch`          | Cut by revolving a sketch (subtractive).          |
-| `loft_sketches`          | Create a loft between multiple sketches.          |
-| `sweep_sketch`           | Sweep a sketch along a path.                      |
-| `subtractive_loft`       | Cut material with a loft through sketches.        |
-| `subtractive_pipe`       | Cut material by sweeping a sketch along a path.   |
-| `create_hole`            | Create parametric holes from sketch points.       |
-| `fillet_edges`           | Add fillets (rounded edges).                      |
-| `chamfer_edges`          | Add chamfers (beveled edges).                     |
-| `draft_feature`          | Add draft angle to faces (for mold release).      |
-| `thickness_feature`      | Shell a solid by removing faces and adding walls. |
-
-### PartDesign Datum Features
-
-| Tool                  | Description                                             |
-| --------------------- | ------------------------------------------------------- |
-| `create_datum_plane`  | Create a reference plane offset from a base plane.      |
-| `create_datum_line`   | Create a reference line/axis in the body.               |
-| `create_datum_point`  | Create a reference point at a specific position.        |
-
-### Pattern Tools
-
-| Tool               | Description                                |
-| ------------------ | ------------------------------------------ |
-| `linear_pattern`   | Create linear pattern of features.         |
-| `polar_pattern`    | Create polar/circular pattern of features. |
-| `mirrored_feature` | Mirror a feature across a plane.           |
-
-### Sketcher Geometry Tools
-
-| Tool                     | Description                                       |
-| ------------------------ | ------------------------------------------------- |
-| `add_sketch_line`        | Add a line to a sketch.                           |
-| `add_sketch_rectangle`   | Add a rectangle to a sketch.                      |
-| `add_sketch_circle`      | Add a circle to a sketch.                         |
-| `add_sketch_arc`         | Add an arc to a sketch.                           |
-| `add_sketch_point`       | Add a point to a sketch (for hole placement).     |
-| `add_sketch_ellipse`     | Add an ellipse to a sketch.                       |
-| `add_sketch_arc_ellipse` | Add an elliptical arc to a sketch.                |
-| `add_sketch_polygon`     | Add a regular polygon to a sketch.                |
-| `add_sketch_slot`        | Add a slot (rounded rectangle) to a sketch.       |
-| `add_sketch_bspline`     | Add a B-spline curve through control points.      |
-
-### Sketcher Constraint Tools
-
-| Tool                       | Description                                         |
-| -------------------------- | --------------------------------------------------- |
-| `add_sketch_constraint`    | Add any constraint type (general interface).        |
-| `constrain_horizontal`     | Constrain a line to be horizontal.                  |
-| `constrain_vertical`       | Constrain a line to be vertical.                    |
-| `constrain_coincident`     | Make two points coincident (same location).         |
-| `constrain_parallel`       | Constrain two lines to be parallel.                 |
-| `constrain_perpendicular`  | Constrain two lines to be perpendicular.            |
-| `constrain_tangent`        | Constrain two curves to be tangent.                 |
-| `constrain_equal`          | Constrain two elements to have equal length/radius. |
-| `constrain_distance`       | Set distance between two elements.                  |
-| `constrain_distance_x`     | Set horizontal distance from a point.               |
-| `constrain_distance_y`     | Set vertical distance from a point.                 |
-| `constrain_radius`         | Set the radius of a circle or arc.                  |
-| `constrain_angle`          | Set the angle of a line or between two lines.       |
-| `constrain_fix`            | Fix a point or geometry at its current position.    |
-
-### Sketcher Operations
-
-| Tool                       | Description                                              |
-| -------------------------- | -------------------------------------------------------- |
-| `add_external_geometry`    | Reference external geometry (edges/faces) in sketch.     |
-| `delete_sketch_geometry`   | Delete a geometry element from a sketch.                 |
-| `delete_sketch_constraint` | Delete a constraint from a sketch.                       |
-| `get_sketch_info`          | Get detailed info about sketch geometry and constraints. |
-| `toggle_construction`      | Toggle geometry between normal and construction mode.    |
-
-### Spreadsheet Tools (Parametric Design)
-
-| Tool                         | Description                                              |
-| ---------------------------- | -------------------------------------------------------- |
-| `spreadsheet_create`         | Create a new Spreadsheet object for parametric design.   |
-| `spreadsheet_set_cell`       | Set cell value (number, string, or formula like =A1*2).  |
-| `spreadsheet_get_cell`       | Get cell value and computed result.                      |
-| `spreadsheet_set_alias`      | Set alias for cell (e.g., "Length") for expressions.     |
-| `spreadsheet_get_aliases`    | Get all aliases defined in a spreadsheet.                |
-| `spreadsheet_clear_cell`     | Clear a cell content and alias.                          |
-| `spreadsheet_bind_property`  | Bind object property to spreadsheet cell via expression. |
-| `spreadsheet_get_cell_range` | Get values from a range of cells.                        |
-| `spreadsheet_import_csv`     | Import data from CSV file into spreadsheet.              |
-| `spreadsheet_export_csv`     | Export spreadsheet data to CSV file.                     |
-
-### Draft Tools (3D Text/ShapeString)
-
-| Tool                          | Description                                           |
-| ----------------------------- | ----------------------------------------------------- |
-| `draft_shapestring`           | Create 3D text geometry from a string and font.       |
-| `draft_list_fonts`            | List available system fonts for ShapeString.          |
-| `draft_shapestring_to_sketch` | Convert ShapeString to Sketch for PartDesign use.     |
-| `draft_shapestring_to_face`   | Convert ShapeString to Face for boolean operations.   |
-| `draft_text_on_surface`       | Emboss or engrave text directly on a surface.         |
-| `draft_extrude_shapestring`   | Extrude ShapeString to create 3D solid text.          |
-
-### View & GUI Tools (Require GUI Mode)
-
-| Tool                    | Description                                                 |
-| ----------------------- | ----------------------------------------------------------- |
-| `get_screenshot`        | Capture a screenshot of the 3D view. **Requires GUI mode.** |
-| `get_screenshot_image`  | Inspect the 3D view as an MCP image. **Requires GUI mode.** |
-| `set_view_angle`        | Set camera to standard views (front, top, isometric, etc.). |
-| `fit_all`               | Zoom to fit all objects in view.                            |
-| `zoom_in` / `zoom_out`  | Adjust zoom level.                                          |
-| `set_camera_position`   | Set exact camera position and orientation.                  |
-| `set_object_visibility` | Show/hide objects. **Requires GUI mode.**                   |
-| `set_display_mode`      | Set display mode (wireframe, shaded, etc.).                 |
-| `set_object_color`      | Change object colors. **Requires GUI mode.**                |
-| `list_workbenches`      | List available FreeCAD workbenches.                         |
-| `activate_workbench`    | Switch to a different workbench.                            |
-
-### Undo/Redo Tools
-
-| Tool                   | Description                         |
-| ---------------------- | ----------------------------------- |
-| `undo`                 | Undo the last operation.            |
-| `redo`                 | Redo an undone operation.           |
-| `get_undo_redo_status` | Get available undo/redo operations. |
-
-### Validation Tools
-
-| Tool                | Description                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| `validate_object`   | Check object health (shape validity, error states, recompute status).                 |
-| `validate_document` | Check health of all objects in document, return summary of invalid/error objects.     |
-| `undo_if_invalid`   | Check document health and automatically undo last operation if invalid objects exist. |
-| `safe_execute`      | Execute Python code with automatic validation and rollback on failure.                |
-
-### Export/Import Tools
-
-| Tool          | Description                                        |
-| ------------- | -------------------------------------------------- |
-| `export_step` | Export objects to STEP format.                     |
-| `export_stl`  | Export objects to STL format (for 3D printing).    |
-| `export_3mf`  | Export objects to 3MF format (modern 3D printing). |
-| `export_obj`  | Export objects to OBJ format.                      |
-| `export_iges` | Export objects to IGES format.                     |
-| `import_step` | Import STEP files.                                 |
-| `import_stl`  | Import STL files.                                  |
-
-### Macro Tools
-
-| Tool                         | Description                     |
-| ---------------------------- | ------------------------------- |
-| `list_macros`                | List available FreeCAD macros.  |
-| `run_macro`                  | Execute a macro by name.        |
-| `create_macro`               | Create a new macro file.        |
-| `read_macro`                 | Read macro source code.         |
-| `delete_macro`               | Delete a macro file.            |
-| `create_macro_from_template` | Create a macro from a template. |
-
-### Parts Library Tools
-
-| Tool                       | Description                                      |
-| -------------------------- | ------------------------------------------------ |
-| `list_parts_library`       | List available parts in FreeCAD's parts library. |
-| `insert_part_from_library` | Insert a part from the library.                  |
-
-### Example: Debugging a Macro
-
-To debug issues with a macro running in FreeCAD:
-
-```python
-# Get recent console output to see errors
-console_output = await get_console_output(lines=50)
-
-# Or execute Python to check state
-result = await execute_python('''
-doc = FreeCAD.ActiveDocument
-if doc:
-    _result_ = {
-        "doc_name": doc.Name,
-        "objects": [obj.Name for obj in doc.Objects],
-        "errors": [obj.Name for obj in doc.Objects if hasattr(obj, 'isValid') and not obj.isValid()]
-    }
-else:
-    _result_ = {"error": "No active document"}
-''')
-```
-
-### Example: Creating a Simple Part
-
-```python
-# Create a document
-await create_document(name="MyPart")
-
-# Create a PartDesign body
-await create_partdesign_body(name="Body")
-
-# Create a sketch on the XY plane
-await create_sketch(body_name="Body", plane="XY_Plane", sketch_name="Sketch")
-
-# Add a rectangle to the sketch
-await add_sketch_rectangle(sketch_name="Sketch", x=-10, y=-10, width=20, height=20)
-
-# Extrude the sketch
-await pad_sketch(body_name="Body", sketch_name="Sketch", length=15)
-
-# Add fillets
-await fillet_edges(body_name="Body", edges=["Edge1", "Edge2"], radius=2)
-
-# Export to STL
-await export_stl(object_names=["Body"], file_path="/tmp/mypart.stl")
-```
-
----
+Run `uv run pytest tests/unit/test_documentation_catalog.py` to check the
+reference tables against MCP discovery with and without optional tools.
 
 ## Summary Checklist
 

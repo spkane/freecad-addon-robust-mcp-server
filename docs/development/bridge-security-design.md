@@ -1,6 +1,10 @@
-# FreeCAD bridge authentication design
+# Bridge security design
 
-Status: authentication and approval work continues on the development branch.
+For maintainers reviewing request authentication, credential isolation,
+approval tickets and failure behavior. The [permissions guide](../guide/security.md)
+explains user decisions. The [tool catalog](../guide/tools.md) identifies
+which tools have file targets and which require explicit registration.
+
 The current bridge refuses to open its XML-RPC and socket listeners without an
 authentication provider. It can load explicit credentials from its process
 environment, a private POSIX credential file, or Windows Credential Manager.
@@ -18,7 +22,7 @@ network access available to FreeCAD. The MCP server generates Python for ordinar
 CAD operations, so disabling the public `execute_python` tool alone does not
 remove the bridge's ability to execute arbitrary code.
 
-The release target is an explicitly paired client, a loopback-only listener,
+The network bridge uses an explicitly paired client, a loopback-only listener,
 and request authentication before any execution or XML deserialization. A
 compromised paired client remains trusted and has FreeCAD's privileges. Remote
 access requires a separate authenticated and encrypted deployment, not a wider
@@ -68,7 +72,7 @@ workbench, and trust store; credential protection by itself is insufficient.
 - Keep private keys out of repository files, command-line arguments, logs, and
   model-visible output. Revoke clients independently and document rotation.
 - Do not silently connect to an older, unauthenticated bridge.
-- Update integration-test readiness probes to authenticate. An occupied port
+- Integration-test readiness probes must authenticate. An occupied port
   whose owner cannot be authenticated must be reported as occupied, not treated
   as a zombie to be terminated; startup and cleanup must target only the FreeCAD
   process started by that test run.
@@ -82,17 +86,17 @@ be able to use or obtain those credentials or modify the workbench and its
 trust store. Pairing protects against clients without access to the credential;
 it is not an isolation boundary against a compromised user account.
 
-The development branch also has a standard-library HMAC-SHA-256 proof provider
-using a separate 32-byte shared secret per client. It does not require a crypto
-package inside FreeCAD. Both sides must protect the secret; anyone who can read
-it can impersonate that client. Both processes can load an explicitly supplied
-client ID and secret from their environments. On POSIX, the development branch
+The default pairing flow uses standard-library HMAC-SHA-256. One client ID
+and one 32-byte shared secret identify the pairing. Processes that use the
+same credential share an identity. Revoking it affects all of them. No extra
+crypto package is required in FreeCAD. Both sides must protect the secret.
+Anyone who can read it can impersonate the client. Both processes can load an explicitly supplied
+client ID and secret from their environments. On POSIX, the server
 also supports `freecad-mcp --pair-bridge` to create a private per-user file,
 which both processes read. The command refuses to overwrite an existing pairing.
 On Windows, the same command uses a locally persisted generic credential in
-Windows Credential Manager. That path requires real Windows verification before
-release. The POSIX store has unit coverage and a headless FreeCAD test, but has
-not yet been verified across all supported systems.
+Windows Credential Manager. The [platform workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/test-auth-platforms.yaml)
+exercises real FreeCAD pairing on Linux, macOS and Windows.
 
 Public-key pairing can leave only public keys in the FreeCAD workbench. The
 client signs a server challenge and the request, and the bridge checks the
@@ -103,8 +107,7 @@ approval must identify the client key by fingerprint rather than trusting a
 client-supplied display name. Any provider that can sign silently for arbitrary
 same-user processes is insufficient for that stronger boundary.
 
-For MCP-over-HTTP, the user also selected a generated API key as an initial
-authentication mechanism. This is separate from bridge pairing. Clients must
+MCP-over-HTTP uses an API key for authentication. This is separate from bridge pairing. Clients must
 be able to send the key in an HTTP authorization header, and non-loopback
 deployments need TLS. A static key does not provide OAuth discovery or the
 full MCP OAuth authorization flow.
@@ -124,52 +127,23 @@ P-256 is needed for the macOS Secure Enclave candidate: Apple documents that
 Support for the algorithm does not demonstrate that a signing identity or its
 trust store is isolated; those remain platform verification gates.
 
-### Stronger isolation alternatives
+### Limits of per-user isolation
 
-The following are possible future directions for a stronger same-user threat
-model, but require additional protections and platform testing:
+A signed helper, a hardware key or an isolated credential store alone cannot
+protect a user-writable workbench or a compromised FreeCAD process.
+Third-party addons in that process share its authority. Stronger isolation
+would need to cover the caller, loaded code, verifier and approved-client
+store together. The [roadmap](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/dev-notes/freecad-mcp-ecosystem-roadmap.md)
+tracks feasibility work under S4.
 
-| Candidate | What it can protect | Remaining requirement |
-| --------- | ------------------- | --------------------- |
-| Signed macOS helper and protected app container | Helper identity, key access, and container data, subject to OS policy | Protect the FreeCAD process, its loaded add-ons, and the approved-client store; authenticate callers to the helper. A signing identity and distribution process are required. |
-| Administrator-managed separate OS identity | Files and processes from an ordinary desktop-user identity, when OS permissions enforce separation | Provide usable GUI, document access, updates, and a verified IPC boundary for that identity on each supported platform. |
-| Hardware key with user approval | The private key and, depending on device policy, each signing operation | Protect the workbench and trust store independently; prevent an unpaired process from using the signer as an unrestricted signing service. |
+Relevant platform constraints include Apple's
+[app-container access controls](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)
+and the Windows distinction between
+[AppContainer and full-trust apps](https://learn.microsoft.com/en-us/windows/msix/msix-containerization-overview).
+Linux Landlock restricts the participating process. It cannot stop another
+unrestricted process from changing a user-owned trust store.
 
-The implementation cannot treat a signed helper or hardware key alone as proof
-that the same-user boundary holds. In particular, third-party code loaded inside
-the FreeCAD process shares that process's authority. A viable deployment must
-define which add-ons can run, where the verifier and approved-client store live,
-how a client is identified at signing time, and how enrollment and revocation
-remain protected. Existing user-writable workbench installations do not provide
-those guarantees. These alternatives are not prerequisites for the selected
-per-user release boundary.
-
-### Future stronger-isolation feasibility gates
-
-- **macOS:** Evaluate a signed, sandboxed app and protected app container for
-  the trust store, together with a signer bound to a distinct client identity.
-  Apple documents [app-container access controls](https://developer.apple.com/documentation/security/accessing-files-from-the-macos-app-sandbox)
-  on macOS 14 and later. Verify the FreeCAD process and loaded workbench are
-  actually covered; merely storing a key in a container does not protect a
-  workbench installed in a user-writable directory.
-- **Windows:** Evaluate a packaged AppContainer process with isolated storage
-  and protected signing identity. Microsoft distinguishes
-  [AppContainer from full-trust desktop apps](https://learn.microsoft.com/en-us/windows/msix/msix-containerization-overview).
-  Verify FreeCAD, Python extensions, networking, and document access in the actual
-  packaged configuration before claiming support.
-- **Linux:** Investigate an isolated service identity or a distribution-specific
-  sandbox with a protected trust store and signer. Landlock restricts the process
-  that opts into it; it does not by itself stop an unrestricted same-user process
-  from modifying a user-owned trust store. Check the deployment boundary and
-  test it against a separate unpaired process.
-
-These are evaluation candidates, not established capabilities of the current
-FreeCAD distribution. For each supported operating system, document the exact
-packaging, identities, access controls, recovery flow, and limitations, and test
-the boundary against an unpaired same-user process. A platform must not claim
-that stronger protection without a verified boundary. The selected per-user
-implementation must still fail closed if its own credential protection or
-authentication is unavailable.
+### Historical platform observations
 
 The locally inspected macOS FreeCAD 27.1 development installation uses Python
 3.13 and does not include the `cryptography` package. The MCP server's Python
@@ -230,19 +204,21 @@ is a development aid, not proof that an MCP client asks for or displays approval
 A paired client can directly access the FreeCAD bridge with the FreeCAD user's
 permissions; server-side tool registration does not sandbox that client.
 
-| Tool group | Inputs and effects | Exposure and metadata |
-| --- | --- | --- |
-| `execute_python`, `safe_execute` | Model-provided Python runs with the FreeCAD user's filesystem and network permissions. `safe_execute` is not a security sandbox. | Available only with `FREECAD_ALLOW_UNSAFE_CODE=true`; require local review over a GUI/socket bridge. Marked non-read-only, destructive, non-idempotent and open-world. |
-| `run_macro`, `create_macro`, `create_macro_from_template` | Execute or create macro code. `run_macro` resolves the name locally and reviews a captured copy of the file, its path, checksum, and arguments. | Available only with unsafe code enabled. `run_macro` requires a GUI/socket bridge and local review by default; local preferences, timed bypasses, and saved path-and-content approvals can change that behavior. Saved approvals do not bind arguments or imports. Macro creation is subject to file review by default. |
-| `read_macro`, `delete_macro` | Read or delete a user-selected macro name. System macros may also be read. | Registered by default and subject to file review by default. `read_macro` is marked read-only; deletion is marked destructive. Both are open-world. Tool-level names reject path separators and drive prefixes. |
-| `open_document`, `save_document` | Read or write a model-selected path; save can use the current document path. | Registered by default and marked open-world and potentially destructive. |
-| `import_step`, `import_stl`, `export_step`, `export_stl`, `export_3mf`, `export_obj`, `export_iges` | Read imported files or write exported files at supplied paths. | Registered by default and marked open-world and potentially destructive. |
-| `spreadsheet_import_csv`, `spreadsheet_export_csv` | Read or write the specified CSV file. | Registered by default and marked open-world and potentially destructive. |
-| `insert_part_from_library`, `draft_shapestring`, `draft_text_on_surface` | Read a selected part or font file and modify a document. | Registered by default and marked open-world and potentially destructive. |
-| `cam_create_job`, `cam_add_tool_controller` | Create or modify a job and optionally read a selected job template or `tool.bit_file`. | Registered by default and marked open-world and potentially destructive, including when no explicit file is selected. |
-| `cam_post_process`, `cam_export_job_template`, `cam_check_job`, `cam_simulate`, `cam_import_tool_library`, `cam_export_tool_library` | Read or write tool libraries, templates, reports, simulation files or post-processed output. Some outputs are optional or use paths from a job. | Registered by default and marked open-world and potentially destructive. |
+The [registration helpers](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/_registration.py)
+classify explicit targets in `_FILE_TARGETS`. A single tool can have two
+independent gates. For example, creating a macro requires enabling optional
+code tools and reviewing a write to the macro directory. Running a macro
+uses its own snapshot and approval path. A saved approval binds the path
+and digest, while arguments and imports can change.
 
-The listed operations with supported explicit file targets request local file
+The `unsafe_tool` and `file_tool` decorators mark operations as open-world.
+By default they also mark them as potentially destructive, non-read-only
+and non-idempotent. Only `read_macro` gets the read-only, non-destructive
+and idempotent flags. It can still disclose file contents. CAM operations with optional targets can
+modify the document even when no file is selected. Keep the annotation
+separate from the decision to review a particular path.
+
+Operations with supported explicit file targets request local file
 review by default, including macro reads, deletions, and creation. The review
 checks the resolved target before dispatch; it does not provide an atomic
 filesystem operation or prevent a local process from changing a path afterward.
