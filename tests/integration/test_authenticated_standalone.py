@@ -298,24 +298,28 @@ async def _check_harnesses(
     settings.pop("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", None)
     if use_default:
         settings.pop("FREECAD_MODE", None)
+    # verify_cam_release_compatibility.py sets the gate to 0 for mixed
+    # historical pairs, including servers that predate local review.
+    check_review = not use_default and os.environ.get("FREECAD_CAM_RELEASE_GATE") != "0"
+    stdio_settings = settings.copy()
+    if check_review:
+        stdio_settings["FREECAD_ALLOW_UNSAFE_CODE"] = "true"
     params = StdioServerParameters(
         command=_server_python(),
         args=["-m", "freecad_mcp.server"],
-        env=settings
-        if use_default
-        else {**settings, "FREECAD_ALLOW_UNSAFE_CODE": "true"},
+        env=stdio_settings,
     )
     with tempfile.TemporaryFile(mode="w+") as stderr:
         async with stdio_client(params, errlog=stderr) as streams:
             async with ClientSession(*streams) as session:
                 await _check_harness_session(session)
-                if use_default:
+                if check_review:
+                    await _check_headless_review(session)
+                elif use_default:
                     tools = await session.list_tools()
                     assert {"execute_python", "run_macro"}.isdisjoint(
                         tool.name for tool in tools.tools
                     )
-                else:
-                    await _check_headless_review(session)
 
     generator = await asyncio.create_subprocess_exec(
         _server_python(),
