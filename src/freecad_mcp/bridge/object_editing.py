@@ -89,13 +89,16 @@ def _prepare(doc: Any, obj: Any, properties: dict[str, Any]) -> dict:
         if name == "ExpressionEngine" or "ReadOnly" in obj.getEditorMode(name):
             raise ValueError("Read-only property: " + name)
         expressions = _expressions(obj, name)
-        if isinstance(value, dict) and "replace_expression" in value:
-            if set(value) != {"value", "replace_expression"} or value["replace_expression"] is not True:
-                raise ValueError("Expected value and replace_expression=true for " + name)
+        kind = obj.getTypeIdOfProperty(name)
+        # A string map can use both wrapper keys as literal data.
+        if (isinstance(value, dict) and set(value) == {"value", "replace_expression"}
+                and value["replace_expression"] is True):
             value = value["value"]
         elif expressions:
             raise ValueError(name + " is expression-driven. Set replace_expression explicitly")
-        converted = _convert(doc, obj.getTypeIdOfProperty(name), value)
+        elif kind != "App::PropertyMap" and isinstance(value, dict) and "replace_expression" in value:
+            raise ValueError("Expected value and replace_expression=true for " + name)
+        converted = _convert(doc, kind, value)
         plan[name] = (converted, expressions, _stored(getattr(obj, name)))
     return plan
 

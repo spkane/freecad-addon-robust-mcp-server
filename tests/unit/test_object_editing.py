@@ -335,3 +335,23 @@ def test_integer_set_readback(app: SimpleNamespace) -> None:
     box.getTypeIdOfProperty = lambda _: "App::PropertyIntegerSet"
     doc.recompute.side_effect = lambda: setattr(box, "Indices", set(box.Indices))
     assert _edit(app, {"Indices": [3, 1, 3]})["properties"] == {"Indices": [1, 3]}
+
+
+@pytest.mark.parametrize(
+    "literal",
+    [{"replace_expression": "literal"}, {"replace_expression": "true", "value": "x"}],
+)
+def test_string_map_wrapper_keys(app: SimpleNamespace, literal: dict[str, str]) -> None:
+    """A map containing wrapper keys is data unless explicitly wrapped."""
+    box = app.ActiveDocument.getObject("Box")
+    box.PropertiesList.append("Attributes")
+    box.Attributes = {}
+    box.getTypeIdOfProperty = lambda _: "App::PropertyMap"
+    assert _edit(app, {"Attributes": literal})["properties"] == {"Attributes": literal}
+    box.ExpressionEngine = [("Attributes", "Source.Attributes")]
+    with pytest.raises(ValueError, match="expression-driven"):
+        _edit(app, {"Attributes": literal})
+    box.setExpression = Mock(side_effect=lambda *_: box.ExpressionEngine.clear())
+    wrapper = {"replace_expression": True, "value": literal}
+    assert _edit(app, {"Attributes": wrapper})["properties"] == {"Attributes": literal}
+    box.setExpression.assert_called_once_with("Attributes", None)

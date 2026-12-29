@@ -149,6 +149,9 @@ Unknown names, methods, read-only fields and direct writes to
   `{"Length": {"value": 25, "replace_expression": true}}` as `properties`.
   Replacing a compound property clears bindings on its components too,
   including `.Placement.Base.x`. Other properties keep their expressions.
+  Only the exact two-key wrapper with Boolean `true` requests replacement.
+  In a string map, `{"replace_expression": "true", "value": "x"}` stores
+  both keys literally.
 - **Placement.** Supply both `position` in millimetres and `rotation` in
   degrees, for example `{"Placement": {"position": [4, 5, 6], "rotation": [30, 0, 0]}}`.
   Rotation uses yaw, pitch and roll. FreeCAD may return equivalent angles.

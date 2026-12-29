@@ -201,6 +201,7 @@ x.addProperty("App::PropertyLink","Reference")
 x.addProperty("App::PropertyLinkList","Related")
 x.addProperty("App::PropertyLinkSub","SupportRef")
 x.addProperty("App::PropertyLinkSubList","FaceRefs")
+x.addProperty("App::PropertyMap","Attributes")
 x.setExpression("Length", "Width * 2")
 x.setExpression("Placement.Base.x", "Width")
 d.recompute()
@@ -263,6 +264,9 @@ _result_ = True
             f"d = FreeCAD.getDocument({name!r})\nd.undo()\nd.recompute()\n_result_ = True"
         )
         assert (await snapshot())[:-2] == before[:-2]
+        literal = {"replace_expression": "true", "value": "literal"}
+        mapped = await bridge.edit_object("Box", {"Attributes": literal}, name)
+        assert mapped.properties == {"Attributes": literal}
     finally:
         try:
             await run(f"""
