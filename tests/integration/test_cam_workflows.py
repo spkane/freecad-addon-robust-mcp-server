@@ -275,6 +275,33 @@ async def test_analyze_model(tools: Tools, doc: str) -> None:
     assert len(floors) == 1
 
 
+async def test_job_releases_transaction(
+    tools: Tools, bridge: XmlRpcBridge, doc: str
+) -> None:
+    """A closed CAM job must not block the next verified modeling operation."""
+    before = await bridge.execute_python(
+        f"_result_ = FreeCAD.getDocument({doc!r}).UndoMode"
+    )
+    assert before.success
+    await tools["cam_create_job"](
+        model_objects=["Part"], doc_name=doc, template="", default_tool_controller=False
+    )
+    after = await bridge.execute_python(f"""
+doc = FreeCAD.getDocument({doc!r})
+mode = doc.UndoMode
+FreeCAD.closeDocument(doc.Name)
+_result_ = [mode, FreeCAD.getActiveTransaction()]
+""")
+    assert after.success and after.result == [before.result, None]
+    followup = f"McpAfterCam_{uuid4().hex[:12]}"
+    await bridge.create_document(followup)
+    try:
+        body = await bridge.create_object("PartDesign::Body", "Body", doc_name=followup)
+        assert body.name == "Body"
+    finally:
+        await bridge.close_document(followup)
+
+
 async def test_job_operations_and_gcode(
     tools: Tools, doc: str, caps: dict[str, Any], tmp_path: Path
 ) -> None:

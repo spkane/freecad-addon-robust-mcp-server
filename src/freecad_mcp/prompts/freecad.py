@@ -8,8 +8,11 @@ See docs/guide/resources.md for names and arguments.
 from typing import Any
 
 _UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
-Finish any open transaction in any document before calling `edit_object`.
-Check the returned `properties` in FreeCAD units. Preserve driving expressions
+Finish open transactions in all documents before editing objects, building
+profiles, or calling `pad_sketch` or `pocket_sketch`. Check `committed` before
+using a feature name. A missed Pocket is rolled back.
+For `edit_object`, check the returned `properties` in FreeCAD units.
+Preserve driving expressions
 unless explicitly asked to replace them. A write can clear redo history.
 Only recorded document transactions can be undone. A failed operation may
 already have rolled back. Verify the latest change before undoing it.

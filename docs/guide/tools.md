@@ -206,8 +206,9 @@ opening the transaction and disappeared on the first write.
 
 The same transaction boundary protects Pad and Pocket, sketch creation and
 geometry edits, ShapeString creation, extrusion and conversion to sketches or faces,
-text on surfaces and XML-RPC object creation. Other operations can still
-leave a transaction open, especially in FreeCADCmd with recording disabled.
+text on surfaces, XML-RPC object creation and transactional CAM commands in
+FreeCADCmd. The GUI CAM factory manages its own transactions. Other tools
+can still leave a transaction open in FreeCADCmd with recording disabled.
 If a tool reports an active transaction, inspect it before continuing.
 Rollback cannot guarantee recovery from arbitrary callbacks, changes to
 other documents or external effects.

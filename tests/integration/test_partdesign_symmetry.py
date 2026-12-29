@@ -357,10 +357,17 @@ _result_ = [body.Tip.Name if body.Tip else None,
 
     try:
         await bridge.create_document(name)
+        recording = await run(f"""
+doc = FreeCAD.getDocument({name!r})
+if not FreeCAD.GuiUp:
+    doc.UndoMode = 0
+_result_ = doc.UndoMode
+""")
         await tools["create_partdesign_body"](name="Body", doc_name=name)
         await tools["create_sketch"]("Body", name="OpenProfile", doc_name=name)
         await tools["add_sketch_line"]("OpenProfile", 0, 0, 4, 0, doc_name=name)
         empty = await state()
+        assert empty[3:6] == [recording, False, False]
         with pytest.raises(ToolFailure, match="Pad"):
             await tools["pad_sketch"]("OpenProfile", 10, name="BadPad", doc_name=name)
         assert await state() == empty

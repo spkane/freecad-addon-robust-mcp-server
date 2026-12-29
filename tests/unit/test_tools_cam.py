@@ -123,8 +123,7 @@ class TestBuildCamCode:
 
     def test_transaction_wraps_modifying_call(self) -> None:
         code = build_cam_code("add_operation", {"doc_name": "D"}, "Add Profile")
-        assert "openTransaction('Add Profile')" in code
-        assert "abortTransaction()" in code
+        assert "with _cam_transaction(_txn_doc, 'Add Profile')" in code
         assert "FreeCAD.getDocument('D')" in code
 
     def test_transaction_uses_active_document_without_doc_name(self) -> None:

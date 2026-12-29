@@ -449,6 +449,9 @@ class TestFreecadResources:
         assert "partdesign_workflow" in data["critical_patterns"]
         safety = data["critical_patterns"]["transaction_safety"]["pattern"]
         assert "all documents before edit_object()" in safety
+        assert "pad_sketch()" in safety and "pocket_sketch()" in safety
+        assert "committed=false after rollback" in safety
+        assert "discarded candidate" in safety
 
         # Should have version compatibility section
         assert "version_compatibility" in data

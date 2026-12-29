@@ -367,14 +367,24 @@ Example sequence:
 2. Use undo() or redo() only for the intended transaction and validate again.
 3. undo_if_invalid() can undo the latest operation for an existing error.
 4. File writes and external effects cannot be reversed by a document undo.
-5. Finish open transactions in all documents before edit_object() over RPC.
-6. Check the returned properties. A failed setter can clear target redo history.
+5. Finish open transactions in all documents before edit_object(), pad_sketch(),
+   pocket_sketch(), sketch edits, Draft ShapeString operations, XML-RPC object
+   creation or transactional CAM commands in FreeCADCmd.
+6. Check returned properties. A failed write can clear target redo history.
+7. Check committed before using a Pad or Pocket name. A missed Pocket returns
+   a warning with committed=false after rollback. Its name and volume_after
+   describe the discarded candidate. Check placement and cut direction.
+8. Enable GUI undo recording. FreeCADCmd can record temporarily with empty
+   history. If ownership or rollback is uncertain, inspect the document.
 
 Optional Python and macro tools require FREECAD_ALLOW_UNSAFE_CODE=true.
 Code review requires a socket connection to the FreeCAD GUI by default.
 safe_execute(code=..., validate_after=True, auto_undo_on_failure=True)
 can attempt recovery. Check its result and inspect the document afterward.""",
                     "tools": [
+                        "edit_object",
+                        "pad_sketch",
+                        "pocket_sketch",
                         "safe_execute",
                         "undo",
                         "redo",
