@@ -241,7 +241,7 @@ Use constraints to fully define sketches:
 - `add_sketch_circle(sketch_name, center_x, center_y, radius)`
 - `add_sketch_line(sketch_name, x1, y1, x2, y2)`
 - `add_sketch_arc(sketch_name, center_x, center_y, radius, start_angle, end_angle)`
-- `add_sketch_point(sketch_name, x, y)` - for hole placement
+- `add_sketch_point(sketch_name, x, y)` - reference location
 - `add_sketch_ellipse(sketch_name, center_x, center_y, major_radius, minor_radius)`
 - `add_sketch_arc_ellipse(sketch_name, center_x, center_y, major_angle, major_radius, minor_radius, start_angle, end_angle)`
 - `add_sketch_polygon(sketch_name, center_x, center_y, radius, sides)`
@@ -271,7 +271,8 @@ For Pad/Pocket operations, sketches must be closed:
 ## Tips
 - Start simple: rectangle or circle first
 - Build complex shapes with multiple sketch elements
-- Use `add_sketch_point` for hole features (then `create_hole`)
+- For `create_hole`, use `add_sketch_circle` to locate hole centers on FreeCAD 1.0.2.
+  On newer versions check the Hole profile settings before using isolated points.
 - Recompute before reading `get_sketch_info`. Check `state`, `fully_constrained` and `dof` (may be null).
 - Use `toggle_construction` for reference geometry""",
             "boolean": """# Boolean Operations Guidance

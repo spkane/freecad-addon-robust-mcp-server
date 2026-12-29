@@ -63,11 +63,14 @@ defines the profile, a Pad adds material and a Pocket removes it.
    even if some dimensions are still free to move.
 1. Pass the sketch's returned `name` as `sketch_name` to `pad_sketch`
    with `length=8`.
-   Check the top face and sketch orientation before adding holes.
-1. In a sketch on that face, use `add_sketch_point` for each center.
-   In the base coordinate system they are (10, 10), (90, 10), (10, 50)
-   and (90, 50) mm. Verify the local coordinates and cut direction.
-   Use `create_hole` with `diameter=5` and `hole_type="ThroughAll"`.
+   Check that the plate extends from z = 0 to z = 8 mm.
+1. Create a second sketch on the Body's `XY_Plane`. Use `add_sketch_circle`
+   with radius 2.5 mm at (10, 10), (90, 10), (10, 50) and (90, 50) mm.
+1. Call `pocket_sketch` with the second sketch's name, `length=8`,
+   `type="ThroughAll"` and `reversed=true` to cut upward from the bottom.
+   The four holes should remove about **628.32 mm³**, leaving **47,371.68 mm³**
+   before filleting. If you need a dedicated Hole feature, see
+   [PartDesign profile compatibility](tools.md#partdesign-tools).
 1. Identify the outside edges on the current feature before calling
    `fillet_edges`. Recompute and check the Body after the fillet.
    Edge numbers can change when earlier features change.

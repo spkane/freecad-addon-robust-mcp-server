@@ -144,6 +144,8 @@ class TestFreecadPrompts:
         # Should have sketching-specific content
         assert "sketch" in result.lower()
         assert "rectangle" in result.lower() or "circle" in result.lower()
+        assert "create_hole" in result and "add_sketch_circle" in result
+        assert "FreeCAD 1.0.2" in result
 
     @pytest.mark.asyncio
     async def test_freecad_guidance_boolean(

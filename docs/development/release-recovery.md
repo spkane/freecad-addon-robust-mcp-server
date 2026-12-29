@@ -14,11 +14,12 @@ candidate testing and publication, follow the [release procedure](releasing.md).
    For a workbench, check GitHub Releases and the stable `released` branch
    where applicable. A candidate Docker tag alone proves no promotion. A
    release image can be public even if Python publication failed.
-3. Compare the published bytes or image digest to the candidate. If all
-   published artifacts match, fix the cause and rerun only the missing jobs
-   when safe. Never replace an immutable Python version. If any artifact is
-   wrong or unverifiable, stop publication, follow the affected registry's
-   correction or withdrawal process, and use a fresh version and tag.
+3. Compare the published bytes or image digest to the candidate. If a draft
+   exists, follow [CAM recovery](#recovering-an-interrupted-cam-release)
+   before retrying any jobs. Otherwise rerun only missing jobs that preserve
+   the verified artifacts. Never replace an immutable Python version. If any
+   artifact is wrong or unverifiable, stop publication, follow the affected
+   registry's correction or withdrawal process, and use a fresh version and tag.
 4. If a pending run was displaced, wait for the active release to finish and
    check for inventory changes before rerunning. A stale tagged inventory
    requires a new tag from updated `main`. Record the recovery and repeat the
@@ -27,26 +28,81 @@ candidate testing and publication, follow the [release procedure](releasing.md).
 
 ## Recovering an interrupted CAM release
 
-The gate rejects unresolved staged drafts before checking retirements.
-Do not delete a draft or add its tag to the retirement list to bypass this
-check. A receipt identifies the tested artifact. It cannot establish that
-every channel received that artifact.
+**A workflow restart cannot resume a staged workbench release.**
+Both the gate and the workbench publication job run
+[`manage_cam_inventory check`](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/scripts/manage_cam_inventory.py)
+before staging. It rejects drafts carrying `cam-gate-v1.json`, even for a
+retired tag. The server staging job has the same restriction. The later
+`check-current` compares only the checked-out inventory with reviewed
+`main`. It cannot verify a draft or its assets.
 
-1. Compare the draft's `cam-gate-v1.json` tag, asset name and SHA-256 with
-   the staged server wheel or workbench ZIP and the successful CAM job's
-   exact artifact. Confirm which companion component the gate used.
-2. For a published CAM-capable release with a missing receipt, restore a
-   receipt only if the original successful gate and exact published asset
-   can be verified. Otherwise correct or withdraw the affected publication
-   and prepare a fresh, fully tested version.
-3. For a verified partial release, complete only missing publication steps
-   through the workflows. Confirm that the published draft retains both
-   the matching receipt and the asset. For an intentional withdrawal, first
-   resolve every channel and record the decision. Remove the withdrawn draft
-   only through a reviewed recovery procedure. An alternative for a verified
-   artifact is to finish publication and formally retire it by inventory PR.
-4. Retry the inventory job. If PR creation failed after the branch was
-   pushed, open the PR from `automation/cam-inventory-<tag>` against `main`.
-   Compare the proposed changes with current `main`. Regenerate a stale
-   proposal from the current branch and review the diff. Verify the exact
-   asset and digest and merge the reviewed PR before the next release.
+### Verify the interrupted run
+
+1. Stop competing publication attempts. Record the draft ID, tag, commit,
+   original workflow run, successful CAM job and tested companion version
+   in the recovery issue. Preserve the receipt, draft assets and original
+   build artifacts. Check for other unresolved drafts or inventory changes.
+2. Download the staged files and compare them byte for byte with the
+   successful run's artifacts. Require exactly one server wheel or one
+   workbench ZIP, as applicable. Check that the receipt has `version` 1,
+   the same `tag` and `asset`, and a `sha256` matching both the downloaded
+   file and GitHub's asset digest. Verify the source distribution or
+   tarball separately. The receipt covers only the wheel or ZIP.
+3. From a clean checkout of the original tag, run
+   `uv run python -m scripts.manage_cam_inventory check-current`.
+   For a stable workbench, repeat the [released branch checks](releasing.md#stable-workbench-release-branch)
+   and compare the ZIP with the tagged source using
+   `uv run python -m scripts.verify_released_workbench archive VERSION DIRECTORY`,
+   substituting the bare version and directory containing the ZIP.
+4. Record the channel checks and obtain maintainer review of the proposed
+   action. Stop if the gate evidence, inventory, tag, branch or bytes differ
+   or cannot be verified. Keep the evidence and follow the withdrawal path.
+
+### Finish a verified partial publication
+
+- **Workbench.** A maintainer can edit the existing GitHub draft. Confirm
+  the tag, release notes, prerelease flag, ZIP, tarball and receipt match
+  the verified run. Recheck the inventory and stable branch immediately
+  before publishing that same draft. Keep the original assets and receipt.
+- **Server.** Verify the promoted container digest and the exact Python
+  distributions on the intended index first. Only retry a failed downstream
+  job from the original run if its prerequisites succeeded, it uses the
+  original artifacts and it cannot republish a completed channel. Do not
+  rerun staging. If only GitHub publication remains, a maintainer can
+  complete the existing verified draft with the original source distribution,
+  wheel, receipt, release notes and correct prerelease flag. Stop if the
+  missing channel cannot safely be completed.
+
+Download the published files again, verify the receipt and digests, and
+[reconcile the inventory](#reconcile-the-inventory). A manually published
+draft does not complete the failed workflow's inventory job.
+
+### Withdraw a staged release
+
+1. Record why the release cannot proceed, every affected channel and the
+   disposition of any public artifacts. Complete the applicable registry
+   corrections or withdrawals. Preserve the tag and the archived evidence.
+2. Obtain maintainer sign-off on the exact draft ID and tag. Verify that
+   publication has stopped and that this release is still a draft. Only
+   then remove the withdrawn draft in GitHub Releases. Keep the Git tag.
+   Never remove a receipt alone to clear the gate.
+3. Record the outcome and run `uv run python -m scripts.manage_cam_inventory check`
+   from current `main`. Resolve any outstanding inventory differences before
+   preparing a new version and tag. A published GitHub release requires
+   separate review. Never delete it as part of draft cleanup.
+
+### Reconcile the inventory
+
+For a published CAM-capable release missing its receipt, restore the receipt
+only when the original successful gate and exact published asset are
+verifiable. Otherwise correct or withdraw the affected publication and
+prepare a fresh, fully tested version.
+
+Retry the inventory job if eligible. If it pushed a branch but could not
+open a PR, review `automation/cam-inventory-<tag>` against current `main`.
+For manual publication or a stale proposal, create a branch from current
+`main` and run `uv run python -m scripts.manage_cam_inventory update --tag TAG`
+with the full published tag. Check every change to `cam-compatibility.toml`
+against the verified asset names and digests. Open and merge the reviewed
+inventory PR before the next release. Retire a supported version only by
+[explicit policy change](releasing.md#close-the-release).

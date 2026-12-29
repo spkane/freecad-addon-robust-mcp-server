@@ -195,7 +195,7 @@ shapes. For features in a PartDesign body, use the sketch-based tools below.
 | `pocket_sketch`          | `sketch_name: string`, `length: number`, `type: string="Length"`, `name?: string`, `doc_name?: string`, `reversed: boolean=false`, `symmetric: boolean=false`                                                              | —     | Create a Pocket (cut extrusion) from a sketch.               |
 | `revolution_sketch`      | `sketch_name: string`, `angle: number=360`, `axis: string="Base_X"`, `symmetric: boolean=false`, `reversed: boolean=false`, `name?: string`, `doc_name?: string`                                                           | —     | Create a Revolution (rotational extrusion) from a sketch.    |
 | `groove_sketch`          | `sketch_name: string`, `angle: number=360`, `axis: string="Base_X"`, `symmetric: boolean=false`, `reversed: boolean=false`, `name?: string`, `doc_name?: string`                                                           | —     | Create a Groove (subtractive revolution) from a sketch.      |
-| `create_hole`            | `sketch_name: string`, `diameter: number=6`, `depth: number=10`, `hole_type: string="Dimension"`, `threaded: boolean=false`, `thread_type: string="ISO"`, `thread_size: string="M6"`, `name?: string`, `doc_name?: string` | —     | Create holes at sketch points with optional threading.       |
+| `create_hole`            | `sketch_name: string`, `diameter: number=6`, `depth: number=10`, `hole_type: string="Dimension"`, `threaded: boolean=false`, `thread_type: string="ISO"`, `thread_size: string="M6"`, `name?: string`, `doc_name?: string` | —     | Create a Hole feature with optional threading.               |
 | `loft_sketches`          | `sketch_names: string[]`, `ruled: boolean=false`, `closed: boolean=false`, `name?: string`, `doc_name?: string`                                                                                                            | —     | Create a Loft (additive) through multiple sketches.          |
 | `sweep_sketch`           | `profile_sketch: string`, `spine_sketch: string`, `transition: string="Transformed"`, `name?: string`, `doc_name?: string`                                                                                                 | —     | Create a Sweep (additive) along a spine path.                |
 | `subtractive_loft`       | `sketch_names: string[]`, `ruled: boolean=false`, `closed: boolean=false`, `name?: string`, `doc_name?: string`                                                                                                            | —     | Create a subtractive loft (cut) through multiple sketches.   |
@@ -207,6 +207,13 @@ shapes. For features in a PartDesign body, use the sketch-based tools below.
 | `linear_pattern`         | `feature_name: string`, `direction: string="X"`, `length: number=50`, `occurrences: integer=3`, `name?: string`, `doc_name?: string`                                                                                       | —     | Create a Linear Pattern from a PartDesign feature.           |
 | `polar_pattern`          | `feature_name: string`, `axis: string="Z"`, `angle: number=360`, `occurrences: integer=6`, `name?: string`, `doc_name?: string`                                                                                            | —     | Create a Polar (circular) Pattern from a PartDesign feature. |
 | `mirrored_feature`       | `feature_name: string`, `plane: string="XY"`, `name?: string`, `doc_name?: string`                                                                                                                                         | —     | Create a Mirrored feature from a PartDesign feature.         |
+
+For `create_hole`, place a circle at each intended center and set `diameter`
+for plain holes. Use `Dimension` or `ThroughAll` for the depth type.
+[FreeCAD 1.0.2](https://github.com/FreeCAD/FreeCAD/blob/1.0.2/src/Mod/PartDesign/App/FeatureHole.cpp#L2020-L2036)
+uses circular edges. In [FreeCAD 1.1.4](https://github.com/FreeCAD/FreeCAD/blob/1.1.4/src/Mod/PartDesign/App/FeatureHole.cpp#L2193-L2229)
+the feature's `BaseProfileType` controls whether points, circles or arcs
+are used. The tool leaves that setting to FreeCAD. Verify the result.
 
 For a principal support plane, use `XY_Plane`, `XZ_Plane` or `YZ_Plane`.
 Revolution and groove axes include `Base_X`, `Base_Y`, `Base_Z`, `Sketch_H`

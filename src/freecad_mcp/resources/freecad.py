@@ -940,7 +940,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "add_sketch_point",
-                            "description": "Add point to sketch (for holes)",
+                            "description": "Add a reference point to a sketch",
                             "key_params": ["sketch_name", "x", "y"],
                         },
                         {
@@ -1038,7 +1038,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "create_hole",
-                            "description": "Create parametric hole feature",
+                            "description": "Create a Hole feature. Use sketch circles for FreeCAD 1.0.2.",
                             "key_params": ["sketch_name", "diameter", "depth"],
                         },
                         {
