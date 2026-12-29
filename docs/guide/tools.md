@@ -145,6 +145,13 @@ so that abort can restore changes. It turns recording off after a confirmed
 close when no other transaction is active. This leaves no persistent undo
 entry. If ownership or closure is uncertain, recording may remain enabled.
 
+**Redo history in the target document can be lost.** A refusal before
+starting the transaction preserves history. Once a setter writes to the
+target, FreeCAD can clear that document's redo stack even if a later setter
+fails and abort restores the original values. Finish any intended redo
+before editing. In FreeCAD 1.1.4 GUI and FreeCADCmd, the redo entry survived
+opening the transaction and disappeared on the first write.
+
 Read back every requested property with `inspect_object`, even on failure.
 Unknown properties can be skipped. A recompute can also report errors
 without raising an exception. Check `state` and `error_messages` from

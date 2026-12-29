@@ -134,3 +134,22 @@ def test_object_named_like_booking_method(app: SimpleNamespace) -> None:
     app.ActiveDocument.getBookedTransactionID = SimpleNamespace()
     _edit(app)
     app.closeActiveTransaction.assert_called_once_with(False, 17)
+
+
+@pytest.mark.parametrize("pending", [False, True])
+def test_recording_after_startup_error(app: SimpleNamespace, pending: bool) -> None:
+    """Restore temporary recording only when startup left no transaction."""
+    doc = app.ActiveDocument
+    doc.UndoMode = 0
+
+    def fail(name: str, _persist: bool) -> None:
+        if pending:
+            app.active = (name, 19)
+        raise RuntimeError("startup failed")
+
+    app.setActiveTransaction = fail
+    with pytest.raises(RuntimeError, match="startup failed"):
+        _edit(app)
+    assert doc.UndoMode == int(pending)
+    assert doc.getObject("Box").Length == 10
+    app.closeActiveTransaction.assert_not_called()

@@ -77,17 +77,22 @@ def _apply(doc: Any, obj: Any, properties: dict[str, Any]) -> None:
 
     # FreeCADCmd defaults to no undo recording, which also disables rollback.
     temporary = doc.UndoMode == 0
-    if temporary:
-        if FreeCAD.GuiUp or doc.UndoCount or doc.RedoCount:
-            raise RuntimeError("Enable undo recording before editing")
-        doc.UndoMode = 1
-    if doc.UndoMode != 1:
-        raise RuntimeError("Cannot record the edit transaction")
-    if booked is None:
-        owned = start("Edit Object", True)
-    else:
-        doc.openTransaction("Edit Object")
-        owned = booked()
+    if temporary and (FreeCAD.GuiUp or doc.UndoCount or doc.RedoCount):
+        raise RuntimeError("Enable undo recording before editing")
+    try:
+        if temporary:
+            doc.UndoMode = 1
+        if doc.UndoMode != 1:
+            raise RuntimeError("Cannot record the edit transaction")
+        if booked is None:
+            owned = start("Edit Object", True)
+        else:
+            doc.openTransaction("Edit Object")
+            owned = booked()
+    except BaseException:
+        if temporary and not _busy() and not doc.UndoCount and not doc.RedoCount:
+            doc.UndoMode = 0
+        raise
     check_owner()
     try:
         for name, value in properties.items():

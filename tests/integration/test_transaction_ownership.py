@@ -121,6 +121,19 @@ _result_ = True
                             assert await state() == pending
                 await run(docs + f"{owner}.abortTransaction()\n_result_ = True")
                 assert [row[0] for row in (await state())[1]] == [12, 10]
+
+            # The first recorded write can consume the target's own redo entry
+            # even when abort restores the property and the undo stack.
+            await run(docs + "a.undo()\n_result_ = True")
+            before = await state()
+            assert before[1][0][2]
+            with pytest.raises(BridgeFailure, match="Name"):
+                await bridge.edit_object("Box", bad, a)
+            after = await state()
+            assert after[1][0][2] in ([], before[1][0][2])
+            assert after[1][0][:2] == before[1][0][:2]
+            assert after[1][0][3:] == before[1][0][3:]
+            assert after[0] is None and after[1][1] == before[1][1]
         finally:
             await run(f"""
 for name in ({a!r}, {b!r}):
