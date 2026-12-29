@@ -67,6 +67,10 @@ retired tag. The server staging job has the same restriction. The later
 - **Server.** Check Docker Hub, then the intended Python index, then GitHub
   in [publication order](releasing.md#publication-order). Record which
   channels are complete, absent or partial before choosing a retry.
+  [GitHub also reruns dependent jobs](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run).
+  Retrying container promotion can trigger Python publication, GitHub
+  release publication and the inventory proposal. Verify the entire
+  downstream sequence is safe **before** restarting any job.
 
     1. **Published.** Compare both versioned image tags to the tested
        digest. For a stable release also check the expected `latest`
@@ -75,10 +79,11 @@ retired tag. The server staging job has the same restriction. The later
     2. **Absent.** Confirm directly in Docker Hub that neither versioned
        tag exists, or on the intended Python index that the normalized
        version has no release or files. A failed lookup or an access
-       error does not prove absence. Retry only the missing channel's
-       failed job from the original run, with successful prerequisites,
-       unchanged inventory and the original tested digest or distributions.
-       Verify its result before proceeding. Never rerun staging.
+       error does not prove absence. Start the retry at the missing
+       channel's failed job in the original run only if its prerequisites
+       succeeded, the inventory is unchanged and the tested artifacts
+       remain available. Never rerun staging. Check each channel again
+       after the run, including any dependent jobs that started automatically.
     3. **Partial or uncertain.** If only some tags or files exist, a
        digest differs, or the retry would overwrite an existing artifact,
        stop. Resolve the discrepancy under maintainer review or follow
