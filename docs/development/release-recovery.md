@@ -64,14 +64,29 @@ retired tag. The server staging job has the same restriction. The later
   the tag, release notes, prerelease flag, ZIP, tarball and receipt match
   the verified run. Recheck the inventory and stable branch immediately
   before publishing that same draft. Keep the original assets and receipt.
-- **Server.** Verify the promoted container digest and the exact Python
-  distributions on the intended index first. Only retry a failed downstream
-  job from the original run if its prerequisites succeeded, it uses the
-  original artifacts and it cannot republish a completed channel. Do not
-  rerun staging. If only GitHub publication remains, a maintainer can
-  complete the existing verified draft with the original source distribution,
-  wheel, receipt, release notes and correct prerelease flag. Stop if the
-  missing channel cannot safely be completed.
+- **Server.** Check Docker Hub, then the intended Python index, then GitHub
+  in [publication order](releasing.md#publication-order). Record which
+  channels are complete, absent or partial before choosing a retry.
+
+    1. **Published.** Compare both versioned image tags to the tested
+       digest. For a stable release also check the expected `latest`
+       promotion. Compare the wheel and source distribution on PyPI or
+       TestPyPI to the original files. Skip completed channels.
+    2. **Absent.** Confirm directly in Docker Hub that neither versioned
+       tag exists, or on the intended Python index that the normalized
+       version has no release or files. A failed lookup or an access
+       error does not prove absence. Retry only the missing channel's
+       failed job from the original run, with successful prerequisites,
+       unchanged inventory and the original tested digest or distributions.
+       Verify its result before proceeding. Never rerun staging.
+    3. **Partial or uncertain.** If only some tags or files exist, a
+       digest differs, or the retry would overwrite an existing artifact,
+       stop. Resolve the discrepancy under maintainer review or follow
+       the withdrawal procedure.
+    4. **Only GitHub remains.** Once both upstream channels are verified,
+       a maintainer can complete the existing draft with the original
+       source distribution, wheel, receipt, release notes and correct
+       prerelease flag.
 
 Download the published files again, verify the receipt and digests, and
 [reconcile the inventory](#reconcile-the-inventory). A manually published
