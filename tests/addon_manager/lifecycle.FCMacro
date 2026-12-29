@@ -19,6 +19,57 @@ def write_result(result):
     temporary.replace(destination)
 
 
+def public_addon(prefs, result):
+    """Refresh the official catalog and select the compatible manager entry."""
+    import NetworkManager
+    from Addon import Addon
+    from addonmanager_workers_startup import CreateAddonListWorker
+
+    url = prefs.get("addon_catalog_cache_url")
+    if (
+        prefs.get("CustomRepositories")
+        or url != "https://addons.freecad.org/addon_catalog_cache.zip"
+    ):
+        raise RuntimeError("Expected the default public catalog without overrides")
+    NetworkManager.InitializeNetworkManager()
+    worker = CreateAddonListWorker()
+    matches = []
+    worker.addon_repo.connect(
+        lambda item: matches.append(item) if item.name == "RobustMCPBridge" else None,
+        QtCore.Qt.DirectConnection,
+    )
+    loop = QtCore.QEventLoop()
+    worker.finished.connect(loop.quit)
+    worker.start()
+    loop.exec_()
+    worker.wait()
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one RobustMCPBridge entry, found {len(matches)}")
+    (addon,) = matches
+    if (addon.display_name, addon.url, addon.branch) != (
+        "FreeCAD Robust MCP Bridge",
+        "https://github.com/spkane/freecad-addon-robust-mcp-server",
+        "released",
+    ):
+        raise RuntimeError(f"Unexpected catalog entry: {addon}")
+    expected = (
+        Addon.Status.UPDATE_AVAILABLE
+        if result["phase"] == "upgrade"
+        else Addon.Status.NOT_INSTALLED
+    )
+    if addon.status() != expected:
+        raise RuntimeError(f"Expected {expected}, found {addon.status()}")
+    result.update(
+        freecad=FreeCAD.Version()[:3],
+        qt=QtCore.qVersion(),
+        status=expected.name,
+        catalog=prefs.get("last_fetched_addon_catalog_cache_hash"),
+        offered=str(addon.metadata.version).strip(),
+        archive=addon.get_zip_url(),
+    )
+    return addon
+
+
 def run_phase():
     """Run one manager operation and report the result to the test driver."""
     result = {"phase": os.environ["ADDON_TEST_PHASE"]}
@@ -32,27 +83,35 @@ def run_phase():
         from addonmanager_installer import AddonInstaller, InstallationMethod
         from addonmanager_uninstaller import AddonUninstaller
 
-        name = "freecad-addon-robust-mcp-server"
-        repo = os.environ["ADDON_TEST_REPO"]
-        addon = Addon(name, repo, branch="test-lifecycle")
-        addon.load_metadata_file(os.environ["ADDON_TEST_METADATA"])
-        addon.url = repo
-        addon.branch = "test-lifecycle"
-        addon.prefer_git = True
+        public = os.environ["ADDON_TEST_REPO"] == "public"
         prefs = fci.Preferences()
-        if "force_git_in_repos" in prefs.preferences_defaults:
-            prefs.set("force_git_in_repos", name)
-        addon_path = data / "Mod" / name
+        if public:
+            addon_path = data / "Mod" / "RobustMCPBridge"
+        else:
+            name = "freecad-addon-robust-mcp-server"
+            repo = os.environ["ADDON_TEST_REPO"]
+            addon = Addon(name, repo, branch="test-lifecycle")
+            addon.load_metadata_file(os.environ["ADDON_TEST_METADATA"])
+            addon.url = repo
+            addon.branch = "test-lifecycle"
+            addon.prefer_git = True
+            if "force_git_in_repos" in prefs.preferences_defaults:
+                prefs.set("force_git_in_repos", name)
+            addon_path = data / "Mod" / name
         workbenches = FreeCADGui.listWorkbenches()
         present = "FreecadRobustMCPBridgeWorkbench" in workbenches
         phase = result["phase"]
         result["present"] = present
         result["data"] = str(data)
         if phase in ("install", "upgrade", "reinstall"):
+            if public:
+                addon = public_addon(prefs, result)
             installer = AddonInstaller(addon, allow_list=[])
             if not Path(installer.installation_path).resolve().is_relative_to(root):
                 raise RuntimeError("Addon Manager installation path is not isolated")
-            if not installer.run(InstallationMethod.GIT):
+            if not installer.run(
+                InstallationMethod.ANY if public else InstallationMethod.GIT
+            ):
                 raise RuntimeError("Addon Manager installation failed")
             result["installed"] = (addon_path / "package.xml").is_file()
         elif phase == "disable":
