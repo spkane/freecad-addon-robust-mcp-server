@@ -11,7 +11,9 @@ import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
+from freecad_mcp.tools._extrusion import build_extrusion_code
 
 
 def register_partdesign_tools(
@@ -80,14 +82,17 @@ def register_partdesign_tools(
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 if doc is None:
+    if _busy():
+        raise RuntimeError("Finish the active FreeCAD transaction before editing")
     doc = FreeCAD.newDocument("Unnamed")
 
 # Wrap in transaction for undo support
-doc.openTransaction("Create Sketch")
-try:
+with _transaction(doc, "Create Sketch") as check_owner:
     sketch_name = {name!r} or "Sketch"
 
     if {body_name!r}:
@@ -127,11 +132,8 @@ try:
         elif plane == "YZ_Plane":
             sketch.Placement = FreeCAD.Placement(FreeCAD.Vector(0,0,0), FreeCAD.Rotation(FreeCAD.Vector(0,1,0), 90))
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "name": sketch.Name,
@@ -140,6 +142,7 @@ _result_ = {{
     "support": str(sketch.AttachmentSupport) if hasattr(sketch, "AttachmentSupport") else (str(sketch.Support) if hasattr(sketch, "Support") else None),
 }}
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -171,15 +174,16 @@ _result_ = {{
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Rectangle")
-try:
+with _transaction(doc, "Add Sketch Rectangle") as check_owner:
     # Add rectangle
     import Part
     import Sketcher
@@ -187,29 +191,35 @@ try:
     x, y, w, h = {x}, {y}, {width}, {height}
 
     # Add lines
+    check_owner()
     sketch.addGeometry(Part.LineSegment(FreeCAD.Vector(x, y, 0), FreeCAD.Vector(x+w, y, 0)), False)
+    check_owner()
     sketch.addGeometry(Part.LineSegment(FreeCAD.Vector(x+w, y, 0), FreeCAD.Vector(x+w, y+h, 0)), False)
+    check_owner()
     sketch.addGeometry(Part.LineSegment(FreeCAD.Vector(x+w, y+h, 0), FreeCAD.Vector(x, y+h, 0)), False)
+    check_owner()
     sketch.addGeometry(Part.LineSegment(FreeCAD.Vector(x, y+h, 0), FreeCAD.Vector(x, y, 0)), False)
 
     # Add coincident constraints to close the rectangle
     n = sketch.GeometryCount - 4
+    check_owner()
     sketch.addConstraint(Sketcher.Constraint("Coincident", n, 2, n+1, 1))
+    check_owner()
     sketch.addConstraint(Sketcher.Constraint("Coincident", n+1, 2, n+2, 1))
+    check_owner()
     sketch.addConstraint(Sketcher.Constraint("Coincident", n+2, 2, n+3, 1))
+    check_owner()
     sketch.addConstraint(Sketcher.Constraint("Coincident", n+3, 2, n, 1))
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "constraint_count": sketch.ConstraintCount,
     "geometry_count": sketch.GeometryCount,
 }}
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -239,29 +249,28 @@ _result_ = {{
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Circle")
-try:
+with _transaction(doc, "Add Sketch Circle") as check_owner:
     import Part
 
     idx = sketch.addGeometry(Part.Circle(FreeCAD.Vector({center_x}, {center_y}, 0), FreeCAD.Vector(0,0,1), {radius}), False)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "geometry_index": idx,
     "geometry_count": sketch.GeometryCount,
 }}
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -291,58 +300,38 @@ _result_ = {{
                 - name: Pad name
                 - label: Pad label
                 - type_id: Object type
+                - committed: Whether FreeCAD retained the feature
+                - solid_count: Verified number of output solids
+                - volume_change: Signed Body volume change in cubic millimeters
+                - volume_before: Body volume before the Pad
+                - volume_after: Body volume after the Pad
         """
         bridge = await get_bridge()
 
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-sketch = doc.getObject({sketch_name!r})
-if sketch is None:
-    raise ValueError("Sketch not found: " + repr({sketch_name!r}))
-
-# Find the body containing this sketch
-body = None
-for obj in doc.Objects:
-    if obj.TypeId == "PartDesign::Body":
-        if hasattr(obj, "Group") and sketch in obj.Group:
-            body = obj
-            break
-
-if body is None:
-    raise ValueError("Sketch must be inside a PartDesign Body for Pad operation")
-
-# Wrap in transaction for undo support
-doc.openTransaction("Pad Sketch")
-try:
-    pad_name = {name!r} or "Pad"
-    pad = body.newObject("PartDesign::Pad", pad_name)
+        configure = f"""
+def _configure(pad: Any, sketch: Any, check_owner: Callable) -> None:
+    check_owner()
     pad.Profile = sketch
+    check_owner()
     pad.Length = {length}
     _symmetric = {symmetric}
     if "SideType" in pad.PropertiesList:
+        check_owner()
         pad.SideType = "Symmetric" if _symmetric else "One side"
     elif "Midplane" in pad.PropertiesList:
+        check_owner()
         pad.Midplane = _symmetric
     elif "Symmetric" in pad.PropertiesList:
+        check_owner()
         pad.Symmetric = _symmetric
     else:
         raise AttributeError(
             "PartDesign::Pad exposes no supported symmetric extrusion property"
         )
+    check_owner()
     pad.Reversed = {reversed}
-
-    doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
-
-_result_ = {{
-    "name": pad.Name,
-    "label": pad.Label,
-    "type_id": pad.TypeId,
-}}
 """
+        code = build_extrusion_code("Pad", sketch_name, name, doc_name, configure)
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -382,47 +371,28 @@ _result_ = {{
                 - name: Pocket name
                 - label: Pocket label
                 - type_id: Object type
+                - committed: Whether FreeCAD retained the feature
+                - solid_count: Verified number of output solids
+                - volume_change: Signed Body volume change in cubic millimeters
                 - volume_before: Body volume before the pocket
                 - volume_after: Body volume after the pocket
                 - volume_removed: Material removed (volume_before - volume_after)
-                - warning: Present only when the pocket removed no material, so a
-                    caller can tell a no-op cut from a real one
+                - warning: A negligible cut is rolled back. Check committed
+                    before using the returned name or candidate measurements.
         """
         bridge = await get_bridge()
 
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-sketch = doc.getObject({sketch_name!r})
-if sketch is None:
-    raise ValueError("Sketch not found: " + repr({sketch_name!r}))
-
-# Find the body containing this sketch
-body = None
-for obj in doc.Objects:
-    if obj.TypeId == "PartDesign::Body":
-        if hasattr(obj, "Group") and sketch in obj.Group:
-            body = obj
-            break
-
-if body is None:
-    raise ValueError("Sketch must be inside a PartDesign Body for Pocket operation")
-
-# Wrap in transaction for undo support. The baseline recompute and read happen
-# inside the transaction so a failure there aborts cleanly instead of leaving a
-# half-applied recompute behind, and the baseline still reflects any pending
-# changes to the body or its dependencies.
-doc.openTransaction("Pocket Sketch")
-try:
-    doc.recompute()
-    volume_before = body.Shape.Volume if hasattr(body, "Shape") else 0.0
-
-    pocket_name = {name!r} or "Pocket"
-    pocket = body.newObject("PartDesign::Pocket", pocket_name)
+        configure = f"""
+def _configure(pocket: Any, sketch: Any, check_owner: Callable) -> None:
+    check_owner()
     pocket.Profile = sketch
+    check_owner()
     pocket.Length = {length}
+    check_owner()
     pocket.Type = {type!r}
     _symmetric = {symmetric}
     if "SideType" in pocket.PropertiesList:
+        check_owner()
         pocket.SideType = "Symmetric" if _symmetric else "One side"
     elif "Midplane" in pocket.PropertiesList:
         if _symmetric and {type!r} not in ("Length", "ThroughAll"):
@@ -432,38 +402,19 @@ try:
                 "termination mode, so the cut would silently be one-sided. "
                 "Use type='Length' or type='ThroughAll'."
             )
+        check_owner()
         pocket.Midplane = _symmetric
     elif "Symmetric" in pocket.PropertiesList:
+        check_owner()
         pocket.Symmetric = _symmetric
     else:
         raise AttributeError(
             "PartDesign::Pocket exposes no supported symmetric extrusion property"
         )
+    check_owner()
     pocket.Reversed = {reversed}
-
-    doc.recompute()
-    volume_after = body.Shape.Volume if hasattr(body, "Shape") else 0.0
-    volume_removed = volume_before - volume_after
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
-
-_result_ = {{
-    "name": pocket.Name,
-    "label": pocket.Label,
-    "type_id": pocket.TypeId,
-    "volume_before": volume_before,
-    "volume_after": volume_after,
-    "volume_removed": volume_removed,
-}}
-if abs(volume_removed) < 1e-6:
-    _result_["warning"] = (
-        "Pocket removed no material. The cut direction likely points away from "
-        "the solid. Try reversed=True, or place the profile sketch on the face "
-        "where the material is."
-    )
 """
+        code = build_extrusion_code("Pocket", sketch_name, name, doc_name, configure)
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -1218,15 +1169,16 @@ _result_ = {{
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Line")
-try:
+with _transaction(doc, "Add Sketch Line") as check_owner:
     import Part
 
     idx = sketch.addGeometry(
@@ -1236,17 +1188,15 @@ try:
         ),
         {construction}
     )
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "geometry_index": idx,
     "geometry_count": sketch.GeometryCount,
 }}
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -1280,15 +1230,16 @@ _result_ = {{
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Arc")
-try:
+with _transaction(doc, "Add Sketch Arc") as check_owner:
     import Part
     import math
 
@@ -1302,17 +1253,15 @@ try:
         end_rad
     )
     idx = sketch.addGeometry(arc, False)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "geometry_index": idx,
     "geometry_count": sketch.GeometryCount,
 }}
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -1343,29 +1292,28 @@ _result_ = {{
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Point")
-try:
+with _transaction(doc, "Add Sketch Point") as check_owner:
     import Part
 
     idx = sketch.addGeometry(Part.Point(FreeCAD.Vector({x}, {y}, 0)), False)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "geometry_index": idx,
     "geometry_count": sketch.GeometryCount,
 }}
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2114,31 +2062,30 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Ellipse")
-try:
+with _transaction(doc, "Add Sketch Ellipse") as check_owner:
     import Part
 
     center = FreeCAD.Vector({center_x}, {center_y}, 0)
     ellipse = Part.Ellipse(center, {major_radius}, {minor_radius})
     idx = sketch.addGeometry(ellipse, False)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "geometry_index": idx,
         "geometry_count": sketch.GeometryCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2191,15 +2138,16 @@ except Exception:
             raise ToolFailure("Start and end parameters must differ")
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.getDocument({doc_name!r}) if {doc_name!r} else FreeCAD.ActiveDocument
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Elliptical Arc")
-try:
+with _transaction(doc, "Add Sketch Elliptical Arc") as check_owner:
     import Part
     import math
 
@@ -2210,16 +2158,14 @@ try:
     ell = Part.Ellipse(center + major_axis, center + minor_axis, center)
     arc = Part.ArcOfEllipse(ell, math.radians({start_angle}), math.radians({end_angle}))
     idx = sketch.addGeometry(arc, False)
+    check_owner()
     doc.recompute()
     _result_ = {{
         "geometry_index": idx,
         "geometry_count": sketch.GeometryCount,
     }}
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2251,7 +2197,9 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import math
 import Part
 import Sketcher
@@ -2262,8 +2210,7 @@ if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Polygon")
-try:
+with _transaction(doc, "Add Sketch Polygon") as check_owner:
     center = FreeCAD.Vector({center_x}, {center_y}, 0)
     radius = {radius}
     sides = {sides}
@@ -2289,17 +2236,15 @@ try:
         idx2 = first_idx + ((i + 1) % sides)
         sketch.addConstraint(Sketcher.Constraint("Coincident", idx1, 2, idx2, 1))
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "first_line_index": first_idx,
         "geometry_count": sketch.GeometryCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2335,7 +2280,9 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import math
 import Part
 import Sketcher
@@ -2346,8 +2293,7 @@ if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Slot")
-try:
+with _transaction(doc, "Add Sketch Slot") as check_owner:
     c1 = FreeCAD.Vector({center1_x}, {center1_y}, 0)
     c2 = FreeCAD.Vector({center2_x}, {center2_y}, 0)
     radius = {radius}
@@ -2398,17 +2344,15 @@ try:
     sketch.addConstraint(Sketcher.Constraint("Coincident", first_idx + 2, 2, first_idx + 3, 1))
     sketch.addConstraint(Sketcher.Constraint("Coincident", first_idx + 3, 2, first_idx, 1))
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "first_geometry_index": first_idx,
         "geometry_count": sketch.GeometryCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2436,7 +2380,9 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Part
 
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -2449,8 +2395,7 @@ if len(points) < 2:
     raise ValueError("Need at least 2 control points")
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch BSpline")
-try:
+with _transaction(doc, "Add Sketch BSpline") as check_owner:
     vectors = [FreeCAD.Vector(p[0], p[1], 0) for p in points]
 
     if {closed}:
@@ -2461,17 +2406,15 @@ try:
         bspline.interpolate(vectors)
 
     idx = sketch.addGeometry(bspline, False)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "geometry_index": idx,
         "geometry_count": sketch.GeometryCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2519,7 +2462,9 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 import Sketcher
 
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
@@ -2528,8 +2473,7 @@ if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add Sketch Constraint")
-try:
+with _transaction(doc, "Add Sketch Constraint") as check_owner:
     ctype = {constraint_type!r}
     g1, p1, g2, p2 = {geometry1}, {point1}, {geometry2}, {point2}
     value = {value!r}
@@ -2575,17 +2519,15 @@ try:
         raise ValueError(f"Unknown constraint type: {{ctype}}")
 
     idx = sketch.addConstraint(constraint)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "constraint_index": idx,
         "constraint_count": sketch.ConstraintCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -2956,7 +2898,9 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
@@ -2967,23 +2911,20 @@ if ref_obj is None:
     raise ValueError("Object not found: " + repr({object_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Add External Geometry")
-try:
+with _transaction(doc, "Add External Geometry") as check_owner:
     sketch.addExternal({object_name!r}, {element!r})
+    check_owner()
     doc.recompute()
     external_geometry_count = sum(
         len(subelements) for _, subelements in sketch.ExternalGeometry
     )
-    doc.commitTransaction()
 
     _result_ = {{
         "success": True,
         "external_geometry_count": external_geometry_count,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -3009,27 +2950,26 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Delete Sketch Geometry")
-try:
+with _transaction(doc, "Delete Sketch Geometry") as check_owner:
     sketch.delGeometry({geometry_index})
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "success": True,
         "geometry_count": sketch.GeometryCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -3055,27 +2995,26 @@ except Exception:
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Delete Sketch Constraint")
-try:
+with _transaction(doc, "Delete Sketch Constraint") as check_owner:
     sketch.delConstraint({constraint_index})
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     _result_ = {{
         "success": True,
         "constraint_count": sketch.ConstraintCount,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -3157,18 +3096,19 @@ _result_ = {{
         """
         bridge = await get_bridge()
 
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 sketch = doc.getObject({sketch_name!r})
 if sketch is None:
     raise ValueError("Sketch not found: " + repr({sketch_name!r}))
 
 # Wrap in transaction for undo support
-doc.openTransaction("Toggle Construction")
-try:
+with _transaction(doc, "Toggle Construction") as check_owner:
     sketch.toggleConstruction({geometry_index})
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
 
     # Check new state
     geo = sketch.Geometry[{geometry_index}]
@@ -3178,10 +3118,8 @@ try:
         "success": True,
         "is_construction": is_construction,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result

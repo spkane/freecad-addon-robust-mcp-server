@@ -215,6 +215,7 @@ The MCP tools handle this automatically.
 - **Patterns**: linear_pattern, polar_pattern, mirrored_feature
 - **Datums**: create_datum_plane, create_datum_line, create_datum_point
 - **Symmetric**: pad_sketch, pocket_sketch, revolution_sketch, and groove_sketch accept symmetric=True to distribute the operation on both sides of the sketch plane (property selection order: SideType, then Midplane, then Symmetric)
+- Check committed before using a Pad or Pocket name. A missed Pocket returns a warning with committed=false and is rolled back. Check placement and direction before retrying.
 - When pocket_sketch uses the Midplane fallback, symmetric=True supports only Length and ThroughAll; other termination modes are rejected rather than producing a one-sided cut.
 
 ## Sketch Constraints

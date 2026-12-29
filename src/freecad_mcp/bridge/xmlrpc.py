@@ -48,6 +48,7 @@ from freecad_mcp.bridge.console import (
 from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
 from freecad_mcp.bridge.screenshot import build_screenshot_code
+from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import BridgeFailure, BridgeStateError, failure_reason
 
 DEFAULT_XMLRPC_HOST = "localhost"
@@ -724,26 +725,25 @@ _result_ = objects
     ) -> ObjectInfo:
         """Create a new object."""
         properties = properties or {}
-        code = f"""
+        code = (
+            TRANSACTION_PROGRAM
+            + f"""
 doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
 if doc is None:
     raise ValueError("No document found")
 
 # Wrap in transaction for undo support
-doc.openTransaction("Create Object")
-try:
+with _transaction(doc, "Create Object") as check_owner:
     obj = doc.addObject({type_id!r}, {name!r} or "")
 
     # Set properties
     for prop_name, prop_val in {properties!r}.items():
         if hasattr(obj, prop_name):
+            check_owner()
             setattr(obj, prop_name, prop_val)
 
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
 
 _result_ = {{
     "name": obj.Name,
@@ -754,6 +754,7 @@ _result_ = {{
     "parents": [p.Name for p in obj.InList] if hasattr(obj, "InList") else [],
 }}
 """
+        )
         result = await self.execute_python(code)
 
         if result.success and result.result:

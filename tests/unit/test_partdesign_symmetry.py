@@ -1,12 +1,20 @@
 """Executable compatibility tests for symmetric Part Design operations."""
 
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from freecad_mcp.bridge.base import ExecutionResult
+
+
+def _shape(volume: float) -> SimpleNamespace:
+    """Represent a valid solid with a known volume."""
+    return SimpleNamespace(
+        isNull=lambda: False, isValid=lambda: True, Solids=[object()], Volume=volume
+    )
 
 
 class _FakeFeature:
@@ -16,6 +24,8 @@ class _FakeFeature:
     Label: str
     TypeId: str
     PropertiesList: list[str]
+    Shape: Any
+    State: list[str]
     assignments: dict[str, Any]
     initially_visible_symmetry_properties: dict[str, bool]
     ReferenceAxis: tuple[Any, list[str]]
@@ -73,6 +83,9 @@ class _FakeBody:
         axis_roles: list[str],
     ) -> None:
         self.Group = [sketch]
+        self.State: list[str] = []
+        self.Shape = _shape(20)
+        self.Tip: _FakeFeature | None = None
         self.Origin = _FakeOrigin(axis_roles)
         self._symmetry_properties = symmetry_properties
         self.feature: _FakeFeature | None = None
@@ -80,6 +93,10 @@ class _FakeBody:
     def newObject(self, type_id: str, name: str) -> _FakeFeature:
         """Create and retain the feature targeted by generated code."""
         self.feature = _FakeFeature(type_id, name, self._symmetry_properties)
+        self.feature.State = []
+        self.feature.Shape = _shape(10 if type_id.endswith("Pocket") else 30)
+        self.Tip = self.feature
+        self.Shape = self.feature.Shape
         return self.feature
 
 
@@ -91,7 +108,10 @@ class _FakeDocument:
         symmetry_properties: list[str],
         axis_roles: list[str] | None = None,
     ) -> None:
-        self.sketch = object()
+        self.sketch = SimpleNamespace(State=[])
+        self.UndoMode = 1
+        self.HasPendingTransaction = self.Transacting = False
+        self.booking = 0
         self.body = _FakeBody(
             self.sketch,
             symmetry_properties,
@@ -106,17 +126,26 @@ class _FakeDocument:
         return self.sketch if name == "Sketch" else None
 
     def openTransaction(self, _name: str) -> None:
-        """Accept a transaction start."""
+        """Reserve the transaction ID until commit or abort."""
+        self.booking = 17
+
+    def getBookedTransactionID(self) -> int:
+        """Return the current transaction ID."""
+        return self.booking
 
     def recompute(self) -> None:
         """Accept a document recompute."""
 
     def commitTransaction(self) -> None:
         """Record successful transaction completion."""
+        self.booking = 0
         self.committed = True
 
     def abortTransaction(self) -> None:
         """Record failed transaction rollback."""
+        self.booking = 0
+        self.body.Tip = None
+        self.body.Shape = _shape(20)
         self.aborted = True
 
 
@@ -129,6 +158,14 @@ class _FakeFreeCAD:
         axis_roles: list[str] | None = None,
     ) -> None:
         self.ActiveDocument = _FakeDocument(symmetry_properties, axis_roles)
+
+    def getActiveTransaction(self) -> None:
+        """Use document-scoped bookings."""
+        return None
+
+    def listDocuments(self) -> dict[str, _FakeDocument]:
+        """Expose only the test document."""
+        return {"Doc": self.ActiveDocument}
 
     def getDocument(self, _name: str) -> _FakeDocument:
         """Return the active fake document."""
@@ -436,3 +473,102 @@ class TestPocketMidplaneTerminationGuard:
         assert feature.assignments == {expected[0]: expected[1]}
         assert freecad.ActiveDocument.committed is True
         assert freecad.ActiveDocument.aborted is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fault", "reason"),
+    [
+        ("state", "Profile invalid"),
+        ("tip", "Expected Body Tip"),
+        ("null", "null or invalid"),
+        ("invalid", "null or invalid"),
+        ("multiple", "expected one solid"),
+        ("empty", "expected one solid"),
+        ("nonfinite", "invalid solid volume"),
+        ("stale", "volumes disagree"),
+        ("pad_loss", "did not add material"),
+        ("no_gain", "did not add material"),
+        ("pocket_gain", "increased"),
+        ("recompute", "recompute failed"),
+    ],
+)
+async def test_extrusion_rejects_bad_output(
+    fault: str, reason: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A successful setter or recompute alone must never commit a bad result."""
+    app = _FakeFreeCAD(["SideType"])
+    doc = app.ActiveDocument
+    bridge = AsyncMock()
+    TestSymmetricExtrudeExecution._configure_executing_bridge(bridge, app)
+    tools = TestSymmetricExtrudeExecution._register_tools(bridge)
+
+    def recompute() -> bool:
+        feature = doc.body.feature
+        if feature is None:
+            return True
+        if fault == "state":
+            feature.State = ["Invalid"]
+            feature.getStatusString = lambda: "Profile invalid"
+        elif fault == "tip":
+            doc.body.Tip = None
+        elif fault == "null":
+            feature.Shape.isNull = lambda: True
+        elif fault == "invalid":
+            feature.Shape.isValid = lambda: False
+        elif fault in ("multiple", "empty"):
+            feature.Shape.Solids = [1, 2] if fault == "multiple" else []
+        elif fault == "nonfinite":
+            feature.Shape.Volume = float("nan")
+        elif fault == "stale":
+            doc.body.Shape = _shape(20)
+        elif fault in ("pad_loss", "pocket_gain", "no_gain"):
+            feature.Shape.Volume = {"pad_loss": 10, "pocket_gain": 30, "no_gain": 20}[
+                fault
+            ]
+        return fault != "recompute"
+
+    monkeypatch.setattr(doc, "recompute", recompute)
+    tool = tools["pocket_sketch" if fault == "pocket_gain" else "pad_sketch"]
+    with pytest.raises(ValueError, match=reason):
+        await tool("Sketch", 5)
+    assert doc.aborted and not doc.committed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("fault", ["none", "ownership", "rollback", "abort"])
+async def test_pocket_warning_requires_confirmed_rollback(
+    fault: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Do not issue a compatibility warning if transaction completion is uncertain."""
+    app = _FakeFreeCAD(["Midplane"])
+    doc = app.ActiveDocument
+    bridge = AsyncMock()
+    TestSymmetricExtrudeExecution._configure_executing_bridge(bridge, app)
+    pocket = TestSymmetricExtrudeExecution._register_tools(bridge)["pocket_sketch"]
+
+    def recompute() -> None:
+        if doc.body.feature:
+            doc.body.Shape.Volume = 20 - 1e-7
+            if fault == "ownership":
+                doc.booking += 1
+
+    monkeypatch.setattr(doc, "recompute", recompute)
+    if fault == "rollback":
+        monkeypatch.setattr(doc, "abortTransaction", lambda: setattr(doc, "booking", 0))
+    if fault == "abort":
+        monkeypatch.setattr(
+            doc, "abortTransaction", MagicMock(side_effect=RuntimeError("failed"))
+        )
+    if fault == "none":
+        result = await pocket("Sketch", 5)
+        assert not result["committed"] and doc.aborted
+        assert "no material" in result["warning"]
+        assert result["volume_removed"] == pytest.approx(1e-7)
+    else:
+        with pytest.raises(
+            ValueError, match=r"ownership lost|verify rollback|Could not abort"
+        ):
+            await pocket("Sketch", 5)
+        assert not doc.aborted
+    assert not doc.committed
