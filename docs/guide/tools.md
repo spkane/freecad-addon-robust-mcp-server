@@ -129,9 +129,12 @@ state prevents a safe edit.
 
 The bridge checks ownership inside one FreeCAD request. It compares the
 numeric transaction ID before each setter, before recomputing and before
-commit or abort. FreeCAD 1.1.4 uses an application-wide ID. Builds that
-reserve IDs per document require the target document's ID, even when it
-is inactive. A setter or recompute exception triggers an abort attempt
+commit or abort. FreeCAD 1.1.4 uses an application-wide ID. When editing
+an inactive document, the bridge temporarily activates it to keep FreeCAD
+from clearing redo history in the original document. It restores the
+original document on success or failure unless the active document has
+changed again. Builds that reserve IDs per document use the target
+document's ID directly. A setter or recompute exception triggers an abort attempt
 only while the bridge owns the transaction. If the ID changes or disappears,
 inspect the documents and undo history before proceeding. The bridge never
 uses a compensating `undo()`.
@@ -153,8 +156,9 @@ changes to other documents or external effects.
 
 Run `uv run pytest tests/integration/test_transaction_ownership.py -v -rs`
 against an idle, paired instance with both ports configured. Run it separately
-in GUI and headless mode. The test skips an occupied instance and closes
-only its own two documents.
+in GUI and headless mode. The test closes only its own two documents. It
+skips an occupied instance locally. CI sets `FREECAD_REQUIRE_IDLE=1` to fail
+if another test has already opened a document or transaction.
 
 On macOS with FreeCAD 1.1.4, the original socket edit left a box at 25 mm
 after a write to its read-only `Name` failed. XML-RPC could commit an open
@@ -167,7 +171,9 @@ with recording enabled. Undo restored 11 mm and redo restored 12 mm. An
 empty request added no entry. Assigning 12 mm again could add one without
 changing the length. The failed second setter restored the previous length.
 Both documents retained their values and histories during refused edits,
-and the user could still abort their own transaction.
+and the user could still abort their own transaction. After a failed edit
+and a successful edit to the inactive document, redo in the original
+document still restored 12 mm.
 
 ### Object inspection
 

@@ -109,8 +109,12 @@ def test_inactive_booking(app: SimpleNamespace) -> None:
 @pytest.mark.parametrize("identifier", [0, -1, None, True])
 def test_unconfirmed_open(app: SimpleNamespace, identifier: object) -> None:
     """Require a positive transaction ID before the first setter."""
-    app.setActiveTransaction = Mock(return_value=identifier)
-    app.active = None
+
+    def start(name: str, _persist: bool) -> object:
+        app.active = (name, identifier)
+        return identifier
+
+    app.setActiveTransaction = start
     with pytest.raises(RuntimeError, match="ownership lost"):
         _edit(app)
     app.closeActiveTransaction.assert_not_called()
@@ -122,4 +126,11 @@ def test_close_without_effect(app: SimpleNamespace) -> None:
     app.closeActiveTransaction.side_effect = None
     with pytest.raises(RuntimeError, match="still active"):
         _edit(app)
+    app.closeActiveTransaction.assert_called_once_with(False, 17)
+
+
+def test_object_named_like_booking_method(app: SimpleNamespace) -> None:
+    """A non-callable document object must not hide the application API."""
+    app.ActiveDocument.getBookedTransactionID = SimpleNamespace()
+    _edit(app)
     app.closeActiveTransaction.assert_called_once_with(False, 17)

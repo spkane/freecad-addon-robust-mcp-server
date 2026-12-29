@@ -82,8 +82,22 @@ _result_ = True
             assert await state() == edited
             await run(docs + "a.undo()\n_result_ = True")
             assert (await state())[1][0][:3] == [11, ["Edit Object"], ["Edit Object"]]
+            undone = await state()
+            with pytest.raises(BridgeFailure):
+                await bridge.edit_object("Box", bad, b)
+            assert await state() == undone
+            assert await run("_result_ = FreeCAD.ActiveDocument.Name") == a
+            await bridge.edit_object("Box", {"Length": 18}, b)
+            _, (first, second) = await state()
+            assert first == undone[1][0]
+            assert second[:2] == [18, ["Edit Object"]]
+            assert await run("_result_ = FreeCAD.ActiveDocument.Name") == a
             await run(docs + "a.redo()\n_result_ = True")
-            assert await state() == edited
+            _, (first, second) = await state()
+            assert first == edited[1][0] and second[0] == 18
+            await run(docs + "b.undo()\n_result_ = True")
+            assert (await state())[1][1][0] == 10
+
             # FreeCAD can record a setter even when the dimension is unchanged.
             await bridge.edit_object("Box", {"Length": 12}, a)
             active, (first, _) = await state()
@@ -92,15 +106,6 @@ _result_ = True
             if len(first[1]) == 3:
                 await run(docs + "a.undo()\n_result_ = True")
                 assert (await state())[1][0][0] == 12
-            with pytest.raises(BridgeFailure):
-                await bridge.edit_object("Box", bad, b)
-            assert (await state())[1][1][:2] == [10, []]
-            await bridge.edit_object("Box", {"Length": 18}, b)
-            _, (first, second) = await state()
-            assert first[0] == 12
-            assert second[:2] == [18, ["Edit Object"]]
-            await run(docs + "b.undo()\n_result_ = True")
-            assert (await state())[1][1][0] == 10
 
             for owner in ("a", "b"):
                 await run(docs + f"{owner}.openTransaction('User')\n_result_ = True")
