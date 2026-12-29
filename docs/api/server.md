@@ -17,9 +17,13 @@ see [configuration](../getting-started/configuration.md).
         - check_freecad_connection
         - main
 
+<a id="configuration-api-reference"></a>
+
 ## Configuration
 
 ::: freecad_mcp.config
+
+<a id="bridge-api-reference"></a>
 
 ## Bridge interfaces
 
@@ -27,7 +31,7 @@ The network adapters use the same base interface. Embedded execution
 requires a compatible Linux FreeCAD runtime. See
 [connection modes](../guide/connection-modes.md) for limitations.
 
-### Shared types
+### Base classes
 
 ::: freecad_mcp.bridge.base
 

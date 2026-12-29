@@ -83,8 +83,9 @@ plugins:
         USER_GUIDE.md: guide/workflows.md
         MCP_TOOLS_REFERENCE.md: guide/tools.md
         guide/macros.md: guide/tools.md#macro-tools
-        api/config.md: api/server.md#configuration
-        api/bridge.md: api/server.md#bridge-interfaces
+        # The redirect plugin appends incoming API fragments to the destination.
+        api/config.md: api/server.md
+        api/bridge.md: api/server.md
         COMPARISON.md: development/architecture.md#design-influences
         development/architecture-detailed.md: development/architecture.md
   - mkdocstrings:

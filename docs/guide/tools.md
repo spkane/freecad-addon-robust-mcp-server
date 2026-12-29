@@ -118,6 +118,12 @@ path is omitted on a previously saved document. The server appends
 | `set_selection` | `object_names: string[]`, `clear_existing: boolean=true`, `doc_name?: string` | GUI | Set the selection in FreeCAD. |
 | `clear_selection` | — | GUI | Clear the current selection in FreeCAD. |
 
+After `edit_object`, read back every requested property with `inspect_object`,
+even if the edit failed. The bridge can skip unknown property names, and
+earlier assignments can persist if a later one fails. A valid shape alone
+does not confirm the requested dimensions. For recompute errors, check
+`state` and `error_messages` from `validate_object`.
+
 The bridge converts property values for XML-RPC and JSON. A link to a FreeCAD
 document object is represented by a dictionary containing `name`, `label`,
 `type_id`, and `document`. Link lists and subelement references retain their

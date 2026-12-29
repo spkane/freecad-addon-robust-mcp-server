@@ -479,16 +479,17 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         "2. list_objects() to see what exists",
                         "3. inspect_object(object_name='...') for details",
                         "4. Use edit_object() for property changes and recompute",
-                        "5. validate_document() after changes",
-                        "6. save_document()",
+                        "5. Read back each requested property with inspect_object(), even after failure",
+                        "6. Verify the values and validate_document() before saving",
+                        "7. save_document()",
                     ],
                 },
                 "debugging_issues": {
                     "steps": [
                         "1. get_console_output(lines=50) for error messages",
                         "2. validate_document() to find invalid objects",
-                        "3. inspect_object() on problem objects",
-                        "4. Check object State - look for 'Error' entries",
+                        "3. inspect_object(object_name='...') for properties and dependencies",
+                        "4. Check state and error_messages from validate_object(object_name='...')",
                         "5. Verify the latest undo step before reverting it",
                         "6. recompute_document() to refresh all objects",
                     ],
@@ -516,7 +517,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                 "recompute_failure": {
                     "detection": "object State contains 'Error' or 'Invalid'",
                     "recovery": [
-                        "1. inspect_object() to see error details",
+                        "1. validate_object(object_name='...') to see error details",
                         "2. Check parent objects are valid",
                         "3. May need to delete and recreate feature",
                         "4. recompute_document() after fixes",
@@ -535,7 +536,10 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
             },
             "performance_tips": {
                 "minimize_recomputes": "Group multiple changes, recompute once at end",
-                "batch_operations": "Group related property updates in one edit_object call",
+                "batch_operations": (
+                    "Read back every edit_object change. Unknown properties can be "
+                    "skipped and a later failure can leave earlier assignments in place."
+                ),
                 "use_validate_document": "Check all objects at once vs individual validate_object calls",
                 "incremental_building": "Build complex models step-by-step, validating each step",
             },
