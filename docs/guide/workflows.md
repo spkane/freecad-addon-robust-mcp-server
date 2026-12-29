@@ -125,13 +125,13 @@ run `validate_document` and remeasure the changed part.
 
 ## Diagnose a failed step
 
-| Symptom | What to check |
-| --- | --- |
-| A feature disappears | Confirm the active document, recompute it, then check the Body tip, visibility and view in the GUI. |
-| A cut fails | Validate both operands and check that they overlap in three dimensions. |
-| A sketch will not pad | Check for gaps, duplicate edges, self-intersections and conflicting constraints. |
-| A macro fails | Ask to read and explain `MyMacro`, then inspect recent console output. Follow the [macro review workflow](tools.md#macro-tools) before running it again. |
-| A call times out | Inspect the document before repeating a change. See [connection troubleshooting](connection-modes.md#troubleshooting). |
+| Symptom               | What to check                                                                                                                                            |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A feature disappears  | Confirm the active document, recompute it, then check the Body tip, visibility and view in the GUI.                                                      |
+| A cut fails           | Validate both operands and check that they overlap in three dimensions.                                                                                  |
+| A sketch will not pad | Check for gaps, duplicate edges, self-intersections and conflicting constraints.                                                                         |
+| A macro fails         | Ask to read and explain `MyMacro`, then inspect recent console output. Follow the [macro review workflow](tools.md#macro-tools) before running it again. |
+| A call times out      | Inspect the document before repeating a change. See [connection troubleshooting](connection-modes.md#troubleshooting).                                   |
 
 Keep a saved copy before risky edits. Check `get_undo_redo_status` before
 undoing anything. Verify the intended change is the latest transaction.

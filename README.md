@@ -64,13 +64,13 @@ and the server's configuration.
 - Create CAM jobs, inspect toolpaths and simulate material removal. Simulation
   is approximate and cannot establish machine safety.
 
-| I want to… | Start here |
-| --- | --- |
-| Build a part or diagnose a modeling error | [Modeling workflows](docs/guide/workflows.md) |
-| Start the bridge or change preferences | [Workbench controls](docs/guide/workbench.md) |
-| Choose GUI, headless, socket, XML-RPC or embedded operation | [Connection modes](docs/guide/connection-modes.md) |
-| Understand the context an assistant can retrieve | [Resources and prompts](docs/guide/resources.md) |
-| Find a release or report a problem | [Releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases) · [Issues](https://github.com/spkane/freecad-addon-robust-mcp-server/issues) |
+| I want to…                                                  | Start here                                                                                                                                                  |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Build a part or diagnose a modeling error                   | [Modeling workflows](docs/guide/workflows.md)                                                                                                               |
+| Start the bridge or change preferences                      | [Workbench controls](docs/guide/workbench.md)                                                                                                               |
+| Choose GUI, headless, socket, XML-RPC or embedded operation | [Connection modes](docs/guide/connection-modes.md)                                                                                                          |
+| Understand the context an assistant can retrieve            | [Resources and prompts](docs/guide/resources.md)                                                                                                            |
+| Find a release or report a problem                          | [Releases](https://github.com/spkane/freecad-addon-robust-mcp-server/releases) · [Issues](https://github.com/spkane/freecad-addon-robust-mcp-server/issues) |
 
 ## Security
 

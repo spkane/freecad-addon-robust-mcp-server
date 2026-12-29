@@ -108,11 +108,11 @@ or the [tool catalog](../guide/tools.md).
 Pairing requires 0.7.0 or later on both sides. Existing credentials survive
 an upgrade.
 
-| MCP server | Bridge workbench | Behavior |
-| --- | --- | --- |
-| 0.8.2 | 0.8.2 | Improved failure reports and corrected CAM simulation and path inspection. |
-| 0.8.2 | 0.8.1 | Improved failure reports. Update the workbench for the CAM fixes. |
-| 0.8.1 | 0.8.2 | Corrected CAM calculations. Update the server for clearer errors and current tool descriptions. |
+| MCP server | Bridge workbench | Behavior                                                                                        |
+| ---------- | ---------------- | ----------------------------------------------------------------------------------------------- |
+| 0.8.2      | 0.8.2            | Improved failure reports and corrected CAM simulation and path inspection.                      |
+| 0.8.2      | 0.8.1            | Improved failure reports. Update the workbench for the CAM fixes.                               |
+| 0.8.1      | 0.8.2            | Corrected CAM calculations. Update the server for clearer errors and current tool descriptions. |
 
 The server runs in your assistant's environment. CAM calculations run in the
 workbench loaded by FreeCAD. Check the server with `freecad-mcp --version`

@@ -31,13 +31,13 @@ The running warning remains visible even if you disable the general status
 indicator or switch workbenches. Since 0.8.1 the bridge updates its own
 widget, leaving unrelated FreeCAD messages visible.
 
-| State | Meaning |
-| --- | --- |
-| Starting (orange) | Check listener status once startup finishes. |
+| State                         | Meaning                                                                                  |
+| ----------------------------- | ---------------------------------------------------------------------------------------- |
+| Starting (orange)             | Check listener status once startup finishes.                                             |
 | Full user permissions (amber) | Authorized clients can execute Python. The indicator also reports local review bypasses. |
-| Partial | One listener failed. Check which one is available before connecting. |
-| Error (red) | Read the failure message in Report view. |
-| Stopped (gray) | The bridge is inactive. |
+| Partial                       | One listener failed. Check which one is available before connecting.                     |
+| Error (red)                   | Read the failure message in Report view.                                                 |
+| Stopped (gray)                | The bridge is inactive.                                                                  |
 
 A running listener does not imply that an assistant is connected. The
 status indicator cannot see an external server's file-review override.
@@ -55,18 +55,18 @@ Open FreeCAD's **Preferences → Robust MCP Bridge** for all settings.
 Use **Robust MCP Bridge → MCP Bridge Preferences...** for a smaller dialog
 with startup, display, ports and current status.
 
-| Setting | Default | Effect |
-| --- | --- | --- |
-| Auto-start bridge when FreeCAD GUI launches | Off | Starts after the GUI is ready. |
-| Auto-start in console FreeCAD | Off | Starts in long-running console sessions. |
-| Also auto-start in console batch runs | Off | Requires console auto-start. Short jobs can contend for ports. |
-| Show status indicator in status bar | On | Controls the general indicator. The running permissions warning remains visible. |
-| Review supported MCP Python requests in FreeCAD | On | Covers optional Python tools. |
-| Review supported MCP file operations in FreeCAD | On | Covers supported file targets. |
-| Offer a time-limited review bypass in the review dialog | Off | Adds an optional bypass choice to supported reviews. |
-| Saved macro approvals | Empty | Inspect or remove exact-version approvals. |
-| XML-RPC Port | 9875 | Sets the loopback XML-RPC listener. |
-| Socket Port | 9876 | Sets the loopback JSON-RPC listener. |
+| Setting                                                 | Default | Effect                                                                           |
+| ------------------------------------------------------- | ------- | -------------------------------------------------------------------------------- |
+| Auto-start bridge when FreeCAD GUI launches             | Off     | Starts after the GUI is ready.                                                   |
+| Auto-start in console FreeCAD                           | Off     | Starts in long-running console sessions.                                         |
+| Also auto-start in console batch runs                   | Off     | Requires console auto-start. Short jobs can contend for ports.                   |
+| Show status indicator in status bar                     | On      | Controls the general indicator. The running permissions warning remains visible. |
+| Review supported MCP Python requests in FreeCAD         | On      | Covers optional Python tools.                                                    |
+| Review supported MCP file operations in FreeCAD         | On      | Covers supported file targets.                                                   |
+| Offer a time-limited review bypass in the review dialog | Off     | Adds an optional bypass choice to supported reviews.                             |
+| Saved macro approvals                                   | Empty   | Inspect or remove exact-version approvals.                                       |
+| XML-RPC Port                                            | 9875    | Sets the loopback XML-RPC listener.                                              |
+| Socket Port                                             | 9876    | Sets the loopback JSON-RPC listener.                                             |
 
 GUI and console auto-start are independent. Unknown command-line options
 count as batch invocations. Pair before enabling auto-start.
@@ -116,12 +116,12 @@ from a second terminal.
 
 ## Features available by mode
 
-| Capability | GUI | Headless bridge |
-| --- | --- | --- |
-| Create and inspect documents, model solids, apply booleans | Yes | Yes |
-| Screenshots, colors, visibility, camera controls, selection | Yes | Unavailable |
-| Open, save, import and export through reviewed tools | Socket for local review | Requires explicit file-review override |
-| Run Python or macros through optional MCP tools | Socket with tools enabled | Unavailable |
+| Capability                                                  | GUI                       | Headless bridge                        |
+| ----------------------------------------------------------- | ------------------------- | -------------------------------------- |
+| Create and inspect documents, model solids, apply booleans  | Yes                       | Yes                                    |
+| Screenshots, colors, visibility, camera controls, selection | Yes                       | Unavailable                            |
+| Open, save, import and export through reviewed tools        | Socket for local review   | Requires explicit file-review override |
+| Run Python or macros through optional MCP tools             | Socket with tools enabled | Unavailable                            |
 
 The file-review override `FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS=true`
 applies to **all** supported file operations on that server. It bypasses the

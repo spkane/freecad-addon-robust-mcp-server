@@ -10,13 +10,13 @@ The server registers **10 fixed resources**, **3 resource templates** and
 **12 prompts**. How you request them depends on the client. A client may
 expose a resource browser, a prompt menu or only a subset of MCP features.
 
-| MCP request | What to use it for |
-| --- | --- |
-| `resources/list` | Discover fixed resource URIs. |
+| MCP request                | What to use it for                                      |
+| -------------------------- | ------------------------------------------------------- |
+| `resources/list`           | Discover fixed resource URIs.                           |
 | `resources/templates/list` | Find URI patterns that accept document or object names. |
-| `resources/read` | Fetch JSON text at a concrete URI. |
-| `prompts/list` | Discover prompt names and argument requirements. |
-| `prompts/get` | Request prepared messages for a prompt. |
+| `resources/read`           | Fetch JSON text at a concrete URI.                      |
+| `prompts/list`             | Discover prompt names and argument requirements.        |
+| `prompts/get`              | Request prepared messages for a prompt.                 |
 
 The `freecad://capabilities` resource describes the full catalog, including
 optional tools. Check `tools/list` for the tools enabled in the current
@@ -27,28 +27,28 @@ before sharing results with an external service.
 
 ## Fixed resources
 
-| URI | JSON content |
-| --- | --- |
-| `freecad://capabilities` | Tool categories, names and key parameters, resource URIs, prompts and example workflows. |
-| `freecad://best-practices` | API patterns, compatibility notes, validation guidance and common pitfalls. |
-| `freecad://version` | FreeCAD version, build details, Python version and GUI availability. |
-| `freecad://status` | Connection state, mode, FreeCAD version, GUI availability, last ping latency and error. |
-| `freecad://documents` | Open documents with internal names, labels, paths, object counts, modification state and active object. |
-| `freecad://active-document` | Active document details including object names, or `null` if none is active. |
-| `freecad://workbenches` | Workbench names, labels and active flags. Headless results can include fallback names. |
-| `freecad://workbenches/active` | Active workbench name and label, or `null`. |
-| `freecad://macros` | Macro names, file paths, descriptions and system flags. |
-| `freecad://console` | Up to 100 recent lines and their count, or an error if history is unavailable. |
+| URI                            | JSON content                                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `freecad://capabilities`       | Tool categories, names and key parameters, resource URIs, prompts and example workflows.                |
+| `freecad://best-practices`     | API patterns, compatibility notes, validation guidance and common pitfalls.                             |
+| `freecad://version`            | FreeCAD version, build details, Python version and GUI availability.                                    |
+| `freecad://status`             | Connection state, mode, FreeCAD version, GUI availability, last ping latency and error.                 |
+| `freecad://documents`          | Open documents with internal names, labels, paths, object counts, modification state and active object. |
+| `freecad://active-document`    | Active document details including object names, or `null` if none is active.                            |
+| `freecad://workbenches`        | Workbench names, labels and active flags. Headless results can include fallback names.                  |
+| `freecad://workbenches/active` | Active workbench name and label, or `null`.                                                             |
+| `freecad://macros`             | Macro names, file paths, descriptions and system flags.                                                 |
+| `freecad://console`            | Up to 100 recent lines and their count, or an error if history is unavailable.                          |
 
 ## Resource templates
 
 Replace the placeholders with the internal `name` values returned by FreeCAD.
 A display label may differ from the name.
 
-| URI template | JSON content |
-| --- | --- |
-| `freecad://documents/{name}` | Name, label, path, object names, modification state and active object. |
-| `freecad://documents/{name}/objects` | Each object's internal name, label, type ID and visibility. |
+| URI template                              | JSON content                                                               |
+| ----------------------------------------- | -------------------------------------------------------------------------- |
+| `freecad://documents/{name}`              | Name, label, path, object names, modification state and active object.     |
+| `freecad://documents/{name}/objects`      | Each object's internal name, label, type ID and visibility.                |
 | `freecad://objects/{doc_name}/{obj_name}` | Object properties, available shape data, children, parents and visibility. |
 
 For example, to investigate a feature in an open document, read
@@ -91,20 +91,20 @@ Use the names returned by `prompts/list`. An argument with a default can be
 omitted. Only `design_part` requires an argument. The guidance does not
 execute any operations or grant permission to run code.
 
-| Prompt | Arguments | Guidance |
-| --- | --- | --- |
-| `freecad_startup` | — | Check the connection, inspect the session and plan the first calls. |
-| `freecad_guidance` | `task_type="general"` | Get advice for a specific task. |
-| `design_part` | `description`, `units="mm"` | Plan a parametric part from a description. |
-| `create_sketch_guide` | `shape_type="rectangle"`, `plane="XY"` | Set up a 2D sketch. |
-| `boolean_operations_guide` | — | Choose between union, cut and intersection. |
-| `export_guide` | `target_format="STEP"` | Select an export workflow. |
-| `import_guide` | `source_format="STEP"` | Plan a file import. |
-| `analyze_shape` | — | Inspect shape measurements and geometry. |
-| `debug_model` | — | Investigate model and feature errors. |
-| `macro_development` | — | Develop and debug FreeCAD macros. |
-| `python_api_reference` | — | Look up common FreeCAD Python patterns. |
-| `troubleshooting` | — | Diagnose connection and usage issues. |
+| Prompt                     | Arguments                              | Guidance                                                            |
+| -------------------------- | -------------------------------------- | ------------------------------------------------------------------- |
+| `freecad_startup`          | —                                      | Check the connection, inspect the session and plan the first calls. |
+| `freecad_guidance`         | `task_type="general"`                  | Get advice for a specific task.                                     |
+| `design_part`              | `description`, `units="mm"`            | Plan a parametric part from a description.                          |
+| `create_sketch_guide`      | `shape_type="rectangle"`, `plane="XY"` | Set up a 2D sketch.                                                 |
+| `boolean_operations_guide` | —                                      | Choose between union, cut and intersection.                         |
+| `export_guide`             | `target_format="STEP"`                 | Select an export workflow.                                          |
+| `import_guide`             | `source_format="STEP"`                 | Plan a file import.                                                 |
+| `analyze_shape`            | —                                      | Inspect shape measurements and geometry.                            |
+| `debug_model`              | —                                      | Investigate model and feature errors.                               |
+| `macro_development`        | —                                      | Develop and debug FreeCAD macros.                                   |
+| `python_api_reference`     | —                                      | Look up common FreeCAD Python patterns.                             |
+| `troubleshooting`          | —                                      | Diagnose connection and usage issues.                               |
 
 The `freecad_guidance` choices are `general`, `partdesign`, `sketching`,
 `boolean`, `export`, `cam`, `debugging` and `validation`. For example, a

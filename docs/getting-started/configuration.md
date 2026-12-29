@@ -115,24 +115,24 @@ CLI options override the corresponding environment settings.
 The packaged server uses the following defaults. This repository's
 `.mise.toml` explicitly selects `xmlrpc` in its development environment.
 
-| Server variable | Default | Purpose |
-| --- | --- | --- |
-| `FREECAD_MODE` | `socket` | Bridge mode. Use `--mode` to override it. |
-| `FREECAD_SOCKET_HOST` | `localhost` | Socket or XML-RPC destination (`--host`). |
-| `FREECAD_SOCKET_PORT` | `9876` | Socket port (`--port` in socket mode). |
-| `FREECAD_XMLRPC_PORT` | `9875` | XML-RPC port (`--port` in XML-RPC mode). |
-| `FREECAD_PATH` | Auto-detect | FreeCAD library directory for Linux embedded mode. |
-| `FREECAD_TIMEOUT_MS` | `30000` | Execution timeout in milliseconds, 1000–600000. |
-| `FREECAD_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` (`--log-level`). |
-| `FREECAD_TRANSPORT` | `stdio` | MCP client transport, `stdio` or `http` (`--transport`). |
-| `FREECAD_HTTP_HOST` | `127.0.0.1` | Server bind address for HTTP only. |
-| `FREECAD_HTTP_PORT` | `8000` | HTTP port (`--http-port`). |
-| `FREECAD_HTTP_API_KEY` | Unset | Required for HTTP. See [HTTP authentication](#http-authentication). |
-| `FREECAD_HTTP_ALLOWED_HOSTS` | Loopback hosts | JSON array of HTTP Host values. |
-| `FREECAD_HTTP_ALLOWED_ORIGINS` | HTTP loopback origins | JSON array of browser Origin values. |
-| `FREECAD_BRIDGE_CLIENT_ID`, `FREECAD_BRIDGE_SECRET` | Local pairing | Explicit credential pair for a provisioned environment. |
-| `FREECAD_ALLOW_UNSAFE_CODE` | `false` | Register Python execution and macro creation and execution tools. |
-| `FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS` | `false` | Bypass local file review for all supported file operations. |
+| Server variable                                     | Default               | Purpose                                                             |
+| --------------------------------------------------- | --------------------- | ------------------------------------------------------------------- |
+| `FREECAD_MODE`                                      | `socket`              | Bridge mode. Use `--mode` to override it.                           |
+| `FREECAD_SOCKET_HOST`                               | `localhost`           | Socket or XML-RPC destination (`--host`).                           |
+| `FREECAD_SOCKET_PORT`                               | `9876`                | Socket port (`--port` in socket mode).                              |
+| `FREECAD_XMLRPC_PORT`                               | `9875`                | XML-RPC port (`--port` in XML-RPC mode).                            |
+| `FREECAD_PATH`                                      | Auto-detect           | FreeCAD library directory for Linux embedded mode.                  |
+| `FREECAD_TIMEOUT_MS`                                | `30000`               | Execution timeout in milliseconds, 1000–600000.                     |
+| `FREECAD_LOG_LEVEL`                                 | `INFO`                | `DEBUG`, `INFO`, `WARNING` or `ERROR` (`--log-level`).              |
+| `FREECAD_TRANSPORT`                                 | `stdio`               | MCP client transport, `stdio` or `http` (`--transport`).            |
+| `FREECAD_HTTP_HOST`                                 | `127.0.0.1`           | Server bind address for HTTP only.                                  |
+| `FREECAD_HTTP_PORT`                                 | `8000`                | HTTP port (`--http-port`).                                          |
+| `FREECAD_HTTP_API_KEY`                              | Unset                 | Required for HTTP. See [HTTP authentication](#http-authentication). |
+| `FREECAD_HTTP_ALLOWED_HOSTS`                        | Loopback hosts        | JSON array of HTTP Host values.                                     |
+| `FREECAD_HTTP_ALLOWED_ORIGINS`                      | HTTP loopback origins | JSON array of browser Origin values.                                |
+| `FREECAD_BRIDGE_CLIENT_ID`, `FREECAD_BRIDGE_SECRET` | Local pairing         | Explicit credential pair for a provisioned environment.             |
+| `FREECAD_ALLOW_UNSAFE_CODE`                         | `false`               | Register Python execution and macro creation and execution tools.   |
+| `FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS`          | `false`               | Bypass local file review for all supported file operations.         |
 
 The settings `FREECAD_ENABLE_SANDBOX`, `FREECAD_ALLOW_FILE_ACCESS`,
 `FREECAD_ALLOW_NETWORK_ACCESS` and `FREECAD_MAX_OUTPUT_SIZE` do not enforce

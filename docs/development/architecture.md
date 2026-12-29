@@ -245,26 +245,26 @@ binary compatibility between a system interpreter and FreeCAD.
 
 ## Verification references
 
-| Behavior | Regression coverage |
-| --- | --- |
-| MCP registration and transport | [Server tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_server.py) |
-| Cancellation and late replies | [Socket tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_socket_bridge.py) |
-| Listener state and queue deadlines | [Workbench tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/addon/test_addon_timeouts.py) |
-| Reviewed document identity | [Socket integration](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_document_reservation_socket.py) |
-| Real FreeCAD pairing | [Standalone integration](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_authenticated_standalone.py) |
+| Behavior                           | Regression coverage                                                                                                                              |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| MCP registration and transport     | [Server tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_server.py)                                    |
+| Cancellation and late replies      | [Socket tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_socket_bridge.py)                             |
+| Listener state and queue deadlines | [Workbench tests](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/addon/test_addon_timeouts.py)                   |
+| Reviewed document identity         | [Socket integration](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_document_reservation_socket.py)  |
+| Real FreeCAD pairing               | [Standalone integration](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_authenticated_standalone.py) |
 
 ## Design influences
 
 The following projects informed the implementation. Shared protocols
 do not guarantee interoperability with the authenticated bridge.
 
-| Project | Influence on this suite | Current implementation |
-| --- | --- | --- |
-| [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp) | Main-thread dispatch and XML-RPC on port 9875 | GUI work runs through a Qt timer. Both network bridges require pairing, so sharing a port and protocol does not imply client interchangeability. |
-| [jango-blockchained/mcp-freecad](https://github.com/jango-blockchained/mcp-freecad) | Connection recovery and multiple modes | The socket client discards a desynchronized connection. An uncertain mutation must be reconciled before retrying. |
-| [contextform/freecad-mcp](https://github.com/contextform/freecad-mcp) | Part and PartDesign workflows | Dedicated sketch, feature and validation operations expose model state. |
-| [ATOI-Ming/FreeCAD-MCP](https://github.com/ATOI-Ming/FreeCAD-MCP) | Macro creation, templates and imports | Creating and executing macros requires explicit tool registration. Execution uses a captured version and local review by default. |
-| [bonninr/freecad_mcp](https://github.com/bonninr/freecad_mcp) | Simple socket communication | JSON-RPC on port 9876 is the default and supports local review with the GUI workbench. |
+| Project                                                                             | Influence on this suite                       | Current implementation                                                                                                                           |
+| ----------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp)                     | Main-thread dispatch and XML-RPC on port 9875 | GUI work runs through a Qt timer. Both network bridges require pairing, so sharing a port and protocol does not imply client interchangeability. |
+| [jango-blockchained/mcp-freecad](https://github.com/jango-blockchained/mcp-freecad) | Connection recovery and multiple modes        | The socket client discards a desynchronized connection. An uncertain mutation must be reconciled before retrying.                                |
+| [contextform/freecad-mcp](https://github.com/contextform/freecad-mcp)               | Part and PartDesign workflows                 | Dedicated sketch, feature and validation operations expose model state.                                                                          |
+| [ATOI-Ming/FreeCAD-MCP](https://github.com/ATOI-Ming/FreeCAD-MCP)                   | Macro creation, templates and imports         | Creating and executing macros requires explicit tool registration. Execution uses a captured version and local review by default.                |
+| [bonninr/freecad_mcp](https://github.com/bonninr/freecad_mcp)                       | Simple socket communication                   | JSON-RPC on port 9876 is the default and supports local review with the GUI workbench.                                                           |
 
 The [original comparison](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/deec6eb/docs/COMPARISON.md)
 and [early design sketches](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/deec6eb/docs/development/architecture-detailed.md)

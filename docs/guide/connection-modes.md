@@ -11,11 +11,11 @@ The client transport (stdio or HTTP) and the FreeCAD connection mode are
 independent. Use **socket with the FreeCAD GUI** for interactive work.
 Use a paired headless process for automation that does not need the GUI.
 
-| Server mode | FreeCAD process | Platform | Local code and file review |
-| --- | --- | --- | --- |
-| `socket` (default) | Separate, JSON-RPC on port 9876 | Linux, macOS, Windows | Available with GUI |
-| `xmlrpc` | Separate, XML-RPC on port 9875 | Linux, macOS, Windows | Unavailable |
-| `embedded` | Inside the MCP server, no listener | Linux only | Unavailable |
+| Server mode        | FreeCAD process                    | Platform              | Local code and file review |
+| ------------------ | ---------------------------------- | --------------------- | -------------------------- |
+| `socket` (default) | Separate, JSON-RPC on port 9876    | Linux, macOS, Windows | Available with GUI         |
+| `xmlrpc`           | Separate, XML-RPC on port 9875     | Linux, macOS, Windows | Unavailable                |
+| `embedded`         | Inside the MCP server, no listener | Linux only            | Unavailable                |
 
 ### Headless vs GUI mode
 
@@ -75,12 +75,12 @@ freecad-mcp --check --mode embedded
 
 ## Troubleshooting
 
-| Observation | Next check |
-| --- | --- |
-| Executable missing | Run the [installation checks](../getting-started/installation.md#verifying-installation) with the absolute path. |
-| Connection refused or only one port responds | Check [listener status and port conflicts](workbench.md#connection-refused-from-robust-mcp-server). |
-| Authentication error | Check the OS account, private directory permissions and [pairing settings](../getting-started/configuration.md#pairing-the-freecad-bridge). |
-| Command succeeds but assistant cannot connect | Compare the client's executable, environment and working directory. Reconnect after changing them. Check the [HTTP key](../getting-started/configuration.md#http-authentication) if using HTTP. |
-| Connected to the wrong document or GUI unavailable | Compare the reported version and GUI state with the intended FreeCAD process. Check for another instance using the selected port. |
-| Modeling works but review is unavailable | Verify GUI mode and the socket listener. Check [tool and file review](security.md#tools-files-and-approvals) before changing preferences. |
-| Timeout | Inspect the document before retrying. A started operation may finish later. Check [execution timeouts](../getting-started/configuration.md#execution-timeouts) before adjusting the deadline. |
+| Observation                                        | Next check                                                                                                                                                                                      |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Executable missing                                 | Run the [installation checks](../getting-started/installation.md#verifying-installation) with the absolute path.                                                                                |
+| Connection refused or only one port responds       | Check [listener status and port conflicts](workbench.md#connection-refused-from-robust-mcp-server).                                                                                             |
+| Authentication error                               | Check the OS account, private directory permissions and [pairing settings](../getting-started/configuration.md#pairing-the-freecad-bridge).                                                     |
+| Command succeeds but assistant cannot connect      | Compare the client's executable, environment and working directory. Reconnect after changing them. Check the [HTTP key](../getting-started/configuration.md#http-authentication) if using HTTP. |
+| Connected to the wrong document or GUI unavailable | Compare the reported version and GUI state with the intended FreeCAD process. Check for another instance using the selected port.                                                               |
+| Modeling works but review is unavailable           | Verify GUI mode and the socket listener. Check [tool and file review](security.md#tools-files-and-approvals) before changing preferences.                                                       |
+| Timeout                                            | Inspect the document before retrying. A started operation may finish later. Check [execution timeouts](../getting-started/configuration.md#execution-timeouts) before adjusting the deadline.   |

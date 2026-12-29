@@ -1614,9 +1614,9 @@ partially published version.
   Tags trigger publication. Follow the component-specific sequence in
   the release procedure.
 
-| Component | Release notes |
-| --- | --- |
-| MCP Server | [Server release notes](src/freecad_mcp/RELEASE_NOTES.md) |
+| Component         | Release notes                                                       |
+| ----------------- | ------------------------------------------------------------------- |
+| MCP Server        | [Server release notes](src/freecad_mcp/RELEASE_NOTES.md)            |
 | Robust MCP Bridge | [Workbench release notes](freecad/RobustMCPBridge/RELEASE_NOTES.md) |
 
 ## FreeCAD Robust MCP Tools Reference

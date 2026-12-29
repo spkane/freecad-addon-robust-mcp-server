@@ -103,16 +103,16 @@ pre-commit on all tracked files plus unit tests with coverage. Use
 `uv run pre-commit run --files <paths>` to check specific files, including
 new documentation. Use `just list-all` for the full command list.
 
-| Task | Command |
-| --- | --- |
-| Format, lint and type-check | `just quality::format`, `just quality::lint`, `just quality::typecheck` |
-| Security and full pre-commit checks | `just quality::security`, `just quality::check` |
-| Unit tests or coverage | `just testing::unit` or `just testing::cov` |
-| Targeted test | `uv run pytest tests/unit/test_server.py` |
-| Integration against an existing test bridge | `just testing::integration` |
-| Start, test and stop FreeCAD | `just testing::integration-gui-release` or `just testing::integration-headless-release` |
-| Unit tests plus automatic headless integration | `just testing::all` |
-| Full checks plus automatic headless integration | `just all-with-integration` |
+| Task                                            | Command                                                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Format, lint and type-check                     | `just quality::format`, `just quality::lint`, `just quality::typecheck`                 |
+| Security and full pre-commit checks             | `just quality::security`, `just quality::check`                                         |
+| Unit tests or coverage                          | `just testing::unit` or `just testing::cov`                                             |
+| Targeted test                                   | `uv run pytest tests/unit/test_server.py`                                               |
+| Integration against an existing test bridge     | `just testing::integration`                                                             |
+| Start, test and stop FreeCAD                    | `just testing::integration-gui-release` or `just testing::integration-headless-release` |
+| Unit tests plus automatic headless integration  | `just testing::all`                                                                     |
+| Full checks plus automatic headless integration | `just all-with-integration`                                                             |
 
 Use disposable documents and profiles for integration tests. For changes to
 installation or upgrades, follow [Addon Manager testing](addon-manager-testing.md).

@@ -109,15 +109,15 @@ Other supported admonition types include `abstract`, `info`, `success`,
 
 ### Formatting and diagrams
 
-| Purpose | Source example |
-| --- | --- |
-| Shortcuts | `++ctrl+c++`, `++cmd+shift+p++` |
-| Task markers | `- [ ] Pending`, `- [x] Complete` |
-| Highlight, subscript, superscript, deletion | `==text==`, `H~2~O`, `x^2^`, `~~text~~` |
-| Critic changes | `{++add++}`, `{--remove--}`, `{~~old~>new~~}` |
-| Critic emphasis and comments | `{==highlight==}`, `{>>comment<<}` |
-| Footnotes | `[^1]` in the text and `[^1]: Explanation` below |
-| Definitions | A term, a blank line and a definition beginning with a colon and three spaces |
+| Purpose                                     | Source example                                                                |
+| ------------------------------------------- | ----------------------------------------------------------------------------- |
+| Shortcuts                                   | `++ctrl+c++`, `++cmd+shift+p++`                                               |
+| Task markers                                | `- [ ] Pending`, `- [x] Complete`                                             |
+| Highlight, subscript, superscript, deletion | `==text==`, `H~2~O`, `x^2^`, `~~text~~`                                       |
+| Critic changes                              | `{++add++}`, `{--remove--}`, `{~~old~>new~~}`                                 |
+| Critic emphasis and comments                | `{==highlight==}`, `{>>comment<<}`                                            |
+| Footnotes                                   | `[^1]` in the text and `[^1]: Explanation` below                              |
+| Definitions                                 | A term, a blank line and a definition beginning with a colon and three spaces |
 
 Use standard Markdown tables for comparisons. A fenced `mermaid` block
 renders a diagram. Check that labels remain readable in both color schemes.

@@ -11,9 +11,9 @@ The server and workbench have independent versions. Coordinate both releases
 when the bridge protocol changes. Complete one release and merge its
 [CAM inventory update](#close-the-release) before tagging the next.
 
-| Component | Tag | Version source | Release notes |
-| --- | --- | --- | --- |
-| Server | `robust-mcp-server-vX.Y.Z` | `setuptools-scm` reads the Git tag | `src/freecad_mcp/RELEASE_NOTES.md` |
+| Component | Tag                           | Version source                                   | Release notes                              |
+| --------- | ----------------------------- | ------------------------------------------------ | ------------------------------------------ |
+| Server    | `robust-mcp-server-vX.Y.Z`    | `setuptools-scm` reads the Git tag               | `src/freecad_mcp/RELEASE_NOTES.md`         |
 | Workbench | `robust-mcp-workbench-vX.Y.Z` | Bridge module and both versions in `package.xml` | `freecad/RobustMCPBridge/RELEASE_NOTES.md` |
 
 Use [semantic versioning](https://semver.org/). A stable release uses
@@ -129,11 +129,11 @@ The following commands **create and push an annotated tag after confirmation**.
 Run just one from `main`. The workbench recipe also verifies the version in
 the bridge and both manifest locations.
 
-| Release | Example |
-| --- | --- |
+| Release          | Example                                   |
+| ---------------- | ----------------------------------------- |
 | Server candidate | `just release::tag-mcp-server 1.0.0-rc.1` |
-| Stable server | `just release::tag-mcp-server 1.0.0` |
-| Stable workbench | `just release::tag-workbench 1.0.0` |
+| Stable server    | `just release::tag-mcp-server 1.0.0`      |
+| Stable workbench | `just release::tag-workbench 1.0.0`       |
 
 ### CAM compatibility gate
 
