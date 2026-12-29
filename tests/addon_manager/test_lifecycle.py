@@ -162,7 +162,7 @@ async def _check_document(python: str, env: dict[str, str]) -> None:
             if tool == "get_active_document":
                 assert (
                     response.structured_content
-                    and response.structured_content["name"] == name
+                    and response.structured_content["result"]["name"] == name
                 )
 
 
@@ -185,20 +185,36 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
     public = scenario != "fixture"
     python = os.environ["FREECAD_MCP_TEST_PYTHON"] if public else sys.executable
     fixture = tmp_path / "repository"
-    _git(
-        tmp_path,
-        "clone",
-        "--depth",
-        "1",
-        "--branch",
-        "robust-mcp-workbench-v0.8.1" if public else BASELINE,
-        REPOSITORY,
-        str(fixture),
-    )
-    _git(fixture, "checkout", "-b", "test-lifecycle")
-    old_version = _manifest_version(fixture / "package.xml")
     expected_version = _manifest_version(ROOT / "package.xml")
-    assert old_version != expected_version, "upgrade requires two distinct versions"
+    if public:
+        server_version = subprocess.check_output(  # noqa: S603
+            [
+                python,
+                "-I",
+                "-c",
+                "from importlib.metadata import version; print(version('freecad-robust-mcp'))",
+            ],
+            text=True,
+            timeout=30,
+        ).strip()
+        assert server_version == expected_version
+        print("PyPI server", server_version)
+    if scenario != "install":
+        baseline = "robust-mcp-workbench-v0.8.1" if public else BASELINE
+        _git(
+            tmp_path,
+            "clone",
+            "--depth",
+            "1",
+            "--branch",
+            baseline,
+            REPOSITORY,
+            str(fixture),
+        )
+        old_version = _manifest_version(fixture / "package.xml")
+        assert old_version != expected_version, "upgrade requires two distinct versions"
+        if not public:
+            _git(fixture, "checkout", "-b", "test-lifecycle")
 
     home = tmp_path / "profile"
     home.mkdir()
@@ -257,11 +273,14 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
             data = Path(phase("absent")["data"])
             previous = data / "Mod" / "RobustMCPBridge"
             shutil.copytree(fixture, previous, ignore=shutil.ignore_patterns(".git"))
+            assert old_version == "0.8.1"
             assert phase("verify")["present"]
         current = phase(scenario)
         print(scenario, current)
         installed = Path(current["data"]) / "Mod" / "RobustMCPBridge"
+        assert current["present"] == (scenario == "upgrade")
         assert current["installed"] and current["catalog"]
+        assert current["offered"] == expected_version
         assert _manifest_version(installed / "package.xml") == expected_version
         assert phase("verify")["present"]
     else:
@@ -279,7 +298,13 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
         assert phase("verify")["present"]
 
     pairing = subprocess.run(  # noqa: S603 - disposable test interpreter
-        [python, "-I", "-m", "freecad_mcp.server", "--pair-bridge"],
+        [
+            python,
+            *(["-I"] if public else []),
+            "-m",
+            "freecad_mcp.server",
+            "--pair-bridge",
+        ],
         cwd=ROOT,
         env=env,
         capture_output=True,

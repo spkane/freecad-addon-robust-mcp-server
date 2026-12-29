@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: auth-platforms-${{ github.ref }}
+  group: auth-platforms-${{ github.ref }}-${{ inputs.public_catalog || false }}
   cancel-in-progress: true
 
 jobs:
@@ -48,18 +48,22 @@ jobs:
         if: runner.os == 'macOS'
         run: uv run pytest tests/unit/test_private_scratch.py -k macos_ -v --tb=short
 
-      - name: Build and install the server wheel in an isolated environment
+      - name: Install the server in an isolated environment
         shell: bash
         run: |
           set -euo pipefail
-          uv build --wheel --out-dir "$RUNNER_TEMP/release-wheel"
           uv venv --python 3.11 "$RUNNER_TEMP/release-wheel-venv"
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             PYTHON="$RUNNER_TEMP/release-wheel-venv/Scripts/python.exe"
           else
             PYTHON="$RUNNER_TEMP/release-wheel-venv/bin/python"
           fi
-          uv pip install --python "$PYTHON" "$RUNNER_TEMP"/release-wheel/*.whl
+          if [[ "${{ inputs.public_catalog }}" == "true" ]]; then
+            uv pip install --python "$PYTHON" "freecad-robust-mcp==0.8.2"
+          else
+            uv build --wheel --out-dir "$RUNNER_TEMP/release-wheel"
+            uv pip install --python "$PYTHON" "$RUNNER_TEMP"/release-wheel/*.whl
+          fi
           "$PYTHON" -c 'import freecad_mcp, pathlib; p = pathlib.Path(freecad_mcp.__file__).resolve(); root = pathlib.Path.cwd().resolve(); assert not p.is_relative_to(root), p; print("Testing installed wheel:", p)'
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             PYTHON=$(cygpath -w "$PYTHON")
@@ -135,7 +139,6 @@ jobs:
           FREECAD_ADDON_PUBLIC: '1'
         run: |
           set -euo pipefail
-          uv pip install --reinstall-package freecad-robust-mcp --python "$FREECAD_MCP_TEST_PYTHON" "freecad-robust-mcp==0.8.2"
           if [[ "$RUNNER_OS" == "Linux" ]]; then
             sudo apt-get update
             sudo apt-get install -y xvfb xauth

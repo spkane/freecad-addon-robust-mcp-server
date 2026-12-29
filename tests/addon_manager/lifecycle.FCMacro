@@ -43,6 +43,8 @@ def public_addon(prefs, result):
     worker.start()
     loop.exec_()
     worker.wait()
+    if len(matches) != 1:
+        raise RuntimeError(f"Expected one RobustMCPBridge entry, found {len(matches)}")
     (addon,) = matches
     if (addon.display_name, addon.url, addon.branch) != (
         "FreeCAD Robust MCP Bridge",
@@ -62,7 +64,8 @@ def public_addon(prefs, result):
         qt=QtCore.qVersion(),
         status=expected.name,
         catalog=prefs.get("last_fetched_addon_catalog_cache_hash"),
-        offered=str(addon.metadata.version),
+        offered=str(addon.metadata.version).strip(),
+        archive=addon.get_zip_url(),
     )
     return addon
 
