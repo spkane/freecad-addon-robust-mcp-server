@@ -13,6 +13,7 @@ from mcp_types import CallToolResult, ImageContent, TextContent
 
 from freecad_mcp.bridge.file_review import file_review_new_document
 from freecad_mcp.errors import ToolFailure, failure_reason
+from freecad_mcp.tools._diagnostics import recompute_result
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -834,32 +835,8 @@ except Exception:
 
         Returns:
             Dictionary with result:
-                - success: Whether recompute completed
-                - touch_count: Number of objects that were recomputed
+                - success: Whether recompute completed without detected errors
+                - touch_count: Number of objects explicitly touched
+                - diagnostics: Failures, status, references, dependents and changes
         """
-        bridge = await get_bridge()
-
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    _result_ = {{"success": False, "error": "No document found", "touch_count": 0}}
-else:
-    # Touch all objects to force recompute
-    touch_count = 0
-    for obj in doc.Objects:
-        if hasattr(obj, "touch"):
-            obj.touch()
-            touch_count += 1
-
-    doc.recompute()
-
-    _result_ = {{"success": True, "touch_count": touch_count}}
-"""
-        result = await bridge.execute_python(code)
-        if result.success and result.result:
-            return result.result
-        return {
-            "success": False,
-            "error": failure_reason(result, "Recompute failed"),
-            "touch_count": 0,
-        }
+        return await recompute_result(await get_bridge(), doc_name, force=True)

@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.errors import failure_reason
+from freecad_mcp.tools._diagnostics import build_diagnostics_code
 from freecad_mcp.tools._registration import unsafe_tool
 
 
@@ -55,6 +56,7 @@ def register_validation_tools(
                 - area: Shape surface area if applicable (None otherwise)
                 - error_messages: List of any error messages
                 - warnings: List of any warnings
+                - diagnostics: Failures with status, references and dependents
 
         Example:
             Validate an object after creating it::
@@ -65,111 +67,12 @@ def register_validation_tools(
         """
         bridge = await get_bridge()
 
-        code = f"""
-import FreeCAD
-
-doc_name = {doc_name!r}
-object_name = {object_name!r}
-
-# Get document
-if doc_name:
-    doc = FreeCAD.getDocument(doc_name)
-else:
-    doc = FreeCAD.ActiveDocument
-
-if doc is None:
-    _result_ = {{
-        "valid": False,
-        "object_name": object_name,
-        "error_messages": ["No active document found"],
-        "shape_valid": False,
-        "has_errors": True,
-        "state": [],
-        "recompute_needed": False,
-        "volume": None,
-        "area": None,
-        "warnings": []
-    }}
-else:
-    obj = doc.getObject(object_name)
-    if obj is None:
-        _result_ = {{
-            "valid": False,
-            "object_name": object_name,
-            "error_messages": [f"Object '{{object_name}}' not found in document '{{doc.Name}}'"],
-            "shape_valid": False,
-            "has_errors": True,
-            "state": [],
-            "recompute_needed": False,
-            "volume": None,
-            "area": None,
-            "warnings": []
-        }}
-    else:
-        # Check object state
-        state = list(obj.State) if hasattr(obj, 'State') else []
-        has_errors = "Invalid" in state or "Error" in state
-        recompute_needed = "Touched" in state
-
-        # Check shape validity
-        shape_valid = False
-        volume = None
-        area = None
-        warnings = []
-        error_messages = []
-
-        if hasattr(obj, 'Shape') and obj.Shape:
-            try:
-                shape_valid = obj.Shape.isValid()
-                if not shape_valid:
-                    error_messages.append("Shape geometry is invalid")
-
-                # Get volume if shape is a solid
-                if hasattr(obj.Shape, 'Volume'):
-                    volume = obj.Shape.Volume
-                    if volume <= 0:
-                        warnings.append(f"Shape has non-positive volume: {{volume}}")
-
-                # Get surface area
-                if hasattr(obj.Shape, 'Area'):
-                    area = obj.Shape.Area
-
-            except Exception as e:
-                error_messages.append(f"Error checking shape: {{str(e)}}")
-                shape_valid = False
-        else:
-            # Not all objects have shapes (e.g., Sketch, Body container)
-            # This is not necessarily an error
-            if obj.TypeId.startswith("Part::") or obj.TypeId.startswith("PartDesign::"):
-                if not obj.TypeId.endswith("Body"):
-                    warnings.append("Object has no shape")
-            shape_valid = True  # Objects without shapes are considered valid
-
-        # Check for PartDesign-specific issues
-        if hasattr(obj, 'BaseFeature') and obj.BaseFeature is None:
-            if obj.TypeId not in ["PartDesign::Body", "Sketcher::SketchObject"]:
-                warnings.append("PartDesign feature has no base feature")
-
-        # Overall validity
-        valid = shape_valid and not has_errors
-
-        _result_ = {{
-            "valid": valid,
-            "object_name": obj.Name,
-            "shape_valid": shape_valid,
-            "has_errors": has_errors,
-            "state": state,
-            "recompute_needed": recompute_needed,
-            "volume": volume,
-            "area": area,
-            "error_messages": error_messages,
-            "warnings": warnings
-        }}
-"""
+        code = build_diagnostics_code(doc_name, "object", object_name)
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
         return {
+            "diagnostics": [],
             "valid": False,
             "object_name": object_name,
             "error_messages": [failure_reason(result, "Validation failed")],
@@ -206,6 +109,7 @@ else:
                 - objects_needing_recompute: List of objects that need recompute
                 - recompute_needed: Whether document needs recomputation
                 - summary: Human-readable summary of document health
+                - diagnostics: Failures with status, references and dependents
 
         Example:
             Check document health before saving::
@@ -218,93 +122,12 @@ else:
         """
         bridge = await get_bridge()
 
-        code = f"""
-import FreeCAD
-
-doc_name = {doc_name!r}
-
-# Get document
-if doc_name:
-    doc = FreeCAD.getDocument(doc_name)
-else:
-    doc = FreeCAD.ActiveDocument
-
-if doc is None:
-    _result_ = {{
-        "valid": False,
-        "doc_name": None,
-        "total_objects": 0,
-        "valid_objects": 0,
-        "invalid_objects": [],
-        "objects_with_errors": [],
-        "objects_needing_recompute": [],
-        "recompute_needed": False,
-        "summary": "No active document found"
-    }}
-else:
-    total_objects = len(doc.Objects)
-    valid_count = 0
-    invalid_objects = []
-    objects_with_errors = []
-    objects_needing_recompute = []
-
-    for obj in doc.Objects:
-        is_valid = True
-
-        # Check state
-        state = list(obj.State) if hasattr(obj, 'State') else []
-
-        if "Invalid" in state or "Error" in state:
-            objects_with_errors.append(obj.Name)
-            is_valid = False
-
-        if "Touched" in state:
-            objects_needing_recompute.append(obj.Name)
-
-        # Check shape validity for objects that should have shapes
-        if hasattr(obj, 'Shape') and obj.Shape:
-            try:
-                if not obj.Shape.isValid():
-                    invalid_objects.append(obj.Name)
-                    is_valid = False
-            except Exception:
-                invalid_objects.append(obj.Name)
-                is_valid = False
-
-        if is_valid:
-            valid_count += 1
-
-    # Build summary
-    if valid_count == total_objects and not objects_with_errors:
-        summary = f"Document '{{doc.Name}}' is healthy: all {{total_objects}} objects are valid"
-    else:
-        issues = []
-        if invalid_objects:
-            issues.append(f"{{len(invalid_objects)}} invalid objects")
-        if objects_with_errors:
-            issues.append(f"{{len(objects_with_errors)}} objects with errors")
-        if objects_needing_recompute:
-            issues.append(f"{{len(objects_needing_recompute)}} objects need recompute")
-        summary = f"Document '{{doc.Name}}' has issues: " + ", ".join(issues)
-
-    overall_valid = (valid_count == total_objects) and not objects_with_errors
-
-    _result_ = {{
-        "valid": overall_valid,
-        "doc_name": doc.Name,
-        "total_objects": total_objects,
-        "valid_objects": valid_count,
-        "invalid_objects": invalid_objects,
-        "objects_with_errors": objects_with_errors,
-        "objects_needing_recompute": objects_needing_recompute,
-        "recompute_needed": len(objects_needing_recompute) > 0,
-        "summary": summary
-    }}
-"""
+        code = build_diagnostics_code(doc_name, "validate")
         result = await bridge.execute_python(code)
         if result.success and result.result:
             return result.result
         return {
+            "diagnostics": [],
             "valid": False,
             "doc_name": doc_name,
             "total_objects": 0,

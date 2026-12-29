@@ -92,8 +92,8 @@ and `stderr`. The per-call timeout accepts 1,000–600,000 ms. When omitted,
 | `open_document`       | `path: string`                                     | File  | Open an existing FreeCAD document from file.                                        |
 | `save_document`       | `doc_name?: string`, `path?: string`               | File  | Save a FreeCAD document.                                                            |
 | `close_document`      | `doc_name?: string`, `save_changes: boolean=false` | —     | Close without saving by default. Setting `save_changes=true` requests a save first. |
-| `recompute_document`  | `doc_name?: string`                                | —     | Recompute and return invalid or error-state objects.                                |
-| `recompute`           | `doc_name?: string`                                | —     | Touch all objects before recompute and report the touch count.                      |
+| `recompute_document`  | `doc_name?: string`                                | —     | Recompute and report errors, references and dependents.                             |
+| `recompute`           | `doc_name?: string`                                | —     | Touch all objects, recompute and compare failures.                                  |
 
 Use a path for the first save. FreeCAD uses the existing location when a
 path is omitted on a previously saved document. The server appends
@@ -455,6 +455,54 @@ Use `"emboss"` for raised text.
 | `validate_document` | `doc_name?: string`                                                                                       | —        | Check the health of all objects in a FreeCAD document.            |
 | `undo_if_invalid`   | `doc_name?: string`                                                                                       | —        | Attempt to undo the latest operation if the document is invalid.  |
 | `safe_execute`      | `code: string`, `doc_name?: string`, `validate_after: boolean=true`, `auto_undo_on_failure: boolean=true` | Optional | Run reviewed Python with optional validation and undo on failure. |
+
+### Recompute diagnostics
+
+Use `recompute_document` to process pending changes. Use `recompute` to
+touch every local object first. Its `touch_count` counts explicit touches.
+Both tools return `success: false` when recompute fails or the resulting
+model has detected errors, including errors that were already present.
+Check `error` even when the bridge request completed.
+
+`validate_document` and `validate_object` inspect current state without
+touching or recomputing the model. A touched object may still have a valid
+old shape. Check `recompute_needed` separately.
+
+All four tools return a `diagnostics` list. Each failing object has a
+document-qualified identity, label, type, FreeCAD `state` flags,
+`status_text`, `error_messages` and these details.
+
+- `change` distinguishes a newly observed failure or FreeCAD error state
+  (`new`) from an existing failure with different details (`changed`) or
+  the same details (`pre_existing`). Read-only validation reports `current`.
+- `broken_references` gives the property and reason, with the target and
+  subelement when known. Checks cover missing inputs on failed Cuts,
+  Fuses, Commons, Pads and Pockets, and direct numbered Face, Edge and
+  Vertex references in subelement links.
+- `affected_dependents` lists direct and transitive consumers from FreeCAD's
+  incoming links. Inspect these objects after repairing the source. A
+  consumer can still be valid. The list stops at 128 distinct objects
+  and sets `dependents_truncated` if more exist.
+
+For example, if a Cut already lacks a Tool and a Pad fails during recompute,
+inspect the Pad's `new` entry and the Cut's `pre_existing` entry separately.
+A sketch containing only construction geometry can be valid without an
+output shape. The Pad still needs usable geometry. Inspect its status and
+profile, then validate the affected objects after fixing the sketch.
+
+The comparison spans one recompute call. For a longer editing session, run
+`validate_document` before editing too. Timing alone does not establish
+which operation caused an error. Do not undo an unrelated edit to fix an
+older failure. These diagnostics do not verify feature intent, every mapped
+subelement path or arbitrary expressions.
+
+Document checks include upstream dependencies in other documents. The
+validation counts and legacy name lists cover the selected document only.
+A broken reference can fail validation even when FreeCAD reports `Valid`
+and the old shape is valid. Read `diagnostics` for the complete set of
+detected failures. The recompute tools retain compact `invalid_objects`
+records. If inspection itself fails, check the tool error or validation
+summary before interpreting an empty list.
 
 Check undo history before using `undo_if_invalid`. Existing errors can
 predate the last action. A document transaction cannot undo files or

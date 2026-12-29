@@ -14,6 +14,7 @@ from freecad_mcp.bridge.file_review import (
     release_document_reservation,
 )
 from freecad_mcp.errors import ToolFailure, failure_reason
+from freecad_mcp.tools._diagnostics import recompute_result
 from freecad_mcp.tools._registration import file_tool
 
 
@@ -320,31 +321,6 @@ _result_ = save_path
             Dictionary with recompute result:
                 - success: Whether recompute was successful
                 - invalid_objects: Objects reporting a recompute error
+                - diagnostics: Failures, status, references, dependents and changes
         """
-        bridge = await get_bridge()
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-doc.recompute()
-invalid = []
-for obj in FreeCAD.getDependentObjects(doc.Objects):
-    state = list(obj.State)
-    if 'Invalid' in state or 'Error' in state:
-        invalid.append({{'document': obj.Document.Name, 'name': obj.Name, 'label': obj.Label, 'state': state}})
-_result_ = {{'success': not invalid, 'invalid_objects': invalid}}
-"""
-        result = await bridge.execute_python(code)
-        if result.success and isinstance(result.result, dict):
-            return {
-                **result.result,
-                "error": (
-                    "Document contains objects with recompute errors"
-                    if not result.result.get("success")
-                    else None
-                ),
-            }
-        return {
-            "success": False,
-            "error": failure_reason(result, "Failed to verify recompute result"),
-        }
+        return await recompute_result(await get_bridge(), doc_name, force=False)
