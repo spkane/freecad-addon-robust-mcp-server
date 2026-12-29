@@ -355,3 +355,32 @@ def test_string_map_wrapper_keys(app: SimpleNamespace, literal: dict[str, str]) 
     wrapper = {"replace_expression": True, "value": literal}
     assert _edit(app, {"Attributes": wrapper})["properties"] == {"Attributes": literal}
     box.setExpression.assert_called_once_with("Attributes", None)
+
+
+@pytest.mark.parametrize("old", [float("nan"), float("inf"), "broken\x01text"])
+def test_repair_unserializable_value(app: SimpleNamespace, old: object) -> None:
+    """Wire validation applies to the result, not to the discarded old value."""
+    app.ActiveDocument.getObject("Box").Length = old
+    assert _edit(app, {"Length": 25})["properties"] == {"Length": 25}
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_nan_rollback_comparison(app: SimpleNamespace, nested: bool) -> None:
+    """A freshly retrieved NaN represents the same invalid value after abort."""
+    doc = app.ActiveDocument
+    box = doc.getObject("Box")
+
+    def invalid_value() -> object:
+        return [float("nan")] if nested else float("nan")
+
+    def restore(abort: bool, _identifier: int) -> None:
+        assert abort
+        box.Length = invalid_value()
+        app.active = None
+
+    box.Length = invalid_value()
+    doc.recompute.side_effect = ValueError("failed")
+    app.closeActiveTransaction.side_effect = restore
+    with pytest.raises(ValueError, match="properties restored"):
+        _edit(app)
+    app.closeActiveTransaction.assert_called_once_with(True, 17)

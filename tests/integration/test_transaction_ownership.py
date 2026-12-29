@@ -267,6 +267,15 @@ _result_ = True
         literal = {"replace_expression": "true", "value": "literal"}
         mapped = await bridge.edit_object("Box", {"Attributes": literal}, name)
         assert mapped.properties == {"Attributes": literal}
+        assert await run(f"""
+import math
+x = FreeCAD.getDocument({name!r}).Box
+x.addProperty("App::PropertyFloat", "Measurement")
+x.Measurement = float("nan")
+_result_ = math.isnan(x.Measurement)
+""")
+        repaired = await bridge.edit_object("Box", {"Measurement": 25}, name)
+        assert repaired.properties == {"Measurement": 25.0}
     finally:
         try:
             await run(f"""

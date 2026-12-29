@@ -49,37 +49,47 @@ def _convert(doc: Any, kind: str, value: Any) -> Any:
                                  FreeCAD.Rotation(*value["rotation"]))
     return value
 
-def _stored(value: Any) -> Any:
-    if value is None or type(value) is bool:
+# Keep snapshots independent of mutable FreeCAD wrappers and wire constraints.
+# A single sentinel makes NaNs compare equal even inside nested properties.
+_nan = object()
+
+def _snapshot(value: Any) -> Any:
+    if value is None or type(value) in (bool, int, str):
         return value
-    if type(value) is int:
-        return value if -(2**31) <= value < 2**31 else str(value)
     if type(value) is float:
-        if not math.isfinite(value):
-            raise ValueError("Non-finite property value")
-        return value
+        return _nan if math.isnan(value) else value
+    if isinstance(value, set) and all(type(v) is int for v in value):
+        return [_snapshot(v) for v in sorted(value)]
+    if isinstance(value, (tuple, list)):
+        return [_snapshot(v) for v in value]
+    if isinstance(value, dict):
+        if not all(isinstance(k, str) for k in value):
+            raise ValueError("Property mappings require text keys")
+        return {_snapshot(k): _snapshot(v) for k, v in value.items()}
+    if isinstance(value, FreeCAD.Units.Quantity):
+        return _snapshot(value.Value)
+    if isinstance(value, FreeCAD.Placement):
+        return _snapshot({"position": list(value.Base), "rotation": value.Rotation.toEuler()})
+    if isinstance(value, FreeCAD.Vector):
+        return _snapshot(list(value))
+    if hasattr(value, "isDerivedFrom") and value.isDerivedFrom("App::DocumentObject"):
+        return {"name": value.Name, "document": value.Document.Name}
+    raise ValueError("Unsupported property type for read-back: " + type(value).__name__)
+
+def _wire(value: Any) -> Any:
+    if value is _nan or (type(value) is float and not math.isfinite(value)):
+        raise ValueError("Non-finite property value")
+    if type(value) is int and not -(2**31) <= value < 2**31:
+        return str(value)
     if type(value) is str:
         if any(c not in "\t\n\r" and not (32 <= ord(c) <= 0xD7FF or
                 0xE000 <= ord(c) <= 0xFFFD or ord(c) >= 0x10000) for c in value):
             raise ValueError("Property text cannot be represented in XML-RPC")
-        return value
-    if isinstance(value, set) and all(type(v) is int for v in value):
-        return [_stored(v) for v in sorted(value)]
-    if isinstance(value, (tuple, list)):
-        return [_stored(v) for v in value]
+    if isinstance(value, list):
+        return [_wire(v) for v in value]
     if isinstance(value, dict):
-        if not all(isinstance(k, str) for k in value):
-            raise ValueError("Property mappings require text keys")
-        return {_stored(k): _stored(v) for k, v in value.items()}
-    if isinstance(value, FreeCAD.Units.Quantity):
-        return _stored(value.Value)
-    if isinstance(value, FreeCAD.Placement):
-        return _stored({"position": list(value.Base), "rotation": value.Rotation.toEuler()})
-    if isinstance(value, FreeCAD.Vector):
-        return _stored(list(value))
-    if hasattr(value, "isDerivedFrom") and value.isDerivedFrom("App::DocumentObject"):
-        return {"name": value.Name, "document": value.Document.Name}
-    raise ValueError("Unsupported property type for read-back: " + type(value).__name__)
+        return {_wire(k): _wire(v) for k, v in value.items()}
+    return value
 
 def _prepare(doc: Any, obj: Any, properties: dict[str, Any]) -> dict:
     plan = {}
@@ -99,19 +109,19 @@ def _prepare(doc: Any, obj: Any, properties: dict[str, Any]) -> dict:
         elif kind != "App::PropertyMap" and isinstance(value, dict) and "replace_expression" in value:
             raise ValueError("Expected value and replace_expression=true for " + name)
         converted = _convert(doc, kind, value)
-        plan[name] = (converted, expressions, _stored(getattr(obj, name)))
+        plan[name] = (converted, expressions, _snapshot(getattr(obj, name)))
     return plan
 
 def _result(obj: Any, names: dict) -> dict:
-    return {
+    return _wire({
         "name": obj.Name,
-        "label": _stored(obj.Label),
+        "label": obj.Label,
         "type_id": obj.TypeId,
-        "properties": {name: _stored(getattr(obj, name)) for name in names},
+        "properties": {name: _snapshot(getattr(obj, name)) for name in names},
         "visibility": obj.ViewObject.Visibility if getattr(obj, "ViewObject", None) else True,
         "children": [c.Name for c in getattr(obj, "OutList", [])],
         "parents": [p.Name for p in getattr(obj, "InList", [])],
-    }
+    })
 
 
 def _booking(doc: Any) -> Callable[[], int] | None:
@@ -228,7 +238,7 @@ def _apply(doc: Any, obj: Any, plan: dict) -> dict:
     except BaseException as error:
         finish(True)
         try:
-            restored = all(_stored(getattr(obj, key)) == old and
+            restored = all(_snapshot(getattr(obj, key)) == old and
                            _expressions(obj, key) == bindings
                            for key, (_, bindings, old) in plan.items())
         except Exception:

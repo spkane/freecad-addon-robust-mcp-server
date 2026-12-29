@@ -135,7 +135,8 @@ The response retains `name`, `label` and `type_id`. Its `properties` field
 contains only the requested values, read from FreeCAD after recompute and
 before commit. Here the stored result is `{"Length": 25.0, "Reversed": true}`.
 Quantities use FreeCAD’s internal units, including millimetres for lengths.
-Integer sets return sorted lists.
+Integer sets return sorted lists. An existing non-finite value can be
+replaced with a finite one. A non-finite result fails read-back before commit.
 An empty edit returns an empty property map.
 
 Use exact property names from `inspect_object`. A request containing
