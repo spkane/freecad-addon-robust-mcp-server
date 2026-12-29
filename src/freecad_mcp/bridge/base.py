@@ -539,7 +539,7 @@ class FreecadBridge(ABC):
             doc_name: Document name (uses active if None).
 
         Returns:
-            Updated ObjectInfo.
+            ObjectInfo with requested properties read back after recompute.
 
         Raises:
             ValueError: If object not found.

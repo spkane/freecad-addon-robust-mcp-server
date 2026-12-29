@@ -107,7 +107,7 @@ path is omitted on a previously saved document. The server appends
 | `list_objects`    | `doc_name?: string`                                                                                           | —     | List all objects in a FreeCAD document.                            |
 | `inspect_object`  | `object_name: string`, `doc_name?: string`, `include_properties: boolean=true`, `include_shape: boolean=true` | —     | Read type, properties, links, visibility and available shape data. |
 | `create_object`   | `type_id: string`, `name?: string`, `properties?: object`, `doc_name?: string`                                | —     | Create an object by FreeCAD type ID.                               |
-| `edit_object`     | `object_name: string`, `properties: object`, `doc_name?: string`                                              | —     | Edit properties of an existing FreeCAD object.                     |
+| `edit_object`     | `object_name: string`, `properties: object`, `doc_name?: string`                                              | —     | Edit properties together and return their stored values.           |
 | `delete_object`   | `object_name: string`, `doc_name?: string`                                                                    | —     | Delete an object from a FreeCAD document.                          |
 | `set_placement`   | `object_name: string`, `position?: number[]`, `rotation?: number[]`, `doc_name?: string`                      | —     | Set position [x, y, z] and rotation [yaw, pitch, roll] in degrees. |
 | `scale_object`    | `object_name: string`, `scale: number/number[]`, `result_name?: string`, `doc_name?: string`                  | —     | Create a scaled copy using a factor or three axis factors.         |
@@ -117,6 +117,54 @@ path is omitted on a previously saved document. The server appends
 | `get_selection`   | `doc_name?: string`                                                                                           | GUI   | Get the current selection in FreeCAD.                              |
 | `set_selection`   | `object_names: string[]`, `clear_existing: boolean=true`, `doc_name?: string`                                 | GUI   | Set the selection in FreeCAD.                                      |
 | `clear_selection` | —                                                                                                             | GUI   | Clear the current selection in FreeCAD.                            |
+
+### Atomic property edits
+
+Use `edit_object` to change several properties of one object in one
+transaction. For example, to reverse a Pad and set its length, call
+`edit_object` with these arguments.
+
+```json
+{
+  "object_name": "Pad",
+  "properties": {"Length": "2.5 cm", "Reversed": true}
+}
+```
+
+The response retains `name`, `label` and `type_id`. Its `properties` field
+contains only the requested values, read from FreeCAD after recompute and
+before commit. Here the stored result is `{"Length": 25.0, "Reversed": true}`.
+Quantities use FreeCAD’s internal units, including millimetres for lengths.
+Integer sets return sorted lists.
+An empty edit returns an empty property map.
+
+Use exact property names from `inspect_object`. A request containing
+`{"Length": 25, "ReversedX": true}` fails before opening a transaction.
+Unknown names, methods, read-only fields and direct writes to
+`ExpressionEngine` are rejected.
+
+- **Expressions.** Change the driving dimension or spreadsheet cell to
+  preserve a formula. A direct edit to an expression-driven property is
+  refused. To explicitly remove its expressions and store a literal, pass
+  `{"Length": {"value": 25, "replace_expression": true}}` as `properties`.
+  Replacing a compound property clears bindings on its components too,
+  including `.Placement.Base.x`. Other properties keep their expressions.
+- **Placement.** Supply both `position` in millimetres and `rotation` in
+  degrees, for example `{"Placement": {"position": [4, 5, 6], "rotation": [30, 0, 0]}}`.
+  Rotation uses yaw, pitch and roll. FreeCAD may return equivalent angles.
+  Use `set_placement` for a partial change to an unbound placement.
+- **Links.** Use internal object names in the same document. A link accepts
+  `"Box"` or `{"name": "Box", "document": "Part1"}` and returns that mapping.
+  A subelement link accepts `["Box", ["Face1"]]` and returns the mapping
+  and subelement names as a pair. For link lists, supply a list of the
+  corresponding entries. Missing objects and foreign documents are rejected.
+
+A setter failure, an invalid or error state on the edited object, or a
+read-back failure triggers an abort while the bridge owns the transaction.
+The bridge compares the requested properties and their bindings with the
+pre-edit snapshot. If rollback cannot be verified, inspect the object and
+undo history before retrying. A successful read-back does not verify every
+dependent feature. Use `validate_document` and check the affected geometry.
 
 ### Edit transaction ownership
 
@@ -152,19 +200,15 @@ fails and abort restores the original values. Finish any intended redo
 before editing. In FreeCAD 1.1.4 GUI and FreeCADCmd, the redo entry survived
 opening the transaction and disappeared on the first write.
 
-Read back every requested property with `inspect_object`, even on failure.
-Unknown properties can be skipped. A recompute can also report errors
-without raising an exception. Check `state` and `error_messages` from
-`validate_object`. These ownership checks cover the two RPC implementations
-of `edit_object` only. They do not guarantee rollback of arbitrary callbacks,
-changes to other documents or external effects.
+These checks apply to `edit_object`. They do not guarantee rollback of
+arbitrary callbacks, changes to other documents or external effects.
 
 #### Reproducing the checks
 
 Run `uv run pytest tests/integration/test_transaction_ownership.py -v -rs`
 against an idle, paired instance with both ports configured. Run it separately
-in GUI and headless mode. The test closes only its own two documents. It
-skips an occupied instance locally. CI sets `FREECAD_REQUIRE_IDLE=1` to fail
+in GUI and headless mode. The tests close only their own documents.
+They skip an occupied instance locally. CI sets `FREECAD_REQUIRE_IDLE=1` to fail
 if another test has already opened a document or transaction.
 
 On macOS with FreeCAD 1.1.4, the original socket edit left a box at 25 mm
@@ -181,6 +225,13 @@ Both documents retained their values and histories during refused edits,
 and the user could still abort their own transaction. After a failed edit
 and a successful edit to the inactive document, redo in the original
 document still restored 12 mm.
+
+The property tests use a Pad made from a closed 10 mm square. Both RPC
+transports rejected `ReversedX` without changing its 10 mm length or volume.
+A valid 2.5 cm edit returned 25 mm and produced a volume of 2,500 mm³.
+A failing final setter restored earlier changes to a box's dimension,
+link, placement and component expressions. One undo reversed the successful
+compound edit.
 
 ### Object inspection
 

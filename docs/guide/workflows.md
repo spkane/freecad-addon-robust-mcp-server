@@ -114,7 +114,9 @@ after changing dimensions.
 > only the finished part to STEP and STL.
 
 Check for a spreadsheet or expression driving the dimension before using
-`edit_object`. Change the driving value where appropriate. After recomputing,
+`edit_object`. Change the driving value where appropriate. Compare the
+[stored properties](tools.md#atomic-property-edits) in the result with the
+intended dimensions in FreeCAD units. After recomputing,
 run `validate_document` and remeasure the changed part.
 
 - Use `save_document` with a new absolute path for the editable FCStd file.

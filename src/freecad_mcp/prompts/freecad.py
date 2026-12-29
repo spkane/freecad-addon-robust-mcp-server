@@ -9,6 +9,8 @@ from typing import Any
 
 _UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
 Finish any open transaction in any document before calling `edit_object`.
+Check the returned `properties` in FreeCAD units. Preserve driving expressions
+unless explicitly asked to replace them. A write can clear redo history.
 Only recorded document transactions can be undone. A failed operation may
 already have rolled back. Verify the latest change before undoing it.
 Undo cannot reverse file writes or other external effects."""
