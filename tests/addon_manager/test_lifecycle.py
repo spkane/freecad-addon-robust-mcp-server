@@ -213,7 +213,9 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
         )
         old_version = _manifest_version(fixture / "package.xml")
         assert old_version != expected_version, "upgrade requires two distinct versions"
-        if not public:
+        if public:
+            assert old_version == baseline.removeprefix("robust-mcp-workbench-v")
+        else:
             _git(fixture, "checkout", "-b", "test-lifecycle")
 
     home = tmp_path / "profile"
@@ -273,7 +275,6 @@ def test_addon_manager_install_upgrade_disable_and_uninstall(
             data = Path(phase("absent")["data"])
             previous = data / "Mod" / "RobustMCPBridge"
             shutil.copytree(fixture, previous, ignore=shutil.ignore_patterns(".git"))
-            assert old_version == "0.8.1"
             assert phase("verify")["present"]
         current = phase(scenario)
         print(scenario, current)
