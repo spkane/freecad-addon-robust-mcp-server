@@ -37,7 +37,7 @@
             <name>Robust MCP Bridge</name>
             <version>0.8.2</version>
             <date>2026-12-24</date>
-            <description>Robust MCP Bridge workbench for AI assistant integration with FreeCAD. Uses the Model Context Protocol (MCP) to connect AI assistants like Claude Code and Cursor to FreeCAD. Works in both GUI mode (with full visual features including screenshots, colors, and camera control) and headless mode (for automation and CI/CD). Provides toolbar commands to start, stop, and monitor the MCP bridge server. Supports XML-RPC and JSON-RPC protocols with 150+ CAD tools.</description>
+            <description>Connect FreeCAD to MCP clients such as Claude Code and Cursor. The workbench accepts paired XML-RPC and JSON-RPC connections from the separately installed Robust MCP Server, which provides the CAD tools. Use the toolbar to start, stop and monitor the bridge. The GUI supports local approvals over the socket connection, screenshots, colors and camera controls. Headless sessions support modeling and automation.</description>
             <classname>FreecadRobustMCPBridgeWorkbench</classname>
             <subdirectory>./freecad/RobustMCPBridge/</subdirectory>
             <icon>Resources/Icons/FreecadRobustMCPBridge.svg</icon>
