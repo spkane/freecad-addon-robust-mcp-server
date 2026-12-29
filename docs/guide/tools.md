@@ -474,15 +474,19 @@ document-qualified identity, label, type, FreeCAD `state` flags,
 
 - `change` distinguishes a newly observed failure or FreeCAD error state
   (`new`) from an existing failure with different details (`changed`) or
-  the same details (`pre_existing`). Read-only validation reports `current`.
+  the same details (`pre_existing`). A switch between `Invalid` and `Error`
+  counts as a change even when the status text stays the same. A change
+  to `Touched` alone does not. Read-only validation reports `current`.
 - `broken_references` gives the property and reason, with the target and
   subelement when known. Checks cover missing inputs on failed Cuts,
   Fuses, Commons, Pads and Pockets, and direct numbered Face, Edge and
   Vertex references in subelement links.
 - `affected_dependents` lists direct and transitive consumers from FreeCAD's
   incoming links. Inspect these objects after repairing the source. A
-  consumer can still be valid. The list stops at 128 distinct objects
-  and sets `dependents_truncated` if more exist.
+  consumer can still be valid. Each list stops at 128 distinct objects.
+  Document results share a limit of 1,024 entries across all lists.
+  When `dependents_truncated` is true, the list is incomplete and may
+  be empty. Use `validate_object` for that source to inspect it separately.
 
 For example, if a Cut already lacks a Tool and a Pad fails during recompute,
 inspect the Pad's `new` entry and the Cut's `pre_existing` entry separately.

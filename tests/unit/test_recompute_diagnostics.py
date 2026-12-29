@@ -1,7 +1,9 @@
 """Run the generated FreeCAD diagnostic program against small dependency graphs."""
 
+import importlib
 import json
 import xmlrpc.client
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Literal
 from unittest.mock import Mock
@@ -89,6 +91,54 @@ def test_previous_changed_new_and_resolved(mode: Literal["force", "recompute"]) 
     }
     assert rows[0]["status_text"] == "Failed\ufffdsolid"
     assert rows[0]["error_messages"] == ["Failed\ufffdsolid"]
+
+
+def test_failure_flag_changes_ignore_touched() -> None:
+    """Distinguish failure flags even if FreeCAD repeats the status text."""
+    doc = _document()
+    changed = _object(doc, "Changed")
+    touched = _object(doc, "TouchedOnly")
+    for obj in (changed, touched):
+        obj.State = ["Invalid"]
+        obj.getStatusString.return_value = "Missing face"
+
+    def recompute() -> None:
+        changed.State = ["Error"]
+        touched.State.append("Touched")
+
+    doc.recompute.side_effect = recompute
+    rows = _run(doc, "recompute")["diagnostics"]
+    assert [row["change"] for row in rows] == ["changed", "pre_existing"]
+
+
+@pytest.mark.parametrize("mode", ["validate", "recompute"])
+def test_document_dependent_budget(
+    monkeypatch: pytest.MonkeyPatch, mode: Literal["validate", "recompute"]
+) -> None:
+    """Keep every failure in a long chain within the actual bridge budget."""
+    monkeypatch.syspath_prepend(
+        Path(__file__).resolve().parents[2] / "freecad" / "RobustMCPBridge"
+    )
+    server = importlib.import_module("freecad_mcp_bridge.server")
+    doc = _document()
+    for i in range(200):
+        obj = _object(doc, f"Failed{i}")
+        obj.State = ["Invalid"]
+        obj.getStatusString.return_value = "Missing face"
+        if i:
+            doc.Objects[i - 1].InList = [obj]
+    result = _run(doc, mode)
+    server._validate_result(result)
+    rows = result["diagnostics"]
+    assert len(rows) == 200
+    assert sum(len(r["affected_dependents"]) for r in rows) == 1024
+    assert rows[-2]["dependents_truncated"] and not rows[-2]["affected_dependents"]
+    assert not rows[-1]["dependents_truncated"]
+    if mode == "validate":
+        assert result["total_objects"] == len(result["objects_with_errors"]) == 200
+        assert result["valid_objects"] == 0
+    else:
+        assert len(result["invalid_objects"]) == 200
 
 
 def test_cycles_and_duplicate_paths() -> None:

@@ -25,7 +25,7 @@ def _key(obj: Any) -> tuple[str, str]:
 def _identity(obj: Any) -> dict:
     return {"document": obj.Document.Name, "name": obj.Name}
 
-def _dependents(obj: Any) -> tuple[list, bool]:
+def _dependents(obj: Any, limit: int) -> tuple[list, bool]:
     # InList points to consumers. Group membership can introduce duplicate edges.
     seen = {_key(obj)}
     queue = deque(obj.InList)
@@ -35,7 +35,7 @@ def _dependents(obj: Any) -> tuple[list, bool]:
         key = _key(child)
         if key in seen:
             continue
-        if len(result) == 128:
+        if len(result) == limit:
             return result, True
         seen.add(key)
         result.append(_identity(child))
@@ -155,8 +155,8 @@ def _objects(doc: Any) -> list:
             objects[_key(obj)] = obj
     return list(objects.values())
 
-def _diagnose(obj: Any, record: dict, before: dict | None) -> None:
-    children, truncated = _dependents(obj)
+def _diagnose(obj: Any, record: dict, before: dict | None, remaining: int = 128) -> None:
+    children, truncated = _dependents(obj, min(remaining, 128))
     record["affected_dependents"] = children
     record["dependents_truncated"] = truncated
     change = "current"
@@ -164,7 +164,9 @@ def _diagnose(obj: Any, record: dict, before: dict | None) -> None:
         old = before.get(_key(obj))
         if old is None or old["valid"] or (record["has_errors"] and not old["has_errors"]):
             change = "new"
-        elif any(old[k] != record[k] for k in ("error_messages", "broken_references")):
+        elif ({"Invalid", "Error"}.intersection(old["state"]) !=
+              {"Invalid", "Error"}.intersection(record["state"]) or
+              any(old[k] != record[k] for k in ("error_messages", "broken_references"))):
             change = "changed"
         else:
             change = "pre_existing"
@@ -187,13 +189,16 @@ def _document(doc: Any, mode: str) -> dict:
         except Exception as exc:
             error = "FreeCAD recompute failed: " + _text(exc)
     diagnostics = []
+    # Repeated downstream paths can otherwise exhaust the bridge result budget.
+    remaining = 1024
     needing = []
     for obj in _objects(doc):
         record = _inspect(obj)
         if obj.Document.Name == doc.Name and record["recompute_needed"]:
             needing.append(obj.Name)
         if not record["valid"]:
-            _diagnose(obj, record, before)
+            _diagnose(obj, record, before, remaining)
+            remaining -= len(record["affected_dependents"])
             diagnostics.append(record)
     if mode != "validate":
         if diagnostics and error is None:
