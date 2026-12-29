@@ -517,12 +517,12 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                     ],
                 },
                 "recompute_failure": {
-                    "detection": "object State contains 'Error' or 'Invalid'",
+                    "detection": "Check recompute_document() success and diagnostics",
                     "recovery": [
-                        "1. validate_object(object_name='...') to see error details",
-                        "2. Check parent objects are valid",
-                        "3. May need to delete and recreate feature",
-                        "4. recompute_document() after fixes",
+                        "1. Separate new and changed failures from pre_existing ones",
+                        "2. Inspect status_text and broken_references on the failing object",
+                        "3. Repair the input and run recompute_document() again",
+                        "4. Validate affected_dependents before export",
                     ],
                 },
                 "sketch_errors": {

@@ -3,17 +3,17 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2026-12-29 UTC · [main at c4d9469](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/c4d94693b2d9c9cbf556ccd4c9f6db4f7778d550)**
+**Single working backlog · 2026-12-29 UTC · [main at 80f5f62](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/80f5f6260175512ab62095d6a8c3d595e66d17fc)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)
 and [client review and denial results](../docs/development/bridge-security-design.md#client-approval-verification).
 
 The first engineering milestone is **verified modeling**. Use the
-[transaction ownership results](../docs/guide/tools.md#edit-transaction-ownership)
-and [atomic property edits](../docs/guide/tools.md#atomic-property-edits)
-to identify recompute failures (M2)
-and verify Pad and Pocket results before commit (M3). E1 can proceed
+[transaction ownership results](../docs/guide/tools.md#edit-transaction-ownership),
+[atomic property edits](../docs/guide/tools.md#atomic-property-edits) and
+[recompute diagnostics](../docs/guide/tools.md#recompute-diagnostics)
+to verify Pad and Pocket results before commit (M3). E1 can proceed
 independently. Start by measuring whether a blocked GUI also blocks status.
 
 ## Ranked backlog
@@ -34,48 +34,47 @@ when ranks change. Dependencies indicate proposed implementation order.
 
 | Rank | ID  | Work item                                          | Priority | Usefulness | Complexity | Depends on |
 | ---: | --- | -------------------------------------------------- | -------- | ---------- | ---------- | ---------- |
-| 1    | M2  | Recompute errors and dependency diagnostics        | P1       | Very high  | M          | —          |
-| 2    | M3  | Verify Pad and Pocket before commit                | P1       | Very high  | M          | M2         |
-| 3    | E1  | Independently reachable bridge health              | P1       | Very high  | M          | —          |
-| 4    | E2  | Track operation identity and outcome               | P1       | Very high  | L          | E1         |
-| 5    | E3  | Reconcile late completion after timeouts           | P1       | Very high  | L          | E2         |
-| 6    | S1  | Retire misleading configuration controls           | P1       | High       | S          | —          |
-| 7    | M4  | Spreadsheet aliases and quantity results           | P1       | High       | S          | —          |
-| 8    | M5  | Verify sketch support and orientation              | P1       | High       | M          | —          |
-| 9    | M6  | Verify booleans, fillets and chamfers              | P1       | High       | M          | M3         |
-| 10   | M7  | Detect empty, stale or failed exports              | P1       | High       | M          | —          |
-| 11   | E4  | Bounded, paginated operation results               | P1       | High       | M          | E2         |
-| 12   | S2  | Check uncovered approval and listener boundaries   | P1       | High       | M          | —          |
-| 13   | V1  | Independent mechanical geometry fixtures           | P2       | Very high  | M          | —          |
-| 14   | V6  | Measure task completion with the current catalog   | P2       | Very high  | M          | V1         |
-| 15   | V2  | STEP round-trip verification                       | P2       | Very high  | M          | M7, V1     |
-| 16   | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
-| 17   | V3  | Parametric dependency and variant tests            | P2       | High       | M          | V1         |
-| 18   | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
-| 19   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
-| 20   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
-| 21   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
-| 22   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
-| 23   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | E2         |
-| 24   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
-| 25   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
-| 26   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | M2         |
-| 27   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
-| 28   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
-| 29   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
-| 30   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
-| 31   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
-| 32   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
-| 33   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | E2         |
-| 34   | V5  | Benchmark tool profiles and discovery              | P3       | Medium     | M          | V6         |
-| 35   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
-| 36   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
-| 37   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | V1         |
-| 38   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | M3, M6, V1 |
-| 39   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | E1         |
-| 40   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | V1         |
-| 41   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | E2         |
-| 42   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
+| 1    | M3  | Verify Pad and Pocket before commit                | P1       | Very high  | M          | —          |
+| 2    | E1  | Independently reachable bridge health              | P1       | Very high  | M          | —          |
+| 3    | E2  | Track operation identity and outcome               | P1       | Very high  | L          | E1         |
+| 4    | E3  | Reconcile late completion after timeouts           | P1       | Very high  | L          | E2         |
+| 5    | S1  | Retire misleading configuration controls           | P1       | High       | S          | —          |
+| 6    | M4  | Spreadsheet aliases and quantity results           | P1       | High       | S          | —          |
+| 7    | M5  | Verify sketch support and orientation              | P1       | High       | M          | —          |
+| 8    | M6  | Verify booleans, fillets and chamfers              | P1       | High       | M          | M3         |
+| 9    | M7  | Detect empty, stale or failed exports              | P1       | High       | M          | —          |
+| 10   | E4  | Bounded, paginated operation results               | P1       | High       | M          | E2         |
+| 11   | S2  | Check uncovered approval and listener boundaries   | P1       | High       | M          | —          |
+| 12   | V1  | Independent mechanical geometry fixtures           | P2       | Very high  | M          | —          |
+| 13   | V6  | Measure task completion with the current catalog   | P2       | Very high  | M          | V1         |
+| 14   | V2  | STEP round-trip verification                       | P2       | Very high  | M          | M7, V1     |
+| 15   | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
+| 16   | V3  | Parametric dependency and variant tests            | P2       | High       | M          | V1         |
+| 17   | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
+| 18   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
+| 19   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
+| 20   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
+| 21   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
+| 22   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | E2         |
+| 23   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
+| 24   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
+| 25   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
+| 26   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
+| 27   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
+| 28   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
+| 29   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
+| 30   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
+| 31   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
+| 32   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | E2         |
+| 33   | V5  | Benchmark tool profiles and discovery              | P3       | Medium     | M          | V6         |
+| 34   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
+| 35   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
+| 36   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | V1         |
+| 37   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | M3, M6, V1 |
+| 38   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | E1         |
+| 39   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | V1         |
+| 40   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | E2         |
+| 41   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
 
 ## Acceptance checklist
 
@@ -86,13 +85,6 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P1 — Existing workflows
 
-- [ ] **M2 · Diagnostics.** Give [recompute](../src/freecad_mcp/tools/view.py),
-  [recompute_document](../src/freecad_mcp/tools/documents.py) and
-  [validation](../src/freecad_mcp/tools/validation.py) consistent error details.
-  Identify the failing object, FreeCAD status text, broken references and
-  affected dependents. Distinguish a reference-only sketch from a failed solid.
-  Test an unrelated pre-existing error alongside a new failure.
-  [schlooSchloo's modeling findings][findings] and [pepijndevos's diagnostics][diagnostics]
 - [ ] **M3 · Verified features.** In [PartDesign](../src/freecad_mcp/tools/partdesign.py),
   test an open Pad profile, a reversed Pocket that misses the solid and a
   successful cut. Check feature state, expected body Tip, non-null valid
@@ -350,7 +342,6 @@ and had 21 divergent commits.
 [macro]: https://github.com/ATOI-Ming/FreeCAD-MCP/blob/5ee3f45/freecad_mcp_server.py
 [edits]: https://github.com/schlooSchloo/freecad-addon-robust-mcp-server/blob/07eeb1d/src/freecad_mcp/bridge/object_editing.py
 [findings]: https://github.com/schlooSchloo/freecad-addon-robust-mcp-server/commit/07eeb1d78102ed8bc2ad5125754940eeb8b27220
-[diagnostics]: https://github.com/pepijndevos/freecad-addon-robust-mcp-server/commit/634acdd61d112ae27128ba5289e47f312a0ae257
 [features]: https://github.com/Pablomonte/freecad-addon-robust-mcp-server/blob/fb6cab9/tests/integration/test_feature_checks.py
 [verify]: https://github.com/fusedmfg/automaton-freecad/blob/359748c/src/automaton_freecad/worker/common.py#L241
 [health]: https://github.com/Connor9220/freecad-mcp-plus/blob/924ede6/freecad/MCPPlus/freecad_mcp_bridge/server.py#L1060

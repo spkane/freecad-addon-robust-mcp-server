@@ -461,7 +461,11 @@ Inspect `success`, `execution_success` and `rolled_back` before retrying.""",
 
 ## Check the document
 Use `validate_document()` before and after changes. Read `valid` and `summary`.
-- `total_objects` and `valid_objects` are counts.
+- Use `diagnostics` to identify the document and failing object. Check
+  `status_text`, `broken_references` and `affected_dependents`.
+- After `recompute_document`, compare `new` and `changed` entries with
+  `pre_existing` failures before considering an undo.
+- `total_objects` and `valid_objects` count local objects.
 - `invalid_objects` lists objects with invalid or unreadable shapes.
 - `objects_with_errors` lists objects with Error or Invalid state flags.
 - Check `recompute_needed` and `objects_needing_recompute` separately.
@@ -919,7 +923,7 @@ The Python examples below are optional diagnostics.
 **Symptom:** Objects show error state, model remains stale
 **Solution:**
 ```python
-recompute_document()  # Force full recompute
+recompute_document()  # Process pending changes and inspect diagnostics
 ```
 
 ### 2. Invalid Shape
