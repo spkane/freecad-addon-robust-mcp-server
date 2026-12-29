@@ -171,7 +171,8 @@ def test_preferences():
 def worker(port):
     """Run authenticated requests from a non-GUI thread."""
     try:
-        cases = [(example_code, True), ("_result_ = 99", False)]
+        long_code = "# BEGIN-" + "0123456789" * 70 + "-END\n" + example_code
+        cases = [(example_code, True), (long_code, False)]
         if preferences_tested:
             cases.insert(1, (example_code, True))
             cases.append((None, True))
@@ -353,6 +354,22 @@ def tick():
             request = controller._request
             if request.request_id not in seen:
                 seen.add(request.request_id)
+                defaults = [
+                    button.text()
+                    for button in controller._dialog.findChildren(QtWidgets.QPushButton)
+                    if button.isDefault()
+                ]
+                if defaults != ["Deny"]:
+                    raise RuntimeError("Deny must be the only default review button")
+                if request.payload.action == "execute_python":
+                    editors = controller._dialog.findChildren(QtWidgets.QPlainTextEdit)
+                    if not any(
+                        editor.isReadOnly()
+                        and editor.toPlainText()
+                        == request.payload.content.decode("utf-8")
+                        for editor in editors
+                    ):
+                        raise RuntimeError("Review omitted or altered Python code")
                 if request.payload.action in {"run_macro", "file_operation"}:
                     if request.payload.document_name:
                         details = [

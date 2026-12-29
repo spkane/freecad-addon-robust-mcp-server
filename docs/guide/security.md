@@ -186,9 +186,14 @@ when the bridge stops; the status indicator reports a macro bypass while active.
 
 ### Denial, overrides and interruptions
 
-An explicit denial returns `ReviewDenied`; an unavailable review returns
+An explicit FreeCAD denial returns `ReviewDenied`. An unavailable review returns
 `ReviewUnavailable`. Neither authorizes execution. Do not automatically retry
 or bypass a user's denial.
+
+If you integrate an MCP client, check `success` and `error_type` in Python
+and macro results even when MCP reports `isError=false`. A denied file
+operation can instead return a tool error. Cancelling a client prompt
+before dispatch leaves FreeCAD with no request to review.
 
 For `safe_execute`, the dialog displays the complete transaction and validation
 wrapper. The submitted code appears inside its `user_code` string, where quotes
@@ -235,7 +240,7 @@ present an approval, and a client may truncate code or automatically approve
 a call. Check your client's actual approval behavior and review sensitive
 operations and code before allowing them. See the
 [tool risk inventory](../development/bridge-security-design.md#mcp-tool-risk-inventory-and-approval-boundaries)
-for details and tested client behavior.
+and [tested client behavior](../development/bridge-security-design.md#client-approval-verification).
 
 ## Data leaving the machine
 

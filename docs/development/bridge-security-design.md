@@ -263,6 +263,81 @@ bridge-wide authorization policy or protection against another paired client.
 
 ### Client approval verification
 
+#### Released pair on 2026-12-29
+
+The 0.8.2 PyPI server (Python MCP SDK 2.4.1) and the
+[0.8.2 workbench](https://github.com/spkane/freecad-addon-robust-mcp-server/tree/robust-mcp-workbench-v0.8.2/freecad/RobustMCPBridge)
+ran with a disposable profile and temporary credentials on macOS 27.3.1,
+FreeCAD 27.1.0 and Qt 6.11.3. Each real CLI ran in a separate temporary
+home and a 110-column, 42-row terminal. A loopback model fixture returned
+fixed tool calls. A stdio relay recorded MCP messages and restricted calls
+to test inputs. The server used an authenticated GUI socket. The fixture
+enabled code tools explicitly and left local review on. These observations
+cover the clients' permission interfaces and the bridge's decisions.
+They do not measure a model's choice of tools or a person's understanding.
+
+| Client and MCP protocol observed on stdio | What the approval prompt showed |
+| --- | --- |
+| Codex CLI 0.172.0, on-request, `2025-06-18` (initialize) | The short Python value appeared on one line with the timeout separately. The approval fields abbreviated long code, nested arguments and the path with `...`. The adjacent call transcript showed the end markers. |
+| Claude Code 2.1.358, default permission mode, `2026-07-28` (request metadata) | The prompt preserved the short code's two lines and showed the timeout. The long code, nested argument and path wrapped through their final markers. |
+
+To repeat the display check, use harmless fixtures in a disposable profile.
+Pass `timeout_ms=30000` and the following code to `execute_python`.
+
+```python
+print("Hello from FreeCAD")
+_result_ = 42
+```
+
+For the long case, prepend a comment containing `# BEGIN-`, 70 repetitions
+of `0123456789`, then `-END` and a newline (754 characters total, no final
+newline). Also inspect `run_macro` with a local `ReviewFixture.FCMacro`
+containing `_result_ = value`, an integer `value` of 42 and a 460-character
+`note` with start and end markers. Use an existing disposable file with a
+long path for `open_document` (208 characters tested). Deny both operations.
+Inspect the client prompt separately from the local dialog and check the
+actual MCP result before drawing conclusions.
+
+- Escape at the client prompt cancelled the request before tool dispatch.
+  In Codex, selecting **Allow for this session** removed the next client
+  prompt for the same tool. FreeCAD still asked and denied both calls.
+- The FreeCAD dialog defaulted to **Deny**. Its read-only text contained
+  the complete long code, or the macro path, digest, arguments and source,
+  or the requested and resolved file paths. The test drove Qt controls
+  programmatically. Closing the Python dialog also denied the request.
+- Both clients received `success=false`, `error_type=ReviewDenied`, a null
+  result and empty stdout after local Python denial. **Allow once** returned
+  42 and the printed line. Python and macro denials used MCP `isError=false`.
+  The file denial used `isError=true` with `ReviewDenied` in the message.
+  Check the execution payload even when the MCP call itself succeeds.
+- After explicitly enabling the timed Python override and selecting it
+  during approval, the next client-approved call ran without another Qt
+  dialog. Clearing the session override restored local review and denial.
+- With no decision, a separate SDK call reached the server's 295-second
+  wait limit and returned `ReviewUnavailable` with empty stdout. A separate
+  authenticated socket request left pending for the full 300-second bridge
+  lease reached `expired`. A subsequent `review_commit` returned
+  `scheduled=false`.
+
+On FreeCAD 1.1.4, the same released pair running headless returned
+`ReviewUnavailable` for Python, macro and file calls over both socket and
+XML-RPC with review settings at their defaults. The default server profile
+hid the two code tools. The test explicitly exposed them for the denial
+checks. GUI XML-RPC also refused all three calls. The released embedded
+adapter refused reviewed Python without loading FreeCAD in process.
+The 27.1.0 development build refused headless startup on this Mac because
+it could not confirm console mode.
+
+For regression testing from a checkout, run
+`uv run python tests/research/approval_freecad_host_probe.py /path/to/freecad`
+with a GUI executable. Repeat with `--preferences` to exercise timed review
+and revocation, and separately with `--mcp` for the fixed stdio example.
+The cross-platform authentication workflow checks unavailable review in
+`tests/integration/test_authenticated_standalone.py`. These checks do not
+exercise client permission prompts.
+
+#### Earlier probes and client limitations
+
 The project's MCP stdio protocol test verifies the advertised code parameter,
 unsafe-tool defaults and annotations. It does **not** verify that a particular
 client displays complete arguments, asks a human, or supports elicitation.
