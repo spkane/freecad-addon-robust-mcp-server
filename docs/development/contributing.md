@@ -126,6 +126,12 @@ checks the 1.0.2 Qt5/PySide2 boundary and latest stable Qt6/PySide6, plus a
 non-blocking weekly development build. Use trusted test fixtures and follow
 the [installation security guidance](../getting-started/installation.md).
 
+Use `ubuntu-latest`, `macos-latest` and `windows-latest` for GitHub-hosted
+runners. Pin an older image only for an explicit OS compatibility test
+and explain the reason in the workflow. Check the
+[runner image list](https://github.com/actions/runner-images#available-images)
+for the OS versions behind these labels.
+
 Verify version-dependent APIs, geometry, GUI behavior and security controls
 against real FreeCAD when possible. Include error paths and regression tests.
 Explain necessary differences across versions. Report what ran locally,
