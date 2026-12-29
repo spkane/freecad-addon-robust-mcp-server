@@ -1,264 +1,148 @@
 # Contributing
 
-Thank you for your interest in contributing to FreeCAD Robust MCP Server!
+Use this guide to set up a source checkout, extend the server or workbench,
+and submit a tested pull request. For normal use, follow the
+[installation guide](../getting-started/installation.md). Maintainers publish
+changes through the [release procedure](releasing.md).
 
----
+Choose work from the [ranked roadmap](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/dev-notes/freecad-mcp-ecosystem-roadmap.md).
+Keep proposals and priorities there. For new work or questions, use
+[GitHub Issues](https://github.com/spkane/freecad-addon-robust-mcp-server/issues).
+Report vulnerabilities through [SECURITY.md](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/SECURITY.md).
 
-## Development Setup
+## Development setup
 
-### Prerequisites
-
-- Python 3.11 (must match FreeCAD's bundled version)
-- [mise](https://mise.jdx.dev/) for tool management
-- FreeCAD 1.0.2 or newer. FreeCAD 1.1.4 or newer is recommended for security;
-  older releases have known vulnerabilities when opening untrusted files.
-
-### Initial Setup
+Install [mise](https://mise.jdx.dev/) and Git. Clone your fork, or use
+the upstream URL below if you have repository access. Review `.mise.toml`
+before trusting it. Run these commands in a shell with mise activated.
 
 ```bash
 git clone https://github.com/spkane/freecad-addon-robust-mcp-server.git
 cd freecad-addon-robust-mcp-server
-
-# Install mise if not already installed
-curl https://mise.run | sh
-
-# Install project tools and dependencies
 mise trust
 mise install
 just setup
+git switch -c feature/my-change
 ```
 
-### Safety CLI Account (Required for Security Scanning)
+The checkout pins Python 3.11 and development tools. `just setup` syncs all
+extras into the uv environment and installs pre-commit and commit message
+hooks. Prefer `just` recipes. Run Python tools with `uv run`.
 
-This project uses [Safety CLI](https://safetycli.com/) for dependency vulnerability scanning. Safety requires a **free account** for the `safety scan` command used in pre-commit hooks.
+When testing against FreeCAD, check the effective connection mode. The
+checkout's mise environment sets `FREECAD_MODE=xmlrpc` while the installed
+server defaults to socket. Use a paired GUI socket bridge for local review
+tests. Embedded mode requires a compatible FreeCAD Python ABI on Linux.
+See [configuration](../getting-started/configuration.md).
+
+### Dependency scanning
+
+[Safety CLI](https://safetycli.com/) runs in an isolated environment so its
+dependencies stay separate from the MCP runtime. Register once or sign in
+with an existing account before running the security checks.
 
 ```bash
-# Register for a free account (interactive)
+# Register
 uvx --python 3.11 --from safety==3.8.1 safety auth
 
-# Or login if you already have an account
+# Or sign in
 uvx --python 3.11 --from safety==3.8.1 safety auth login
 ```
 
-**Note:** Safety runs in an isolated `uvx` environment to avoid dependency
-conflicts with the MCP runtime. Authentication is stored locally and only needs
-to be done once per machine. If you skip this step, the `safety` pre-commit hook
-will fail with an authentication prompt.
+CI uses the `SAFETY_API_KEY` repository secret. Keep credentials out of the
+source tree.
 
-**CI/CD:** Safety runs in CI using the `SAFETY_API_KEY` repository secret.
+## Code style
 
-### Running Tests
+Use PEP 8, 88-column formatting, typed signatures and Google-style public
+docstrings. Write module docstrings and explain non-obvious behavior. The
+[architecture guide](architecture.md) describes component boundaries.
 
-```bash
-# Run unit tests
-just testing::unit
+FreeCAD loads the workbench as `freecad.RobustMCPBridge`. Use package-relative
+imports for siblings. Modifying `sys.path` or importing bare module names can
+collide with other addons. Standalone scripts can start before the workbench.
+They register the bridge instance with FreeCAD so workbench commands can
+adopt it later. Reuse command and status modules only when loaded.
 
-# Run with coverage
-just testing::cov
+### Adding MCP tools
 
-# Run all tests including integration
-just testing::all
+1. Choose the matching domain in `src/freecad_mcp/tools/`. For a new domain
+   wire its registration function into `register_all_tools`. Include types,
+   units, document selection, side effects and failure behavior in the tool
+   description.
+2. Review `tools/_registration.py` and the [tool risk inventory](bridge-security-design.md#mcp-tool-risk-inventory-and-approval-boundaries).
+   Classify explicit file targets and preserve optional registration and
+   local review for operations that execute supplied code. Review generated
+   Python for unsafe interpolation. Tool annotations alone grant no authority.
+3. Check `result.success` explicitly. A successful operation may return an
+   empty collection. Use `ToolFailure` and `failure_reason` from
+   `freecad_mcp.errors` for expected tool failures. Use `BridgeFailure` or
+   `BridgeStateError` for expected bridge failures shared with resources.
+   Keep unexpected exceptions in local SDK logs. Avoid returning raw
+   tracebacks, streams or generated code as failure messages.
+4. Add tests for successful, empty, rejected and failed requests. Verify
+   registration with unsafe tools disabled and enabled as appropriate.
+   Update the [tool reference](../guide/tools.md) and the capabilities
+   resource in `src/freecad_mcp/resources/freecad.py`. Update affected
+   prompts and [examples](../guide/workflows.md). Run
+   `uv run pytest tests/unit/test_documentation_catalog.py` to check both
+   tool profiles, resource URIs and prompt names against MCP discovery.
 
-# Run type checking
-uv run mypy src/
-```
+### Adding connection modes
 
-### Code Quality
+Implement the abstract methods of `FreecadBridge` in a module under
+`src/freecad_mcp/bridge/` and export the class from its `__init__.py`.
+Add the mode to `config.py` and update selection in the server lifespan,
+CLI and connectivity checks. Test authentication, startup, shutdown and
+failure handling. Document which review paths are supported.
 
-```bash
-# Run all pre-commit checks
-just quality::check
+## Testing
 
-# Run linting
-just quality::lint
+Run `just all` on the change branch before submitting a PR. It runs
+pre-commit on all tracked files plus unit tests with coverage. Use
+`uv run pre-commit run --files <paths>` to check specific files, including
+new documentation. Use `just list-all` for the full command list.
 
-# Format code
-just quality::format
+| Task | Command |
+| --- | --- |
+| Format, lint and type-check | `just quality::format`, `just quality::lint`, `just quality::typecheck` |
+| Security and full pre-commit checks | `just quality::security`, `just quality::check` |
+| Unit tests or coverage | `just testing::unit` or `just testing::cov` |
+| Targeted test | `uv run pytest tests/unit/test_server.py` |
+| Integration against an existing test bridge | `just testing::integration` |
+| Start, test and stop FreeCAD | `just testing::integration-gui-release` or `just testing::integration-headless-release` |
+| Unit tests plus automatic headless integration | `just testing::all` |
+| Full checks plus automatic headless integration | `just all-with-integration` |
 
-# Run security checks
-just quality::security
-```
-
----
-
-## Project Structure
-
-```text
-freecad-addon-robust-mcp-server/
-├── src/freecad_mcp/           # Main package
-│   ├── bridge/                # FreeCAD connection bridges
-│   ├── tools/                 # MCP tool implementations
-│   ├── resources/             # MCP resource implementations
-│   ├── prompts/               # MCP prompt templates
-│   └── server.py              # Main server entry point
-├── freecad/                   # FreeCAD addon namespace package
-│   └── RobustMCPBridge/       # Workbench files
-├── tests/                     # Test suite
-│   ├── unit/                  # Unit tests
-│   └── integration/           # Integration tests
-├── docs/                      # Documentation
-└── just/                      # Justfile modules
-```
-
----
-
-## Contribution Guidelines
-
-### Code Style
-
-- Follow PEP 8 with 88-character line length (ruff/black)
-- Use type hints for all function signatures
-- Write Google-style docstrings
-- Run `just quality::format` before committing
-
-Workbench modules are loaded by FreeCAD under the `freecad.RobustMCPBridge`
-namespace. Use package-relative imports for sibling workbench modules; adding
-the workbench directory to `sys.path` or importing siblings by bare name can
-collide with other add-ons. Standalone bridge scripts may run without the
-workbench, so they only reuse its loaded command and status modules when those
-modules are available. A standalone bridge started first registers its instance
-with FreeCAD so the workbench commands can adopt it when they load.
-
-### Testing
-
-- Write tests for all new functionality
-- Maintain test coverage
-- Run `just all` before submitting PRs (runs quality checks + unit tests)
-- Integration tests require FreeCAD (run via CI)
+Use disposable documents and profiles for integration tests. For changes to
+installation or upgrades, follow [Addon Manager testing](addon-manager-testing.md).
+When changing a recipe under `just/`, update the matching test in
+`tests/just_commands/` and run `just testing::just-syntax`.
 
 ### FreeCAD compatibility and security
 
-Changes must work across the supported FreeCAD versions, not just the version
-installed on the contributor's machine. The minimum supported version is
-FreeCAD 1.0.2; the GUI compatibility workflow tests that Qt5/PySide2 release
-and the latest stable Qt6/PySide6 release. It also runs a non-blocking weekly
-development canary. See [the GUI workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/test-gui.yaml)
-for the current matrix and [installation requirements](../getting-started/installation.md)
-for user-facing security guidance.
+Support FreeCAD 1.0.2 and newer. The [GUI workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/test-gui.yaml)
+checks the 1.0.2 Qt5/PySide2 boundary and latest stable Qt6/PySide6, plus a
+non-blocking weekly development build. Use trusted test fixtures and follow
+the [installation security guidance](../getting-started/installation.md).
 
-For version-dependent changes, verify the actual FreeCAD API and behavior on
-the affected releases, including failure handling and security implications.
-Add regression tests that exercise the real FreeCAD integration when practical;
-mocked tests alone cannot establish that geometry, GUI behavior, or security
-controls work in FreeCAD. Document any behavior that must differ by version.
-Run the applicable tests locally where available and describe versions tested,
-results, and any gaps in the pull request. CI can provide additional coverage;
-do not claim a platform or release was verified if its test did not run.
+Verify version-dependent APIs, geometry, GUI behavior and security controls
+against real FreeCAD when possible. Include error paths and regression tests.
+Explain necessary differences across versions. Report what ran locally,
+what CI covered and what remains untested.
 
-### Documentation
+## Documentation and pull requests
 
-- Update docstrings for API changes
-- Update user docs for feature changes
-- Run `just documentation::build` to build and verify
-
-### Commits
-
-- Use conventional commit format
-- Keep commits focused and atomic
-- Reference issues when applicable
-
----
-
-## Adding New MCP Tools
-
-1. **Choose the right module** in `src/freecad_mcp/tools/`
-1. **Add the tool function** with proper docstring:
-
-```python
-from freecad_mcp.errors import ToolFailure, failure_reason
-
-
-@mcp.tool()
-async def my_new_tool(
-    param1: str,
-    param2: int = 10,
-    doc_name: str | None = None,
-) -> dict[str, Any]:
-    """Short description of what the tool does.
-
-    Args:
-        param1: Description of param1.
-        param2: Description of param2.
-        doc_name: Document name. Uses active if None.
-
-    Returns:
-        Dictionary with result information.
-    """
-    bridge = await get_bridge()
-    code = f'''
-# FreeCAD Python code here
-_result_ = {{"success": True}}
-'''
-    result = await bridge.execute_python(code)
-    if not result.success:
-        raise ToolFailure(failure_reason(result, "Could not complete the operation"))
-    return result.result
-```
-
-Use `ToolFailure` for actionable input errors. Use `BridgeFailure` or
-`BridgeStateError` for expected bridge failures shared with resources.
-Leave unexpected exceptions to the SDK so it logs the traceback locally.
-Avoid exposing raw exceptions, captured streams or generated code. Check
-`result.success` explicitly because an empty collection can be a valid result.
-
-1. **Add tests** in the appropriate test file
-1. **Update documentation** in `docs/guide/tools.md`
-1. **Update capabilities resource** in `src/freecad_mcp/resources/freecad.py`
-
----
-
-## Adding New Connection Modes
-
-1. Create a new bridge class in `src/freecad_mcp/bridge/`
-1. Inherit from `FreecadBridge` base class
-1. Implement all abstract methods
-1. Add to bridge factory in `src/freecad_mcp/bridge/__init__.py`
-1. Add configuration option in `src/freecad_mcp/config.py`
-1. Update documentation
-
----
-
-## Release Process
-
-Releases are automated via GitHub Actions:
-
-1. Update the component's `RELEASE_NOTES.md` file (see [Releasing](releasing.md) for details)
-1. Bump versions for workbench/macros (MCP Server auto-bumps from tag)
-1. Commit and push changes
-1. Create release tag with `just release::tag-<component> X.Y.Z`
-1. CI builds and publishes:
-   - PyPI package and Docker images (MCP Server)
-   - GitHub Release archives (workbench and macros)
-
----
-
-## Future Work
-
-The following items are on the roadmap and welcome contributions:
-
-### Embedded Mode Integration Tests
-
-<!-- TODO: Add live FreeCAD integration tests for embedded mode -->
-
-Currently, embedded mode has only mocked unit tests. Adding live integration tests would require:
-
-1. CI workflow that runs on Linux (embedded mode is Linux-only)
-1. Uses FreeCAD AppImage's bundled Python interpreter
-1. Sets up `PYTHONPATH` and `LD_LIBRARY_PATH` to point to AppImage libs
-1. Runs tests with `FREECAD_MODE=embedded`
-
-**Challenge:** The AppImage bundles Python 3.11, so tests must run using that interpreter (not the system Python) to avoid ABI incompatibility.
-
-**Reference:** See `macro-test.yaml` for how integration tests currently work with xmlrpc mode.
-
----
-
-## Getting Help
-
-- **Issues:** [GitHub Issues](https://github.com/spkane/freecad-addon-robust-mcp-server/issues)
-
----
+- Update docstrings and the relevant user guide for behavior changes.
+  Use the [MkDocs guide](mkdocs-guide.md) and run `just documentation::build-strict`.
+- Make focused conventional commits. Push your branch to your fork and
+  open a PR referencing the issue and any roadmap ID. Include acceptance
+  evidence and the versions, commands, results and gaps from testing.
 
 ## License
 
-The project uses [Apache License 2.0](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/LICENSE-CODE). Previously MIT-licensed contributions retain their [original terms](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/LICENSE-MIT). See [NOTICE](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/NOTICE) for attribution and [LICENSE-ICON](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/LICENSE-ICON) for the workbench icons.
+The project uses [Apache License 2.0](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/LICENSE-CODE).
+Previously MIT-licensed contributions retain their [original terms](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/LICENSE-MIT).
+See [NOTICE](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/NOTICE)
+for attribution and [LICENSE-ICON](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/LICENSE-ICON)
+for the workbench icons.

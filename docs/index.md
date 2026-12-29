@@ -12,17 +12,16 @@ hide:
 
 <span class="landing-eyebrow">FREECAD + MODEL CONTEXT PROTOCOL</span>
 
-## From an idea to a model, together
+## Connect your assistant and make your first part
 
-Give your MCP-compatible assistant a direct connection to FreeCAD. Create and
-inspect geometry, explore a design, and prepare your work for fabrication while
-keeping FreeCAD at the center of the workflow. Install the bridge from FreeCAD’s
-Addon Manager and the server with pip.
+Start here to install the workbench and server, choose a modeling workflow,
+or find a reference. Your MCP client talks to a local server. A paired
+bridge inside FreeCAD makes changes to the document.
 
-[Quick start](getting-started/quickstart.md){ .md-button .md-button--primary }
+[Quick start](getting-started/installation.md){ .md-button .md-button--primary }
 [Explore the tools](guide/tools.md){ .md-button }
 
-<span class="landing-note">Open source · 150+ tools · GUI and headless modes</span>
+<span class="landing-note">Open source · 172 default tools · GUI and headless modes</span>
 
 </div>
 <div class="landing-hero__visual" markdown>
@@ -40,8 +39,8 @@ Addon Manager and the server with pip.
 
 ## Work in the tools you already use
 
-The server exposes FreeCAD operations to your assistant; the bridge workbench
-runs inside FreeCAD and carries out those operations.
+Choose a task below or browse the [tool reference](guide/tools.md)
+and [resources and prompts](guide/resources.md).
 
 </div>
 
@@ -93,10 +92,9 @@ Export models as STEP or STL.
 - “Export the current model to STEP and STL.”
 - “Show an isometric view and capture a screenshot.”
 
-These are example requests; review the generated geometry and dimensions
-before using a model for manufacturing.
+Before manufacturing a part, review the generated geometry and dimensions.
 
-[See the quick start](getting-started/quickstart.md) · [View all tools](guide/tools.md)
+[Try a complete workflow](guide/workflows.md) · [View all tools](guide/tools.md)
 
 </div>
 </div>
@@ -105,7 +103,7 @@ before using a model for manufacturing.
 
 <span class="landing-eyebrow">GET CONNECTED</span>
 
-## Three pieces, one workflow
+## Connect your MCP client
 
 </div>
 <div class="landing-steps" markdown>
@@ -115,7 +113,7 @@ before using a model for manufacturing.
 ### 01 · Install
 
 Install **Robust MCP Bridge** from FreeCAD’s **Tools > Addon Manager**, then
-install the MCP server with pip. The [quick start](getting-started/quickstart.md)
+install the MCP server with pip. The [quick start](getting-started/installation.md)
 walks through both components and their updates.
 
 </div>
@@ -123,15 +121,15 @@ walks through both components and their updates.
 
 ### 02 · Pair and start
 
-Run the pairing command from the quick start, then start the bridge in FreeCAD.
+Pair under your FreeCAD user account and [start the bridge](guide/workbench.md).
 
 </div>
 <div markdown>
 
 ### 03 · Connect your assistant
 
-Connect Codex, Claude, Cursor, or another MCP-compatible client and start with
-a small request.
+Use the [client settings](getting-started/configuration.md#mcp-client-configuration)
+for Codex, Claude, Cursor or another MCP-compatible client.
 
 </div>
 </div>
@@ -164,7 +162,7 @@ sensitive operations. Review the security guide for the limits of these controls
 
 Follow the quick start to set up FreeCAD, the bridge, and your MCP client.
 
-[Get started](getting-started/quickstart.md){ .md-button .md-button--primary }
+[Get started](getting-started/installation.md){ .md-button .md-button--primary }
 [View on GitHub](https://github.com/spkane/freecad-addon-robust-mcp-server){ .md-button }
 
 </div>

@@ -1,472 +1,192 @@
-# Release Process
+# Release the MCP server or workbench
 
-This project uses **component-specific versioning**. Each component (MCP Server, Workbench) has its own version and release cycle, allowing independent updates without affecting other components.
+Maintainers use this procedure to prepare a version, publish one component
+and verify the exact artifacts before releasing another. If publication
+stops or a version is already in use, start with the
+[recovery runbook](release-recovery.md). Never move or reuse a published tag.
 
-Before publishing, follow the [release-candidate and recovery guide](release-recovery.md)
-to verify exact artifacts and handle a partial publication.
+## Choose the component and version
 
-## Quick Start
+The server and workbench have independent versions. Coordinate both releases
+when the bridge protocol changes. Complete one release and merge its
+[CAM inventory update](#close-the-release) before tagging the next.
 
-The complete release workflow in order:
+| Component | Tag | Version source | Release notes |
+| --- | --- | --- | --- |
+| Server | `robust-mcp-server-vX.Y.Z` | `setuptools-scm` reads the Git tag | `src/freecad_mcp/RELEASE_NOTES.md` |
+| Workbench | `robust-mcp-workbench-vX.Y.Z` | Bridge module and both versions in `package.xml` | `freecad/RobustMCPBridge/RELEASE_NOTES.md` |
 
-```bash
-# 1. Pre-release checks
-just release::status                        # Check which components have unreleased changes
-just release::changes-since mcp-server      # View specific changes (or workbench)
-just all                                    # Run all quality checks (must pass)
+Use [semantic versioning](https://semver.org/). A stable release uses
+`X.Y.Z`. For prereleases use `-alpha`, `-beta` or a numbered suffix such as
+`-alpha.1`, `-beta.1` or `-rc.1`. The commands below use sample versions.
+Substitute an unused version and use only the commands for your component.
 
-# 2. Update release notes
-just release::draft-notes mcp-server        # Generate draft notes from commits
-# Then edit the component's RELEASE_NOTES.md file (see "Release Notes Files" below)
+## Prepare a reviewed change
 
-# 3. Version bump (workbench only - MCP Server uses setuptools-scm)
-just release::bump-workbench 1.0.0
+1. Review the last published versions and the component diff. Generate a
+   starting point for the notes from conventional commits.
 
-# 4. Commit changes
-git add -A
-git commit -m "chore: bump workbench to 1.0.0"  # or appropriate component/message
+   ```bash
+   just release::status
+   just release::list-tags
+   just release::latest-versions
+   just release::changes-since mcp-server
+   just release::draft-notes mcp-server
+   ```
 
-# 5. Stable workbench only: merge this reviewed main commit into released.
-#    Verify the complete trees match before tagging; prereleases skip this step.
+   Substitute `workbench` for `mcp-server` in the last two commands when
+   preparing the addon.
 
-# 6. Create & push tag (triggers CI/CD automatically)
-just release::tag-workbench 1.0.0           # or tag-mcp-server
+2. Prepend a section to the component release notes. Use the exact tag
+   version including any prerelease suffix, without the leading `v`.
+   Include compatibility constraints, upgrade actions and user-visible
+   changes. Omit empty headings.
 
-# 7. Monitor release at GitHub Actions, then verify
-just release::list-tags
-just release::latest-versions
-```
+   ```markdown
+   ## Version 1.0.0 (2026-01-15)
 
-| Component  | Bump Command                         | Tag Command                          |
-| ---------- | ------------------------------------ | ------------------------------------ |
-| MCP Server | *(none - uses setuptools-scm)*       | `just release::tag-mcp-server X.Y.Z` |
-| Workbench  | `just release::bump-workbench X.Y.Z` | `just release::tag-workbench X.Y.Z`  |
+   ### Added
 
-## Components and Their Release Targets
+   - Describe the new capability.
 
-| Component                   | Tag Format                    | Releases To                                |
-| --------------------------- | ----------------------------- | ------------------------------------------ |
-| MCP Server                  | `robust-mcp-server-vX.Y.Z`    | PyPI/TestPyPI*, Docker Hub, GitHub Release |
-| Robust MCP Bridge Workbench | `robust-mcp-workbench-vX.Y.Z` | GitHub Release (archive)                   |
+   ### Changed
 
-*Stable releases (`X.Y.Z`) publish to PyPI; non-stable releases (alpha, beta, rc) publish to TestPyPI only.
+   - Explain any action required during an upgrade.
 
-## Version Format
+   ### Fixed
 
-All versions follow [Semantic Versioning 2.0](https://semver.org/):
+   - Describe the previously observable failure.
+   ```
 
-- `X.Y.Z` - Stable release (published to PyPI only)
-- `X.Y.Z-alpha` or `X.Y.Z-alpha.N` - Alpha pre-release (published to TestPyPI only)
-- `X.Y.Z-beta` or `X.Y.Z-beta.N` - Beta pre-release (published to TestPyPI only)
-- `X.Y.Z-rc.N` - Release candidate (published to TestPyPI only)
+3. **Workbench only.** Run `just release::bump-workbench 1.0.0`. Review
+   `__version__` in `freecad/RobustMCPBridge/freecad_mcp_bridge/__init__.py`
+   and both package and workbench versions and dates in `package.xml`.
+   The server has no manual version bump.
 
-## Release Workflow Overview
+4. Inspect the extracted notes and preview the tag. Check the actual heading
+   too, since the local extractor uses a substring match and can match an
+   earlier prerelease when a stable heading is missing.
 
-Releases follow a **two-step process**:
+   ```bash
+   just release::extract-changelog workbench 1.0.0
+   just release::dry-run-tag workbench 1.0.0
+   just release::dry-run-tag mcp-server 1.0.0-rc.1
+   ```
 
-1. **Bump**: Update version in all source files locally, then commit
-2. **Tag**: Create and push the git tag (triggers CI/CD)
+   The dry run checks the tag format. Its generic server summary says
+   PyPI even for prereleases. The publication workflow sends prereleases
+   to TestPyPI.
 
-This ensures the version in source files matches the git tag on the same commit.
+5. Run `just all` on the change branch and relevant [integration tests](contributing.md#testing).
+   Use `just all-with-integration` for the combined checks with headless
+   FreeCAD. Before release, run `just testing::release-test` with FreeCAD
+   and Docker available. All five steps must pass, including GUI, headless,
+   Docker and command tests. Review and commit the selected changes, then
+   merge through a PR.
+   Verify the cross-platform authentication workflow against the isolated
+   wheel, including the sketch regression from [#87](https://github.com/spkane/freecad-addon-robust-mcp-server/issues/87).
 
-```text
-┌─────────────────────────────────────────────────────────────────┐
-│  1. just release::bump-<component> X.Y.Z                        │
-│     └── Updates version in all relevant files                   │
-│                                                                 │
-│  2. git add -A && git commit -m "chore: bump ... to X.Y.Z"      │
-│     └── Commit the version changes                              │
-│                                                                 │
-│  3. just release::tag-<component> X.Y.Z                         │
-│     └── Verifies versions match, then creates & pushes tag      │
-│                                                                 │
-│  4. GitHub Actions workflow runs automatically                  │
-│     └── Verifies versions, builds, and publishes release        │
-└─────────────────────────────────────────────────────────────────┘
-```
+## Before tagging
 
-## Pre-Release Checklist
-
-Before creating any release, complete these steps:
-
-### 1. Check Release Status
-
-See which components have unreleased changes:
-
-```bash
-just release::status
-```
-
-This shows the number of commits since the last release for each component.
-
-### 2. Review Changes
-
-View the specific changes for the component you're releasing:
-
-```bash
-# For MCP Server
-just release::changes-since mcp-server
-
-# For Workbench
-just release::changes-since workbench
-```
-
-### 3. Run All Quality Checks
-
-Ensure all tests and checks pass:
-
-```bash
-just all
-```
-
-For a more thorough check including integration tests:
-
-```bash
-just all-with-integration
-```
-
-### 4. Update Release Notes
-
-Each component has its own `RELEASE_NOTES.md` file. Release workflows automatically extract the relevant section for GitHub Releases.
-
-#### Release Notes Files
-
-| Component                   | Release Notes File                              |
-| --------------------------- | ----------------------------------------------- |
-| MCP Server                  | `src/freecad_mcp/RELEASE_NOTES.md`              |
-| Robust MCP Bridge Workbench | `freecad/RobustMCPBridge/RELEASE_NOTES.md`      |
-
-#### Draft Release Notes
-
-Use the `draft-notes` command to generate a starting point from conventional commits:
-
-```bash
-# Generate draft notes for a component
-just release::draft-notes mcp-server
-just release::draft-notes workbench
-```
-
-This categorizes commits by type (feat, fix, refactor, etc.) to help you write the release notes.
-
-#### Release Notes Format
-
-Add a new version section **at the top** of the component's `RELEASE_NOTES.md`:
-
-```markdown
-## Version X.Y.Z (YYYY-MM-DD)
-
-Release notes for changes between vA.B.C and vX.Y.Z.
-
-### Added
-
-- New feature description
-
-### Changed
-
-- Changed behavior description
-
-### Fixed
-
-- Bug fix description
-```
-
-**Important:** The version header format must match exactly for the GitHub Release workflow to extract it:
-
-- Format: `## Version X.Y.Z (YYYY-MM-DD)`
-- Example: `## Version 1.0.0 (2026-01-15)`
-
-The release workflows automatically extract the version section and include it in the GitHub Release body.
-
-## Releasing Each Component
-
-### MCP Server Release
-
-The MCP Server is the main Python package. It uses `setuptools-scm` to derive version from git tags at build time, so there's no version bump step needed.
-
-```bash
-# 1. Ensure all changes are committed
-git status  # Should show clean working tree
-
-# 2. Update src/freecad_mcp/RELEASE_NOTES.md and commit
-git add src/freecad_mcp/RELEASE_NOTES.md
-git commit -m "docs: update release notes for MCP Server v1.0.0"
-
-# 3. Create and push the release tag
-just release::tag-mcp-server 1.0.0
-```
-
-**What happens automatically:**
-
-1. GitHub Actions validates the tag format
-2. Builds Python wheel and source distribution (version from tag)
-3. Tests wheel installation on Ubuntu, macOS, and Windows
-4. Builds and tests a multi-architecture Docker image (amd64 + arm64)
-5. Promotes the tested Docker image to `spkane/freecad-robust-mcp:1.0.0`
-6. Publishes to PyPI (or TestPyPI for alpha, beta, and rc versions)
-7. Creates GitHub Release with wheel and tar.gz artifacts
-
-Before tagging, confirm the cross-platform authentication workflow has passed
-against its freshly built, isolated wheel, including the sketch operations
-reported in issue #87. Each component release also runs the CAM artifact gate
-before publication: it installs the exact candidate artifact, builds the other
-component from the same tagged commit, pairs them, and exercises an actual
-FreeCAD CAM job. The server release uses the exact wheel to be published; the
-workbench release uses the exact zip to be published. The companion artifact
-built in either workflow is not itself published by that workflow.
-
-The gate also checks an actual pre-CAM workbench and simulates older and newer
-CAM interfaces, requiring clear errors. Server and workbench release workflows
-share a concurrency group. Only one runs at a time; GitHub's default queue keeps
-one pending run, so another queued run replaces it. Wait for the active release
-to finish before pushing the next component tag. Check canceled runs and rerun
-them after the active release finishes. Do not manually publish a
-component outside these workflows.
-
-After the artifact gate succeeds, a release carries `cam-gate-v1.json`, which
-binds its tag, asset name, and SHA-256 to the tested artifact. Server releases
-are staged as a GitHub draft before Docker promotion or PyPI publication; the
-workbench archive is staged before its GitHub Release is published. A remaining
-CAM draft blocks subsequent releases. Investigate the actual PyPI, Docker and
-GitHub states before recovering a partial release; do not delete the draft just
-to bypass this check. A CAM-capable published tag without a receipt also blocks
-publication until investigated.
-
-After publication, CI opens an inventory PR against current `main` using the
-published GitHub Release metadata and receipt. Review the asset names and
-SHA-256 digests and merge it before tagging the next component. The next release
-fails if a gated release is absent or a pinned asset has changed. It also fails
-if its tagged inventory differs from current `main`; create its tag from the
-updated branch. This check prevents an unmerged inventory PR from silently
-reducing coverage. The gate then exercises every listed release against the
-opposite candidate. The workflows recheck the inventory before publishing each
-component, but those checks cannot lock merges to `main`. Do not merge inventory
-or support-policy changes while a component release is running.
-
-The support policy includes every CAM-gated component release, including
-prereleases, until a reviewed PR moves its tag into `retired_servers` or
-`retired_workbenches` with a reason. Retiring a release is a deliberate support
-change; do not simply remove its entry. An incompatible future interface needs
-an explicit compatibility-policy change before release.
-
-The inventory-update job needs `contents: write` and `pull-requests: write` and
-repository settings must allow GitHub Actions to create pull requests. If PR
-creation is disabled, the release remains published but the job fails with the
-branch name; create the PR from that branch or enable the setting and retry.
-Pull request workflows triggered by `GITHUB_TOKEN` require a maintainer to
-approve the workflow runs. Alternatively, an appropriately scoped GitHub App
-token can trigger them without that approval. Merging the inventory PR remains
-a reviewed maintainer action.
-
-PyPI and TestPyPI use separate Trusted Publisher registrations. In each
-registry, verify the publisher for `freecad-robust-mcp` names GitHub owner
-`spkane`, repository `freecad-addon-robust-mcp-server`, workflow
-`mcp-server-release.yaml`, and the corresponding environment (`pypi` or
-`testpypi`). These registry-side settings cannot be verified by GitHub Actions
-alone. A successful registration check is not a substitute for a TestPyPI
-candidate publication and clean install.
-
-**Pre-release versions:**
-
-```bash
-# Alpha (goes to TestPyPI only)
-just release::tag-mcp-server 1.0.0-alpha.1
-
-# Beta (goes to TestPyPI only)
-just release::tag-mcp-server 1.0.0-beta.1
-
-# Release candidate (goes to TestPyPI only)
-just release::tag-mcp-server 1.0.0-rc.1
-```
-
-### Robust MCP Bridge Workbench Release
-
-The workbench is a FreeCAD addon that provides the Robust MCP Bridge GUI.
-
-```bash
-# 1. Bump version in source files
-just release::bump-workbench 1.0.0
-
-# 2. Review and commit the changes
-git diff  # Review changes
-git add -A
-git commit -m "chore: bump workbench to 1.0.0"
-
-# 3. For stable releases, merge the reviewed main commit into released.
-#    Confirm both branches contain identical Git trees before tagging.
-#    Skip this step for prereleases.
-
-# 4. Create and push the release tag
-just release::tag-workbench 1.0.0
-```
-
-**Files updated by `bump-workbench`:**
-
-- `freecad/RobustMCPBridge/freecad_mcp_bridge/__init__.py` (`__version__`)
-- `package.xml` (workbench section: `<version>` and `<date>`)
-
-**What happens automatically:**
-
-1. GitHub Actions validates the tag and source versions.
-2. For a stable release, it verifies the tagged source tree matches `released`
-   and the manifest points to that branch.
-3. It builds the archives and verifies their contents match the packaged source,
-   then tests the exact candidate artifacts through the CAM release gate.
-4. It rechecks `released` before publication and publishes the verified archives.
-
-## Verifying a Release
-
-### Check GitHub Actions
-
-After pushing a tag, monitor the release workflow:
-
-1. Go to [GitHub Actions](https://github.com/spkane/freecad-addon-robust-mcp-server/actions)
-2. Find the workflow run triggered by your tag
-3. Verify all steps complete successfully
-
-### Verify Published Artifacts
-
-**For MCP Server:**
-
-```bash
-# Check PyPI
-pip index versions freecad-robust-mcp
-
-# Check Docker Hub
-docker pull spkane/freecad-robust-mcp:1.0.0
-```
-
-**For Workbench:**
-
-- Check the GitHub Releases page for the archive downloads
-- Verify the `package.xml` version was updated
-
-## Managing Release Tags
-
-### List All Tags
-
-```bash
-# All tags grouped by component
-just release::list-tags
-
-# Latest version of each component
-just release::latest-versions
-```
-
-### Delete a Tag (If Needed)
-
-If a release has issues and needs to be removed:
-
-```bash
-just release::delete-tag robust-mcp-server-v1.0.0
-```
-
-!!! warning "Deleting Published Releases"
-    Deleting a tag does not unpublish from PyPI or Docker Hub. Contact the respective registries to remove published artifacts if necessary.
-
-### Preview a Release (Dry Run)
-
-To see what a release tag would look like without creating it:
-
-```bash
-just release::dry-run-tag mcp-server 1.0.0
-just release::dry-run-tag workbench 1.0.0
-```
-
-## Troubleshooting
-
-### Release Workflow Failed
-
-1. Check the GitHub Actions logs for the specific error
-2. Common issues:
-   - Invalid version format (must be semver)
-   - Version mismatch between source files and tag
-   - A mismatched Trusted Publisher registration or missing Docker credentials
-   - Tests failing during the release build
-
-### Version Mismatch Error
-
-If the workflow fails with "Version mismatch":
-
-```bash
-# You forgot to bump the version before tagging
-# Delete the tag
-just release::delete-tag <full-tag-name>
-
-# Bump the version
-just release::bump-<component> X.Y.Z
-
-# Commit the changes
-git add -A && git commit -m "chore: bump <component> to X.Y.Z"
-
-# Create the tag again
-just release::tag-<component> X.Y.Z
-```
-
-### Tag Already Exists
-
-If you try to create a tag that already exists:
-
-```bash
-# Delete the existing tag first
-just release::delete-tag robust-mcp-server-v1.0.0
-
-# Then create the new tag
-just release::tag-mcp-server 1.0.0
-```
-
-### Wrong Version Released
-
-1. Delete the tag: `just release::delete-tag <tag>`
-2. Create a new release with the correct version
-3. For PyPI: you cannot re-upload the same version; increment the patch version instead
-
-## Release Cadence Recommendations
-
-- **MCP Server**: Release when there are significant new features or important bug fixes
-- **Workbench**: Release in sync with server changes that affect the bridge protocol
-
-## Quick Reference
-
-```bash
-# Check what needs releasing
-just release::status
-
-# View changes for a component
-just release::changes-since mcp-server
-
-# Draft release notes from commits
-just release::draft-notes mcp-server
-just release::draft-notes workbench
-
-# Bump versions (for workbench only)
-just release::bump-workbench 1.0.0
-
-# Commit version changes
-git add -A && git commit -m "chore: bump <component> to X.Y.Z"
-
-# Create releases (verifies versions, creates and pushes tag)
-just release::tag-mcp-server 1.0.0
-just release::tag-workbench 1.0.0
-
-# List existing releases
-just release::list-tags
-just release::latest-versions
-
-# Extract changelog for a version (used by CI)
-just release::extract-changelog mcp-server 1.0.0
-
-# Delete a tag if needed
-just release::delete-tag <full-tag-name>
-```
+Check that local `main` is clean and matches the reviewed `origin/main`.
+Resolve any fetch warning before proceeding. The tag recipes can continue
+with local state if a fetch fails. Check [Actions](https://github.com/spkane/freecad-addon-robust-mcp-server/actions)
+for an active publication. Both workflows share the
+`cam-component-publication` queue. A later pending run can displace another.
 
 ### Stable workbench release branch
 
-Before tagging a stable workbench release, merge the reviewed release commit into
-`released` so that its complete Git tree matches the tagged `main` commit. The
-manifest must name `released` for its repository and README URLs, and its version
-and date must change for each published branch update. The release workflow
-checks tree identity before packaging and again immediately before publication,
-and compares the ZIP contents with the package rebuilt from the tagged source.
-Do not update `released` while a workbench publication is running; the final
-check cannot lock the branch against a concurrent update. Prereleases do not
-require the stable branch to match.
+Merge the reviewed `main` commit into `released` before tagging a stable
+workbench. The complete trees must match, even if the commit IDs differ.
+The manifest must point both the repository and README to `released`.
+Update version and date for each published branch update.
+
+From the reviewed `main` checkout, verify the remote tree and manifest.
+
+```bash
+git fetch --no-tags origin refs/heads/released:refs/remotes/origin/released
+uv run python -m scripts.verify_released_workbench source
+```
+
+The workflow repeats the check before packaging and publication and compares
+the ZIP contents with a package rebuilt from the tagged source. Keep
+`released` unchanged throughout publication. Prereleases skip this branch
+requirement.
+
+### Server publication credentials
+
+Verify separate Trusted Publisher registrations for `freecad-robust-mcp` on
+PyPI and TestPyPI. Each must identify GitHub owner `spkane`, repository
+`freecad-addon-robust-mcp-server`, workflow `mcp-server-release.yaml` and
+the corresponding environment `pypi` or `testpypi`. The GitHub configuration
+alone cannot establish registry-side settings. Check Docker Hub access via
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. Use a fresh prerelease and
+clean TestPyPI install to exercise the candidate workflow.
+
+## Publish one component
+
+The following commands **create and push an annotated tag after confirmation**.
+Run just one from `main`. The workbench recipe also verifies the version in
+the bridge and both manifest locations.
+
+| Release | Example |
+| --- | --- |
+| Server candidate | `just release::tag-mcp-server 1.0.0-rc.1` |
+| Stable server | `just release::tag-mcp-server 1.0.0` |
+| Stable workbench | `just release::tag-workbench 1.0.0` |
+
+### CAM compatibility gate
+
+Each workflow builds the other component from the same tagged commit for
+testing. Only the tagged component is published. The shared
+[CAM action](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/actions/test-cam-release/action.yml)
+pairs the exact wheel and workbench ZIP and runs a real FreeCAD CAM job.
+It also checks how the server reports an older pre-CAM workbench and
+incompatible CAM interfaces. It tests the candidate wheel against each
+supported ZIP and the candidate ZIP against each supported wheel pinned
+in `cam-compatibility.toml`.
+
+The gate compares the tagged inventory with current `main` and checks
+published releases against their pinned assets. CI stages a GitHub draft
+with a `cam-gate-v1.json` receipt binding the tag, asset name and SHA-256
+to the tested wheel or ZIP. An unresolved draft or missing receipt can block
+the next publication. Keep inventory and support policy unchanged during
+publication. Repeated checks cannot lock the branch against concurrent merges.
+
+### Publication order
+
+- **[Server workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/mcp-server-release.yaml).**
+  CI builds the wheel and source distribution once. It checks the normalized
+  Python version and tests wheel installation on Ubuntu, macOS and Windows
+  with Python 3.11–3.13. After the CAM gate it builds a Linux amd64/arm64
+  image and tests the candidate digest against real FreeCAD on the native
+  runner. Only that architecture receives this smoke test. After staging the
+  draft, CI promotes the digest to `spkane/freecad-robust-mcp` under the version
+  and `<version>-mcp-server` tags. Stable releases also update `latest`.
+  It publishes Python distributions to PyPI for stable releases or TestPyPI
+  for prereleases, then publishes the GitHub release. Server tags also
+  trigger the separate [documentation workflow](mkdocs-guide.md#versioned-documentation).
+- **[Workbench workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/mcp-workbench-release.yaml).**
+  CI verifies source versions, packages and verifies the ZIP and tar.gz,
+  runs the CAM gate, stages the draft and publishes the verified archives
+  on GitHub after the applicable branch checks.
+
+## Close the release
+
+1. Check the workflow for your exact tag. Download the public artifacts,
+   compare their versions and digests with the tested candidates, and verify
+   the receipt. Check the server image digest separately. In a disposable
+   environment install the exact Python package, using PyPI for dependencies
+   if testing a TestPyPI candidate. Install the matching workbench archive
+   into an isolated profile, pair and exercise a real tool via stdio and HTTP.
+   Record versions, digests and FreeCAD and Python versions. Verify public
+   Addon Manager discovery [separately](addon-manager-testing.md).
+2. Review the automated inventory PR against current `main`. The job needs
+   `contents: write`, `pull-requests: write` and permission for GitHub Actions
+   to open PRs. Approve required workflow runs if prompted. Verify the exact
+   asset name and digest before merging. If the PR is missing, follow the
+   [recovery runbook](release-recovery.md#recovering-an-interrupted-cam-release).
+3. Fetch the updated `main` before preparing any further tag. Every gated
+   release, including prereleases, stays supported until a reviewed PR
+   moves the tag to `retired_servers` or `retired_workbenches` with a reason.
+   Treat retirement or an incompatible interface as an explicit policy change.

@@ -253,3 +253,55 @@ class TestFreecadPrompts:
     ) -> None:
         """boolean_operations_guide prompt should be registered."""
         assert "boolean_operations_guide" in register_prompts
+
+    @pytest.mark.asyncio
+    async def test_prompt_operation_limits(
+        self, register_prompts: dict[str, Callable[..., Any]]
+    ) -> None:
+        """Explain availability and recovery before recommending execution."""
+        startup = await register_prompts["freecad_startup"]()
+        validation = await register_prompts["freecad_guidance"]("validation")
+        for response in (startup, validation):
+            assert "FREECAD_ALLOW_UNSAFE_CODE=true" in response
+            assert "GUI/socket" in response
+            assert "get_undo_redo_status()" in response
+            assert "file writes" in response
+        assert "freecad_guidance" in startup
+        assert 'result["valid"]' in validation
+        assert "objects_with_errors" in validation
+        assert "overall_valid" not in validation
+
+    @pytest.mark.asyncio
+    async def test_modeling_prompt_parameters(
+        self, register_prompts: dict[str, Callable[..., Any]]
+    ) -> None:
+        """Examples should use the tool's internal names and plane identifiers."""
+        for response in (
+            await register_prompts["boolean_operations_guide"](),
+            await register_prompts["freecad_guidance"]("boolean"),
+        ):
+            assert 'object1_name="Box"' in response
+            assert 'object2_name="Cylinder"' in response
+            assert "object1=" not in response
+        sketch = await register_prompts["create_sketch_guide"]("polygon", "XZ")
+        assert 'plane="XZ_Plane"' in sketch
+        assert "add_sketch_polygon" in sketch
+        assert "revolution_sketch" in sketch
+        circle = await register_prompts["create_sketch_guide"]("circle")
+        assert "center_x" in circle and "center_y" in circle
+
+    @pytest.mark.asyncio
+    async def test_file_prompt_examples(
+        self, register_prompts: dict[str, Callable[..., Any]]
+    ) -> None:
+        """Use actual template arguments and avoid exporting the wrong format."""
+        macro = await register_prompts["macro_development"]()
+        assert 'template="part"' in macro
+        assert 'name="MyPartMacro"' in macro
+        assert "template_name=" not in macro
+        export = await register_prompts["export_guide"]("3mf")
+        assert "export_3mf" in export
+        assert "output.3mf" in export
+        assert "headless" in export
+        assert "export_step" not in await register_prompts["export_guide"]("unknown")
+        assert "import_step" not in await register_prompts["import_guide"]("unknown")

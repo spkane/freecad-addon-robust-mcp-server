@@ -1,5 +1,8 @@
 # FreeCAD GUI Binary Hangs in Headless CI Environments Without Window Manager
 
+Historical reproduction notes for the upstream X11 window manager issue.
+For current project tests, use the [contributor guide](../docs/development/contributing.md).
+
 Bug Report: [github.com/FreeCAD/FreeCAD/issues/26817](https://github.com/FreeCAD/FreeCAD/issues/26817)
 
 ---

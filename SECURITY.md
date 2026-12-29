@@ -1,5 +1,8 @@
 # Security policy
 
+Use this policy for private disclosure and supported releases. For operating
+permissions and review dialogs see the [security guide](docs/guide/security.md).
+
 The bridge gives paired clients the ability to run Python with the FreeCAD
 user's privileges. Pair only with clients you trust and protect the credential
 as described in the [configuration guide](docs/getting-started/configuration.md).

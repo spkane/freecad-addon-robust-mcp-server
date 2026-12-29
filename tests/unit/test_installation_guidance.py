@@ -21,9 +21,9 @@ def test_headless_guidance_uses_source_package_layout(relative_path: str) -> Non
     assert "Mod/freecad/RobustMCPBridge/" not in text
 
 
-def test_quick_start_links_to_connection_modes_without_stale_headless_path() -> None:
-    """The GUI-focused quick start delegates advanced modes to their guide."""
-    text = (ROOT / "docs/getting-started/quickstart.md").read_text(encoding="utf-8")
+def test_installation_links_to_connection_modes_without_stale_headless_path() -> None:
+    """The installation guide delegates advanced modes to their guide."""
+    text = (ROOT / "docs/getting-started/installation.md").read_text(encoding="utf-8")
     assert "../guide/connection-modes.md" in text
     assert "Mod/freecad/RobustMCPBridge/" not in text
 
@@ -46,7 +46,8 @@ def test_public_guidance_avoids_obsolete_installation_instructions() -> None:
     overview = (ROOT / "Resources/Documents/Overview.md").read_text(encoding="utf-8")
     assert "--test-connection" not in readme
     assert "--check" in readme
-    assert "Via Addon Manager (recommended)" not in wiki
+    assert "Tools" in wiki and "Addon Manager" in wiki
+    assert "not currently listed" not in wiki
     assert "Mod/FreecadRobustMCPBridge/" not in wiki
     assert "releases?q=robust-mcp-workbench" in wiki
     assert "pip install freecad-robust-mcp" not in overview

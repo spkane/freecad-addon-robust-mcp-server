@@ -1,4 +1,9 @@
-# Security
+# Permissions and approvals
+
+Use this guide to decide which clients to pair, what to review in FreeCAD
+and when to stop access. For credential setup and replacement see
+[configuration](../getting-started/configuration.md#pairing-the-freecad-bridge).
+For the underlying protocol see [bridge security design](../development/bridge-security-design.md).
 
 The Robust MCP Bridge runs inside FreeCAD. A paired client can submit Python
 that runs with the FreeCAD user's permissions, including access to files and
@@ -7,7 +12,7 @@ and stop the bridge when you are finished.
 
 !!! note "Availability"
     The permissions warning, advisory tool annotations, and local review
-    features described below are available in 0.8.0. Check older installed
+    features described below are available from 0.8.0. Check older installed
     releases for their actual behavior.
 
 ## The FreeCAD warning
@@ -56,6 +61,8 @@ exposure to browser requests and DNS rebinding; it does not replace pairing.
 SSH forwarding remains possible when the client connects to a loopback host,
 including on a different local port.
 
+### Temporary files
+
 Screenshots and temporary CAM report files are created in short-lived
 directories under the FreeCAD user's home directory and removed after use,
 including when capture fails. On POSIX systems the temporary directory is
@@ -88,6 +95,8 @@ they do not fall back to unreviewed execution. `run_macro` also requires a
 supported GUI/socket bridge and local review unless the user explicitly grants
 a saved approval or timed bypass.
 
+### File review
+
 Supported tools that access an explicit file path also request local review by
 default. The dialog identifies the requested and resolved path, the operation,
 and whether a file already exists. It also shows the generated code. FreeCAD
@@ -119,6 +128,8 @@ as well as file review.
 CAM output using job-defined paths or split files cannot yet be reviewed as
 individual targets; use an explicit output path with `split_files=false`, or
 explicitly choose the server-side override.
+
+### What each approval dialog means
 
 Depending on its configuration, an MCP client may ask permission before it
 calls the tool. In this example Codex shows a permission prompt for the
@@ -172,6 +183,8 @@ Removal takes effect immediately, including for an automatic approval that has
 not yet been claimed for execution. Saved approvals persist across bridge
 restarts. The timed bypass lasts only for the selected interval and is cleared
 when the bridge stops; the status indicator reports a macro bypass while active.
+
+### Denial, overrides and interruptions
 
 An explicit denial returns `ReviewDenied`; an unavailable review returns
 `ReviewUnavailable`. Neither authorizes execution. Do not automatically retry

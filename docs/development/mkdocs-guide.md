@@ -1,381 +1,154 @@
-# MkDocs Documentation Guide
+# Author and publish the documentation
 
-This project uses [MkDocs](https://www.mkdocs.org/) with the [Material theme](https://squidfunk.github.io/mkdocs-material/) for documentation. This guide covers our specific configuration, extensions, and how to use them.
+This guide covers the project’s MkDocs configuration, Markdown extensions,
+generated API reference and versioned site. Start with
+[development setup](contributing.md#development-setup) for dependencies.
+Use the [release procedure](releasing.md) to publish a component.
 
-## Quick Start
+## Choose a page and preview it
+
+1. Find the page that owns the subject in the `nav` section of
+   [mkdocs.yaml](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/mkdocs.yaml).
+   Use `docs/getting-started/` for setup, `docs/guide/` for use,
+   `docs/api/` for the Python reference and `docs/development/` for
+   contributor and maintainer procedures. Keep the homepage in `docs/index.md`.
+2. Open the page with a short statement of who needs it and what it covers.
+   Link to the owning guide for prerequisites and related tasks. Check
+   examples against current source, tool schemas and tests.
+3. Add new pages to `nav`. Update incoming links when moving a page and map
+   the old path under the `redirects` plugin's `redirect_maps` in
+   `mkdocs.yaml`. Use paths relative to `docs/`. Test old URLs and deep
+   links in the rendered site.
+4. Preview locally and run the strict build from the repository root.
 
 ```bash
-# Serve docs locally with live reload
 just documentation::serve
-
-# Build static site
-just documentation::build
-
-# Open docs in browser
-just documentation::open
+just documentation::build-strict
 ```
 
-## Theme Configuration
+Stop the preview server before building in the same terminal.
+`just documentation::build` writes a normal build to `site/`.
+`just documentation::open` builds and opens the homepage where supported.
+If configuration changes do not reload, restart the server. For more detail
+use `uv run mkdocs build --strict -v`. The revision-date plugin reads Git
+history, so a new, uncommitted file may lack revision information.
 
-We use **Material for MkDocs** with dark mode as the default. Users can toggle between dark and light modes using the sun/moon icon in the header.
+## Template variables
 
-**Color scheme:** Deep purple primary with purple accent.
+The macros plugin processes Markdown, including fenced code. This repository
+uses custom delimiters so Python dictionary literals can appear in examples.
+The following example shows both variable substitution and a conditional.
 
-## Markdown Extensions
+{%@ raw @%}
 
-### Code Blocks
+```markdown
+Install `{{@ package_name @}}`.
+{%@ if socket_port @%}
+The socket bridge uses port {{@ socket_port @}}.
+{%@ endif @%}
+```
 
-#### Syntax Highlighting
+{%@ endraw @%}
 
-Standard fenced code blocks with language hints:
+Use `docs/variables.yaml` for shared values. It defines `project_name`,
+`package_name`, `docker_image`, `repo_url`, `pypi_url`, `docker_url`,
+`xmlrpc_port`, `socket_port` and example FreeCAD profile paths. For each of
+`macos`, `linux` and `windows`, use the relevant `macro` or `mod` field,
+such as `paths.macos.macro`. Check the active profile before relying on
+an example location.
+
+To display literal template syntax, place a raw block around the example.
+Use the same block delimiters as the conditional above and the keywords
+`raw` and `endraw`. The page context also exposes `page.url` and `now()`.
+These expressions expand during the documentation build only. Keep files
+that must render directly on GitHub free of template syntax.
+
+## Markdown extensions
+
+### Code and annotations
+
+Use a language on each fenced block. Optional line numbers, highlighted
+lines and numbered annotations work together. For inline highlighting use
+a language prefix such as `#!python result.success`.
 
 ````markdown
-```python
-def hello():
-    print("Hello, world!")
+```python linenums="1" hl_lines="2"
+if result.success:  # (1)!
+    return result.result
 ```
+
+1. An empty collection can be a valid result.
 ````
 
-#### Line Numbers and Highlighting
+### Alternatives and warnings
 
-````markdown
-```python linenums="1" hl_lines="2 3"
-def hello():
-    # These lines are highlighted
-    print("Hello!")
-```
-````
-
-#### Code Annotations
-
-Add numbered annotations that expand on hover:
-
-````markdown
-```python
-def process(data):  # (1)!
-    return data.strip()  # (2)!
-```
-
-1. This function processes input data
-2. Removes leading/trailing whitespace
-
-````
-
-#### Inline Code Highlighting
-
-Use `#!python print("inline")` for inline syntax highlighting:
+Use tabs when readers need one of several alternatives. Indent the contents
+of each tab or admonition by four spaces.
 
 ```markdown
-Use `#!python print("inline")` for inline code with highlighting.
+=== "Socket"
+
+    Use the GUI workbench for interactive review.
+
+=== "XML-RPC"
+
+    Local review is unavailable in this mode.
+
+!!! warning "Separate credentials"
+    An HTTP key and a bridge pairing serve different connections.
+
+??? note "More detail"
+    This section starts collapsed.
+
+???+ tip "Example"
+    This section starts expanded.
 ```
 
----
-
-### Tabbed Content
-
-Create tabs for platform-specific or alternative content:
-
-```markdown
-=== "macOS"
-
-    ```bash
-    ~/Library/Application Support/FreeCAD/v1-1/Macro/
-    ```
-
-=== "Linux"
-
-    ```bash
-    ~/.local/share/FreeCAD/v1-1/Macro/
-    ```
-
-=== "Windows"
-
-    ```bash
-    %APPDATA%/FreeCAD/v1-1/Macro/
-    ```
-```
-
-**Renders as:**
-
-<!-- markdownlint-disable MD046 -->
-=== "macOS"
-
-    ```bash
-    ~/Library/Application Support/FreeCAD/v1-1/Macro/
-    ```
-
-=== "Linux"
-
-    ```bash
-    ~/.local/share/FreeCAD/v1-1/Macro/
-    ```
-
-=== "Windows"
-
-    ```bash
-    %APPDATA%/FreeCAD/v1-1/Macro/
-    ```
-<!-- markdownlint-enable MD046 -->
-
----
-
-### Admonitions (Call-outs)
-
-Create styled call-out boxes:
-
-```markdown
-!!! note "Optional Title"
-    This is a note admonition.
-
-!!! warning
-    This is a warning without a custom title.
-
-!!! danger "Critical"
-    This is a danger/error admonition.
-
-!!! tip
-    This is a tip admonition.
-
-!!! info
-    This is an info admonition.
-
-!!! example
-    This is an example admonition.
-```
-
-**Collapsible admonitions:**
-
-```markdown
-??? note "Click to expand"
-    This content is hidden by default.
-
-???+ note "Expanded by default"
-    This content is visible but can be collapsed.
-```
-
-**Available types:** `note`, `abstract`, `info`, `tip`, `success`, `question`, `warning`, `failure`, `danger`, `bug`, `example`, `quote`
-
----
-
-### Task Lists
-
-Create checkbox lists:
-
-```markdown
-- [x] Completed task
-- [ ] Incomplete task
-- [ ] Another task
-```
-
-**Renders as:**
-
-- [x] Completed task
-- [ ] Incomplete task
-- [ ] Another task
-
----
-
-### Keyboard Keys
-
-Style keyboard shortcuts:
-
-```markdown
-Press ++ctrl+c++ to copy.
-Press ++cmd+shift+p++ on macOS.
-Press ++enter++ to confirm.
-```
-
-**Renders as:** Press ++ctrl+c++ to copy.
-
-**Common keys:** `ctrl`, `alt`, `shift`, `cmd`, `enter`, `tab`, `esc`, `backspace`, `delete`, `up`, `down`, `left`, `right`, `f1`-`f12`
-
----
-
-### Text Formatting
-
-#### Highlighting
-
-```markdown
-==This text is highlighted==
-```
-
-**Renders as:** ==This text is highlighted==
-
-#### Subscript and Superscript
-
-```markdown
-H~2~O (subscript)
-x^2^ (superscript)
-```
-
-**Renders as:** H~2~O and x^2^
-
-#### Strikethrough
-
-```markdown
-~~deleted text~~
-```
-
-**Renders as:** ~~deleted text~~
-
-#### Critic Markup (for diffs/reviews)
-
-```markdown
-{--deleted--}
-{++added++}
-{~~old~>new~~}
-{==highlighted==}
-{>>comment<<}
-```
-
----
-
-### Definition Lists
-
-```markdown
-Term 1
-:   Definition for term 1
-
-Term 2
-:   Definition for term 2
-:   Can have multiple definitions
-```
-
-**Renders as:**
-
-Term 1
-:   Definition for term 1
-
-Term 2
-:   Definition for term 2
-:   Can have multiple definitions
-
----
-
-### Footnotes
-
-```markdown
-This needs a citation[^1].
-
-[^1]: This is the footnote content.
-```
-
----
-
-### Mermaid Diagrams
-
-Create diagrams using Mermaid syntax:
+Other supported admonition types include `abstract`, `info`, `success`,
+`question`, `failure`, `danger`, `bug`, `example` and `quote`.
+
+### Formatting and diagrams
+
+| Purpose | Source example |
+| --- | --- |
+| Shortcuts | `++ctrl+c++`, `++cmd+shift+p++` |
+| Task markers | `- [ ] Pending`, `- [x] Complete` |
+| Highlight, subscript, superscript, deletion | `==text==`, `H~2~O`, `x^2^`, `~~text~~` |
+| Critic changes | `{++add++}`, `{--remove--}`, `{~~old~>new~~}` |
+| Critic emphasis and comments | `{==highlight==}`, `{>>comment<<}` |
+| Footnotes | `[^1]` in the text and `[^1]: Explanation` below |
+| Definitions | A term, a blank line and a definition beginning with a colon and three spaces |
+
+Use standard Markdown tables for comparisons. A fenced `mermaid` block
+renders a diagram. Check that labels remain readable in both color schemes.
 
 ````markdown
 ```mermaid
-graph LR
-    A[MCP Client] --> B[Robust MCP Server]
-    B --> C[FreeCAD Bridge]
-    C --> D[FreeCAD]
+flowchart LR
+    Client --> Server --> Bridge
 ```
 ````
 
-**Renders as:**
+### Links and images
 
-```mermaid
-graph LR
-    A[MCP Client] --> B[Robust MCP Server]
-    B --> C[FreeCAD Bridge]
-    C --> D[FreeCAD]
-```
-
-**Supported diagram types:** flowchart, sequence, class, state, ER, gantt, pie, journey
-
----
-
-## Plugins
-
-### Git Revision Date
-
-Pages automatically show "Last updated X ago" at the bottom. No action needed.
-
-### Image Lightbox (GLightbox)
-
-All images are automatically zoomable. Click any image to open in a lightbox overlay.
-
-To exclude an image from lightbox:
+Use relative Markdown paths with the `.md` suffix for internal links,
+including anchors when useful. External links use the full URL. Place
+screenshots in `docs/assets/images/`. Include descriptive alternative text.
 
 ```markdown
-![Image](path/to/image.png){ .off-glb }
+[Testing](contributing.md#testing)
+![Local macro review](../assets/images/bridge-macro-review.png){ width="480" }
 ```
 
-### Minification
+Use an attribute such as `{ align=right }` for alignment or
+`{ .off-glb }` to exclude an image from GLightbox. For captions wrap the
+image in `<figure markdown>` with a `<figcaption>` and closing `</figure>`.
 
-HTML is automatically minified in production builds. No action needed.
+## API documentation
 
-### Search
-
-Full-text search is enabled. Features:
-
-- Search suggestions as you type
-- Search result highlighting
-- Shareable search URLs
-
----
-
-## Macros Plugin
-
-### Custom Delimiters
-
-<!-- markdownlint-disable MD046 -->
-!!! warning "Important"
-    We use **custom delimiters** to avoid conflicts with Python dict literals in code blocks.
-
-    - Variables: `{` `{@` and `@}` `}`
-    - Blocks: `{%` `@` and `@` `%}`
-
-    Standard Jinja2 `{` `{` `}` `}` syntax will NOT work.
-<!-- markdownlint-enable MD046 -->
-
-### Using Variables
-
-Variables are defined in `docs/variables.yaml`:
-
-```yaml
-# docs/variables.yaml
-project_name: FreeCAD Robust MCP Suite
-package_name: freecad-robust-mcp
-xmlrpc_port: 9875
-socket_port: 9876
-```
-
-Use in Markdown:
-
-```markdown
-The default XML-RPC port is {{@ xmlrpc_port @}}.
-Install with: `pip install {{@ package_name @}}`
-```
-
-### Available Variables
-
-| Variable               | Value                     | Description         |
-| ---------------------- | ------------------------- | ------------------- |
-| `project_name`         | FreeCAD Robust MCP Suite  | Display name        |
-| `package_name`         | freecad-robust-mcp        | PyPI package name   |
-| `docker_image`         | spkane/freecad-robust-mcp | Docker image        |
-| `xmlrpc_port`          | 9875                      | XML-RPC server port |
-| `socket_port`          | 9876                      | Socket server port  |
-| `paths.macos.macro`    | ~/Library/...             | macOS macro path    |
-| `paths.linux.macro`    | ~/.local/share/...        | Linux macro path    |
-| `paths.windows.macro`  | %APPDATA%/...             | Windows macro path  |
-
-### Built-in Macros
-
-```markdown
-Current time: {{@ now() @}}
-Page URL: {{@ page.url @}}
-```
-
----
-
-## API Documentation (mkdocstrings)
-
-Auto-generate API docs from Python docstrings:
+The [Python API reference](../api/server.md) uses mkdocstrings to render
+Google-style docstrings. Update the source docstrings when the API changes.
+The following directive selects a module and overrides the heading level.
 
 ```markdown
 ::: freecad_mcp.server
@@ -384,187 +157,44 @@ Auto-generate API docs from Python docstrings:
       heading_level: 3
 ```
 
-This renders the module's docstrings, classes, and functions automatically.
+Use `members` for a specific list of objects or `filters` for name patterns.
+The global Python handler settings live in `mkdocs.yaml`.
 
-**Options:**
+## Site configuration
 
-- `show_source: true` - Show source code
-- `heading_level: 3` - Start headings at h3
-- `members: [func1, func2]` - Only show specific members
-- `filters: ["!^_"]` - Exclude private members
+Material uses a dark slate palette by default, with a light option, deep
+purple primary color and purple accent. The site provides navigation tabs,
+sections, instant loading, a following table of contents and search with
+suggestions, highlighting and shareable URLs. Builds include revision dates,
+image zoom and HTML minification.
 
----
+Put theme overrides under `docs/overrides/` and assets under `docs/assets/`.
+Register styles and scripts in `extra_css` and `extra_javascript` in
+`mkdocs.yaml`. For example, the homepage uses `assets/stylesheets/home.css`.
 
-## Navigation
+## Versioned documentation
 
-### Features Enabled
+The [documentation workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/docs.yaml)
+uses mike to publish to `gh-pages`.
 
-- **Instant navigation** - Pages load without full refresh
-- **Navigation tabs** - Top-level sections as tabs
-- **Section index pages** - Click section to see overview
-- **Back to top** - Button appears when scrolling
-- **Table of contents** - Follows scroll position
+- Changes to `docs/**`, `mkdocs.yaml`, `src/**` or the documentation workflow
+  on `main` update `latest` and set it as the default.
+- A `robust-mcp-server-vX.Y.Z` tag creates a versioned snapshot. Workbench
+  tags do not trigger this workflow. Server snapshots leave `latest` in place.
+- Manual dispatch accepts a version (default `dev`) and a separate
+  `set_latest` option. Check the target and default before using it.
 
----
+Inspect local version history with `just documentation::list-versions` or
+preview it with `just documentation::serve-versioned`. These read the local
+`gh-pages` branch. For publication rehearsals use a disposable checkout.
+The `deploy-dev`, `deploy-version VERSION` and `deploy-latest VERSION` recipes
+in the documentation module change the local Git author configuration and
+write to the local `gh-pages` branch. The last also changes the default.
+`just documentation::delete-version VERSION` removes a local snapshot.
 
-## Images
+## References
 
-### Basic Image
-
-```markdown
-![Alt text](path/to/image.png)
-```
-
-### Image with Caption
-
-```markdown
-<figure markdown>
-  ![Alt text](path/to/image.png)
-  <figcaption>This is the caption</figcaption>
-</figure>
-```
-
-### Image Alignment
-
-```markdown
-![Image](image.png){ align=left }
-![Image](image.png){ align=right }
-```
-
-### Image Size
-
-```markdown
-![Image](image.png){ width="300" }
-```
-
----
-
-## Links
-
-### Internal Links
-
-```markdown
-[Installation Guide](../getting-started/installation.md)
-[Config section](configuration.md#environment-variables)
-```
-
-### External Links
-
-External links automatically open in new tab (Material theme default).
-
-```markdown
-[FreeCAD](https://www.freecad.org/)
-```
-
----
-
-## Tables
-
-Standard Markdown tables with sorting enabled:
-
-```markdown
-| Column 1 | Column 2 | Column 3 |
-|----------|----------|----------|
-| Data 1   | Data 2   | Data 3   |
-| Data 4   | Data 5   | Data 6   |
-```
-
----
-
-## File Structure
-
-```text
-docs/
-├── index.md                 # Home page
-├── variables.yaml           # Macros variables
-├── overrides/               # Theme customizations
-│   └── .gitkeep
-├── assets/                  # Images, favicon, etc.
-├── getting-started/
-│   ├── installation.md
-│   ├── configuration.md
-│   └── quickstart.md
-├── guide/
-│   └── ...
-├── api/
-│   └── ...
-└── development/
-    ├── contributing.md
-    ├── architecture.md
-    ├── releasing.md
-    └── mkdocs-guide.md      # This file
-```
-
----
-
-## Common Tasks
-
-### Adding a New Page
-
-1. Create the markdown file in the appropriate directory
-2. Add to `nav:` section in `mkdocs.yaml`
-
-### Adding Redirects
-
-If you move/rename a page, add a redirect in `mkdocs.yaml`:
-
-```yaml
-plugins:
-  - redirects:
-      redirect_maps:
-        'old-page.md': 'new-location/new-page.md'
-```
-
-### Custom CSS
-
-Add custom styles in `docs/overrides/stylesheets/extra.css` and reference in `mkdocs.yaml`:
-
-```yaml
-extra_css:
-  - overrides/stylesheets/extra.css
-```
-
-### Custom JavaScript
-
-Add scripts in `docs/overrides/javascripts/extra.js` and reference in `mkdocs.yaml`:
-
-```yaml
-extra_javascript:
-  - overrides/javascripts/extra.js
-```
-
----
-
-## Troubleshooting
-
-### Macros Not Rendering
-
-Remember to use custom delimiters: `{{@ variable @}}` not `{{ variable }}`.
-
-### Git Revision Date Warnings
-
-New files not yet committed will show warnings. Commit the file to fix.
-
-### Build Errors
-
-```bash
-# Check for syntax errors
-uv run mkdocs build --strict
-
-# Verbose output
-uv run mkdocs build -v
-```
-
-### Serve Not Auto-Reloading
-
-Some changes (like `mkdocs.yaml`) require restarting the server.
-
----
-
-## Reference Links
-
-- [MkDocs Documentation](https://www.mkdocs.org/)
-- [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/)
-- [PyMdown Extensions](https://facelessuser.github.io/pymdown-extensions/)
-- [mkdocstrings](https://mkdocstrings.github.io/)
-- [mkdocs-macros-plugin](https://mkdocs-macros-plugin.readthedocs.io/)
+See [MkDocs](https://www.mkdocs.org/), [Material](https://squidfunk.github.io/mkdocs-material/),
+[PyMdown Extensions](https://facelessuser.github.io/pymdown-extensions/),
+[mkdocstrings](https://mkdocstrings.github.io/) and
+[mkdocs-macros-plugin](https://mkdocs-macros-plugin.readthedocs.io/).
