@@ -221,7 +221,9 @@ jobs:
 
       - name: Run integration tests
         run: |
-          uv run pytest tests/integration/ -v --tb=short -x
+          ownership=tests/integration/test_transaction_ownership.py
+          FREECAD_REQUIRE_IDLE=1 uv run pytest "$ownership" -v --tb=short -x
+          uv run pytest tests/integration/ --ignore="$ownership" -v --tb=short -x
 
       - name: Stop FreeCAD
         if: always()

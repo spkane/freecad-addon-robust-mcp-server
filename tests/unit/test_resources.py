@@ -447,7 +447,8 @@ class TestFreecadResources:
         assert "critical_patterns" in data
         assert "validation_first" in data["critical_patterns"]
         assert "partdesign_workflow" in data["critical_patterns"]
-        assert "transaction_safety" in data["critical_patterns"]
+        safety = data["critical_patterns"]["transaction_safety"]["pattern"]
+        assert "all documents before edit_object()" in safety
 
         # Should have version compatibility section
         assert "version_compatibility" in data
