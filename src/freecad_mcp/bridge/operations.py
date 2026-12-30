@@ -68,7 +68,7 @@ def observe_execution(
                 elif result.error_type == "ReviewDenied":
                     op.outcome = "denied"
                 elif result.error_type in {"OperationCancelled", "BridgeStopped"}:
-                    op.outcome = "cancelled"
+                    op.outcome = "cancelled" if op.dispatched == 1 else "unknown"
                 elif result.error_type in {
                     "TimeoutError",
                     "ReviewExecutionUnknown",

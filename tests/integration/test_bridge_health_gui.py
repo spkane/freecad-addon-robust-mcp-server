@@ -25,7 +25,9 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.integration, pytest.mark.gui, requires_gui]
 
 
-async def _session(stack: AsyncExitStack, mode: str, port: int) -> ClientSession:
+async def _session(
+    stack: AsyncExitStack, mode: str, port: int, *, timeout_ms: int = 30000
+) -> ClientSession:
     """Start one real MCP process per transport, sharing the test pairing."""
     params = StdioServerParameters(
         command=sys.executable,
@@ -34,6 +36,7 @@ async def _session(stack: AsyncExitStack, mode: str, port: int) -> ClientSession
             **os.environ,
             "FREECAD_TRANSPORT": "stdio",
             "FREECAD_MODE": mode,
+            "FREECAD_TIMEOUT_MS": str(timeout_ms),
             "FREECAD_SOCKET_HOST": "127.0.0.1",
             f"FREECAD_{mode.upper()}_PORT": str(port),
             "FREECAD_ALLOW_UNSAFE_CODE": "true",
@@ -231,6 +234,24 @@ _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
             await _pending_dialog(clients, control, name)
             await _cancel_queued(control, name, clients[0], clients[1])
             await _cancel_queued(control, name, clients[1], clients[0])
+            for mode in ("socket", "xmlrpc"):
+                async with AsyncExitStack() as short_stack:
+                    short = await _session(
+                        short_stack, mode, started.result[mode], timeout_ms=1000
+                    )
+                    key = await _reserve(short, "get_freecad_version")
+                    armed = await control.execute_python(
+                        f"p = getattr(FreeCAD, {name!r})\np._execute_code_sync = p.pause_once"
+                    )
+                    assert armed.success
+                    timed_out = await short.call_tool(
+                        "get_freecad_version",
+                        meta=cast("RequestParamsMeta", {OPERATION_META: key}),
+                    )
+                    assert timed_out.is_error
+                    assert await _operation(short, key) == "unknown"
+                    # Wait for the GUI thread before arming the next delay.
+                    assert (await control.execute_python("_result_ = True")).success
             reservations = [
                 await _reserve(client, "create_document") for client in clients
             ]
@@ -244,6 +265,15 @@ _result_ = plugin.instance_id
 """)
             assert restart.success and restart.result != started.result["instance"]
             for client, key in zip(clients, reservations, strict=True):
+                # Neither ordinary call gets an explicit probe or reservation.
+                document = "Rejected" + uuid4().hex
+                rejected = await client.call_tool("create_document", {"name": document})
+                assert rejected.is_error
+                assert not (await client.call_tool("get_freecad_version")).is_error
+                check = await control.execute_python(
+                    f"_result_ = {document!r} not in FreeCAD.listDocuments()"
+                )
+                assert check.success and check.result
                 assert (await _status(client))["instance_id"] == restart.result
                 assert await _operation(client, key) == "unknown"
                 stale = await client.call_tool(

@@ -100,3 +100,27 @@ async def test_dispatch_evidence(error: str, trace: str | None, expected: str) -
         assert op.state == expected and op.dispatch is None
     finally:
         current_operation.reset(token)
+
+
+@pytest.mark.parametrize("stopped", ["OperationCancelled", "BridgeStopped"])
+async def test_late_stop_preserves_partial_progress(stopped: str) -> None:
+    """A later cancellation cannot undo an earlier mutation."""
+    op = Operation(b"owner", "one", "save_document")
+    token = current_operation.set(op)
+    changes: list[str] = []
+
+    @observe_execution
+    async def execute() -> ExecutionResult:
+        op.begin_dispatch()
+        if op.dispatched == 1:
+            changes.append("saved")
+            return ExecutionResult(True, None, "", "", 0)
+        return ExecutionResult(False, None, "", "", 0, stopped)
+
+    try:
+        await execute()
+        await execute()
+        op.finish("failed")
+        assert changes == ["saved"] and op.state == "unknown"
+    finally:
+        current_operation.reset(token)

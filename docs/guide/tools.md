@@ -7,14 +7,14 @@ instructions, see [resources and prompts](resources.md).
 
 ## Tool categories
 
-The server registers **172 tools by default** and **177 with unsafe tools
+The server registers **175 tools by default** and **180 with unsafe tools
 enabled**. A client can query `tools/list` for the exact schema of the
 running installation. Availability also depends on the connected workbench,
 FreeCAD version and session type.
 
 | Category                                            | Default | Additional | Use                                            |
 | --------------------------------------------------- | ------: | ---------: | ---------------------------------------------- |
-| [Execution tools](#execution-tools)                 | 5       | 1          | Check runtime, view logs and run Python        |
+| [Execution tools](#execution-tools)                 | 8       | 1          | Check runtime, view logs and run Python        |
 | [Document tools](#document-tools)                   | 8       | 0          | Open, save and recompute                       |
 | [Object tools](#object-tools)                       | 13      | 0          | Inspect, edit, transform and select            |
 | [Primitive tools](#primitive-tools)                 | 12      | 0          | Create solids, faces and curves                |
@@ -30,7 +30,7 @@ FreeCAD version and session type.
 | [CAM tools](#cam-tools)                             | 23      | 0          | Build, inspect, simulate and post-process jobs |
 | [Macro tools](#macro-tools)                         | 3       | 3          | Inspect, create and review macros              |
 | [Utility tools](#utility-tools)                     | 5       | 0          | Inspect undo history and use the parts library |
-| **Total**                                           | **172** | **5**      |                                                |
+| **Total**                                           | **175** | **5**      |                                                |
 
 ### Reading the tables
 

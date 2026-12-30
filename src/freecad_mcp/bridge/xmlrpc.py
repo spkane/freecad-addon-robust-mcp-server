@@ -520,6 +520,12 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
                 error_type="TimeoutError",
             )
         except Exception as e:
+            if (
+                isinstance(e, xmlrpc.client.Fault)
+                and current_operation.get() is not None
+            ):
+                # A generation mismatch faults before admission. Never replay.
+                await self.get_status()
             elapsed = (time.perf_counter() - start) * 1000
             return ExecutionResult(
                 success=False,

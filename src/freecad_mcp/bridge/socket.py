@@ -619,9 +619,12 @@ class SocketBridge(FreecadBridge):
         from freecad_mcp.bridge.file_review import file_review_target
 
         target = file_review_target.set(None)
+        # Best-effort cleanup must survive denial and never change the outcome.
+        operation = current_operation.set(None)
         try:
             await self.execute_python(f"_robust_mcp_release_document({token!r})")
         finally:
+            current_operation.reset(operation)
             file_review_target.reset(target)
 
     async def execute_reviewed_file(
@@ -893,6 +896,9 @@ class SocketBridge(FreecadBridge):
                 error_type=error_type,
             )
         except JsonRpcError as e:
+            if op is not None and e.code == -32602:
+                # Refresh a stale generation for future calls. Never replay this one.
+                await self.get_status()
             elapsed = (time.perf_counter() - start) * 1000
             return ExecutionResult(
                 success=False,
