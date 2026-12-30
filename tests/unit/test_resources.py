@@ -91,6 +91,7 @@ class TestFreecadResources:
                 freecad_version="1.0.0",
                 gui_available=True,
                 last_ping_ms=5.5,
+                health={"queue_depth": 2},
                 error=None,
             )
         )
@@ -102,6 +103,7 @@ class TestFreecadResources:
         assert data["connected"] is True
         assert data["mode"] == "xmlrpc"
         assert data["last_ping_ms"] == 5.5
+        assert data["health"] == {"queue_depth": 2}
         assert data["error"] is None
 
     @pytest.mark.asyncio

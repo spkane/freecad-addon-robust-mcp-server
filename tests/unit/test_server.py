@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from freecad_mcp.bridge.base import ConnectionStatus
 from freecad_mcp.config import FreecadMode
 
 # Default argv for main() tests to avoid argparse errors
@@ -367,8 +368,8 @@ class TestLifespan:
         signer = MagicMock()
 
         mock_xmlrpc_bridge = AsyncMock()
-        mock_xmlrpc_bridge.get_freecad_version = AsyncMock(
-            return_value={"version": "1.0.0", "gui_available": True}
+        mock_xmlrpc_bridge.get_status.return_value = ConnectionStatus(
+            True, "xmlrpc", "1.0.0", True
         )
 
         with (
@@ -382,6 +383,7 @@ class TestLifespan:
                 "freecad_mcp.bridge.xmlrpc.XmlRpcBridge",
                 return_value=mock_xmlrpc_bridge,
             ) as mock_xmlrpc_class,
+            patch.object(server_module.logger, "info") as info,
         ):
             mock_server = MagicMock()
 
@@ -394,6 +396,8 @@ class TestLifespan:
                     signer=signer,
                 )
                 mock_xmlrpc_bridge.connect.assert_called_once()
+                info.assert_any_call("FreeCAD %s (GUI: %s)", "1.0.0", "available")
+                mock_xmlrpc_bridge.get_freecad_version.assert_not_awaited()
 
             mock_xmlrpc_bridge.disconnect.assert_called_once()
 
@@ -411,8 +415,8 @@ class TestLifespan:
         signer = MagicMock()
 
         mock_socket_bridge = AsyncMock()
-        mock_socket_bridge.get_freecad_version = AsyncMock(
-            return_value={"version": "1.0.0", "gui_available": True}
+        mock_socket_bridge.get_status.return_value = ConnectionStatus(
+            False, "socket", error="Bridge health probe timed out"
         )
 
         with (
@@ -426,6 +430,8 @@ class TestLifespan:
                 "freecad_mcp.bridge.socket.SocketBridge",
                 return_value=mock_socket_bridge,
             ) as mock_socket_class,
+            patch.object(server_module.logger, "warning") as warning,
+            patch.object(server_module.logger, "info") as info,
         ):
             mock_server = MagicMock()
 
@@ -438,6 +444,10 @@ class TestLifespan:
                     signer=signer,
                 )
                 mock_socket_bridge.connect.assert_called_once()
+                warning.assert_called_once()
+                assert "Bridge health probe timed out" in str(warning.call_args)
+                assert "GUI:" not in str(info.call_args_list)
+                mock_socket_bridge.get_freecad_version.assert_not_awaited()
 
             mock_socket_bridge.disconnect.assert_called_once()
 

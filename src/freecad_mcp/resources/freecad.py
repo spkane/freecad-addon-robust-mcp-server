@@ -44,7 +44,9 @@ def register_resources(mcp: Any, get_bridge: Any) -> None:
                 - connected: Connection state
                 - mode: Bridge mode (embedded, xmlrpc, socket)
                 - freecad_version: Version string
-                - gui_available: GUI availability
+                - gui_available: GUI availability, null for a legacy ping
+                - health: Listener states, instance ID, queue depth, GUI tick age,
+                  elapsed work and pending review. Null on older bridges.
                 - last_ping_ms: Connection latency
                 - error: Any error message
         """
@@ -58,6 +60,7 @@ def register_resources(mcp: Any, get_bridge: Any) -> None:
                 "gui_available": status.gui_available,
                 "last_ping_ms": status.last_ping_ms,
                 "error": status.error,
+                "health": status.health,
             },
             indent=2,
         )

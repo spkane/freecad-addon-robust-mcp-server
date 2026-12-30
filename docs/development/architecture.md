@@ -223,8 +223,19 @@ network effects.
 [Socket client](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/bridge/socket.py)
 requests share a lock on the ordinary stream. A timeout while waiting for a
 reply discards the stream so a late response cannot satisfy a later request.
-The connection status call uses normal bridge operations. Its latency can
-include time waiting for another call.
+[Bridge health](../guide/tools.md#bridge-health) uses a fresh authenticated
+ping on a separate connection. The XML-RPC client uses a separate proxy
+and worker for the probe. The listener admits up to 16 concurrent HTTP
+handlers, including challenge and unauthenticated reads. FreeCAD work
+still runs serially on the dispatch thread. Stop rejects new submissions,
+wakes queued callers and prevents restart while old XML-RPC handlers drain.
+
+The startup thread caches the version and GUI mode. Each GUI queue poll
+records a monotonic timestamp. Ordinary and reviewed execution record
+their start and clear it on exit. Health reads these values without
+calling Qt or FreeCAD. It samples pending review without waiting for
+GUI validation. Fields can change between samples. The client validates
+and selects the published fields before returning them to MCP.
 
 [Error handling](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/errors.py)
 distinguishes expected tool and bridge failures from unexpected internal

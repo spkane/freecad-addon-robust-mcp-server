@@ -251,14 +251,16 @@ class ConnectionStatus:
         gui_available: Whether GUI is available.
         last_ping_ms: Last ping latency in milliseconds.
         error: Connection error message if any.
+        health: Authenticated bridge diagnostics when supported.
     """
 
     connected: bool
     mode: str
     freecad_version: str = ""
-    gui_available: bool = False
+    gui_available: bool | None = False
     last_ping_ms: float = 0
     error: str | None = None
+    health: dict[str, Any] | None = None
 
 
 class FreecadBridge(ABC):

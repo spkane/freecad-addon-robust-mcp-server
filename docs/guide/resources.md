@@ -32,7 +32,7 @@ before sharing results with an external service.
 | `freecad://capabilities`       | Tool categories, names and key parameters, resource URIs, prompts and example workflows.                |
 | `freecad://best-practices`     | API patterns, compatibility notes, validation guidance and common pitfalls.                             |
 | `freecad://version`            | FreeCAD version, build details, Python version and GUI availability.                                    |
-| `freecad://status`             | Connection state, mode, FreeCAD version, GUI availability, last ping latency and error.                 |
+| `freecad://status`             | Connection state, mode, version, GUI, latency, error and [bridge health](tools.md#bridge-health).       |
 | `freecad://documents`          | Open documents with internal names, labels, paths, object counts, modification state and active object. |
 | `freecad://active-document`    | Active document details including object names, or `null` if none is active.                            |
 | `freecad://workbenches`        | Workbench names, labels and active flags. Headless results can include fallback names.                  |

@@ -59,7 +59,7 @@ FreeCAD version and session type.
 | Tool                         | Arguments                              | Flags    | Purpose                                                                        |
 | ---------------------------- | -------------------------------------- | -------- | ------------------------------------------------------------------------------ |
 | `get_freecad_version`        | —                                      | —        | Get FreeCAD version and build information.                                     |
-| `get_connection_status`      | —                                      | —        | Check connection, mode, FreeCAD version, GUI availability and ping latency.    |
+| `get_connection_status`      | —                                      | —        | Check connection, mode, version, GUI, latency and [health](#bridge-health).    |
 | `get_mcp_server_environment` | —                                      | —        | Identify the server process, OS, Python, environment and connection.           |
 | `get_console_output`         | `lines: integer=100`                   | —        | Read the latest lines, oldest first.                                           |
 | `get_console_log`            | `lines: integer=50`                    | —        | Return messages plus lines containing “warning” or “error”.                    |
@@ -81,6 +81,39 @@ and `stderr`. The per-call timeout accepts 1,000–600,000 ms. When omitted,
 ```json
 {"code": "import Part\nbox = Part.makeBox(10, 20, 30)\n_result_ = {'volume': box.Volume}"}
 ```
+
+### Bridge health
+
+Call `get_connection_status` or read `freecad://status` while another call
+is outstanding. The socket and XML-RPC clients allow up to two seconds
+for a fresh authenticated ping, including signing. MCP transport time is
+additional. `connected: true` means the configured listener answered.
+The GUI can still be busy. Check the following fields under `health`.
+
+- `instance_id` identifies this bridge and changes on restart. The MCP
+  server has a separate ID.
+- `listeners` gives the state of each listener (`socket` and `xmlrpc`).
+  One can fail while the other responds.
+- `queue_depth` counts ordinary requests waiting in the queue, including
+  cancelled entries until drained.
+- `last_gui_tick_age_ms` measures milliseconds since the GUI last polled
+  the queue. It is null before the first poll and in headless mode.
+- `work_elapsed_ms` measures milliseconds spent in the current ordinary
+  or reviewed operation. It is null when idle.
+- `pending_review` reports whether any request awaits a local decision.
+  It is null when the review index is busy.
+
+Increasing tick age and elapsed work together suggest the GUI is busy.
+If review is pending, check FreeCAD for a dialog. These are bridge-wide
+observations. They omit code, paths, dialog titles and request IDs.
+They cannot establish the outcome of a particular edit. Check the model
+before retrying, especially if the instance changed.
+
+A failed probe returns `connected: false`, a short error and null `health`.
+A saturated listener or native code holding the Python interpreter lock
+can prevent a timely reply. Embedded mode and older workbenches lack
+these diagnostics. A legacy ping reports an unknown version and null
+GUI availability. Use `get_freecad_version` once the GUI responds.
 
 ## Document tools
 

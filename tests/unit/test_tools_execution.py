@@ -300,3 +300,15 @@ class TestExecutionTools:
 
         assert result["freecad"]["gui_available"] is False
         assert result["freecad"]["is_headless"] is True
+
+    @pytest.mark.asyncio
+    async def test_legacy_ping_does_not_infer_headless(
+        self, register_tools, mock_bridge
+    ):
+        """Unknown GUI mode must stay unknown in both environment fields."""
+        mock_bridge.get_status = AsyncMock(
+            return_value=ConnectionStatus(True, "socket", gui_available=None)
+        )
+        result = await register_tools["get_mcp_server_environment"]()
+        assert result["freecad"]["gui_available"] is None
+        assert result["freecad"]["is_headless"] is None

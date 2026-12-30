@@ -33,6 +33,7 @@ import math
 import os
 import queue
 import socket
+import socketserver
 import sys
 import threading
 import time
@@ -182,6 +183,7 @@ MAX_EXECUTION_TIMEOUT_MS = 600000
 MAX_BRIDGE_REQUEST_BYTES = 64 * 1024
 MAX_PENDING_REQUESTS = 32
 MAX_SOCKET_CLIENTS = 32
+MAX_XMLRPC_CLIENTS = 16
 REQUEST_READ_TIMEOUT_SECONDS = 10
 MAX_CAPTURED_OUTPUT_BYTES = 1_000_000
 OUTPUT_TRUNCATION_MARKER = "\n[output truncated]\n"
@@ -529,6 +531,10 @@ class FreecadMCPPlugin:
         self._timer = None
         self._queue_thread: threading.Thread | None = None
         self._headless = False
+        self._version = "unknown"
+        self._gui_available = False
+        self._last_gui_tick: float | None = None
+        self._work_started: float | None = None
 
         # Status bar tracking
         self._status_timer = None
@@ -737,6 +743,22 @@ class FreecadMCPPlugin:
         else:
             print(marker, file=sys.stderr, flush=True)
 
+    def _reset_health(self) -> None:
+        """Start a fresh generation and read host metadata on the startup thread."""
+        self._instance_id = str(uuid.uuid4())
+        self._last_gui_tick = self._work_started = None
+        self._headless = False
+        self._gui_available = _freecad_gui_up()
+        self._version = "unknown"
+        if FREECAD_AVAILABLE and hasattr(FreeCAD, "Version"):
+            version = ".".join(map(str, FreeCAD.Version()[:3]))
+            if (
+                version
+                and len(version) <= 64
+                and all(x.isdecimal() for x in version.split("."))
+            ):
+                self._version = version
+
     def start(self) -> None:
         """Start all servers.
 
@@ -749,7 +771,7 @@ class FreecadMCPPlugin:
             return
         if any(
             thread and thread.is_alive()
-            for thread in (self._socket_thread, self._xmlrpc_thread)
+            for thread in (self._socket_thread, self._xmlrpc_thread, self._queue_thread)
         ):
             raise RuntimeError(
                 "Previous MCP Bridge listeners are still stopping. Wait a moment "
@@ -774,6 +796,7 @@ class FreecadMCPPlugin:
 
             self._authenticator = authenticator_from_environment()
 
+        self._reset_health()
         self._running = True
 
         self._report_test_instance_id()
@@ -817,7 +840,7 @@ class FreecadMCPPlugin:
         deleteLater(). This prevents crashes during Python finalization when
         Qt tries to disconnect signals from partially-destroyed Python objects.
         """
-        self._running = False
+        self._stop_dispatch()
 
         self._shutdown_review()
 
@@ -851,7 +874,8 @@ class FreecadMCPPlugin:
         # be killed when the main thread exits anyway
         if self._queue_thread and self._queue_thread.is_alive():
             self._queue_thread.join(timeout=0.5)
-        self._queue_thread = None
+        if self._queue_thread and not self._queue_thread.is_alive():
+            self._queue_thread = None
 
         if self._socket_thread and self._socket_thread.is_alive():
             self._socket_thread.join(timeout=2.0)
@@ -867,6 +891,27 @@ class FreecadMCPPlugin:
 
         if FREECAD_AVAILABLE:
             FreeCAD.Console.PrintMessage("MCP Bridge stopped\n")
+
+    def _stop_dispatch(self) -> None:
+        """Refuse late submissions and wake queued handlers before restart."""
+        with self._listener_lock:
+            self._running = False
+            while True:
+                try:
+                    request = self._request_queue.get_nowait()
+                except queue.Empty:
+                    break
+                request.finish(self._stopped_result())
+
+    @staticmethod
+    def _stopped_result() -> dict[str, Any]:
+        """Report cancellation only for work that has not started."""
+        return {
+            "success": False,
+            "error_type": "BridgeStopped",
+            "error_message": "Bridge stopped before execution",
+            "execution_time_ms": 0,
+        }
 
     def _shutdown_review(self) -> None:
         """Deny pending reviews and dispose of their dialog on the Qt thread."""
@@ -1411,6 +1456,8 @@ class FreecadMCPPlugin:
         This method is called periodically by a Qt timer to ensure
         GUI operations happen on the main thread.
         """
+        if self._gui_available:
+            self._last_gui_tick = time.monotonic()
         if self._review_controller is not None:
             self._review_controller.poll()
         self._process_reviewed_queue()
@@ -1419,7 +1466,11 @@ class FreecadMCPPlugin:
                 request = self._request_queue.get_nowait()
                 if not request.start():
                     continue
-                result = self._execute_code_sync(request.code)
+                self._work_started = time.monotonic()
+                try:
+                    result = self._execute_code_sync(request.code)
+                finally:
+                    self._work_started = None
                 request.finish(result)
                 # Track request for status bar
                 self._record_request()
@@ -1450,6 +1501,7 @@ class FreecadMCPPlugin:
         if item is None:
             return
         request_id, payload = item
+        self._work_started = time.monotonic()
         try:
             if payload.action == "execute_python":
                 code = payload.content.decode("utf-8", errors="strict")
@@ -1510,6 +1562,8 @@ class FreecadMCPPlugin:
                 "error_type": "ReviewExecutionError",
                 "error_message": "Reviewed execution failed",
             }
+        finally:
+            self._work_started = None
         broker.finish(request_id, result)
 
     def _execute_via_queue(
@@ -1539,7 +1593,10 @@ class FreecadMCPPlugin:
 
         request = ExecutionRequest(code, timeout_ms)
         try:
-            self._request_queue.put_nowait(request)
+            with self._listener_lock:
+                if not self._running:
+                    return self._stopped_result()
+                self._request_queue.put_nowait(request)
         except queue.Full:
             return {
                 "success": False,
@@ -1998,11 +2055,7 @@ class FreecadMCPPlugin:
             return {
                 "jsonrpc": "2.0",
                 "id": request_id,
-                "result": {
-                    "pong": True,
-                    "timestamp": time.time(),
-                    "instance_id": self._instance_id,
-                },
+                "result": self._health_ping(),
             }
 
         # Handle get_instance_id specially (no queue needed)
@@ -2529,9 +2582,34 @@ class FreecadMCPPlugin:
                 pass
 
         try:
+            slots = threading.BoundedSemaphore(MAX_XMLRPC_CLIENTS)
 
-            class LoopbackXMLRPCServer(xmlrpc.server.SimpleXMLRPCServer):
-                """Select the address family of the validated loopback address."""
+            class LoopbackXMLRPCServer(
+                socketserver.ThreadingMixIn, xmlrpc.server.SimpleXMLRPCServer
+            ):
+                """Allow concurrent authenticated pings while execution waits on Qt."""
+
+                daemon_threads = True
+
+                def process_request(self, request: Any, client_address: Any) -> None:
+                    """Limit workers before starting a thread, including unauthenticated reads."""
+                    if not slots.acquire(blocking=False):
+                        self.shutdown_request(request)
+                        return
+                    try:
+                        super().process_request(request, client_address)
+                    except BaseException:
+                        slots.release()
+                        raise
+
+                def process_request_thread(
+                    self, request: Any, client_address: Any
+                ) -> None:
+                    """Release capacity on every handler exit."""
+                    try:
+                        super().process_request_thread(request, client_address)
+                    finally:
+                        slots.release()
 
                 address_family = (
                     socket.AF_INET6 if ":" in self._host else socket.AF_INET
@@ -2566,7 +2644,7 @@ class FreecadMCPPlugin:
             self._xmlrpc_server.timeout = 0.5
             # Register methods (xmlrpc stubs are overly restrictive).
             self._xmlrpc_server.register_function(self._xmlrpc_execute, "execute")  # type: ignore[arg-type]
-            self._xmlrpc_server.register_function(self._xmlrpc_ping, "ping")  # type: ignore[arg-type]
+            self._xmlrpc_server.register_function(self._health_ping, "ping")  # type: ignore[arg-type]
             self._xmlrpc_server.register_function(
                 self._xmlrpc_get_instance_id, "get_instance_id"
             )  # type: ignore[arg-type]
@@ -2586,14 +2664,30 @@ class FreecadMCPPlugin:
                 )
         finally:
             self._xmlrpc_server.server_close()
+            # Prevent restart while an old authenticated handler can still dispatch.
+            for _ in range(MAX_XMLRPC_CLIENTS):
+                slots.acquire()
             if not self._running:
                 self._listener_update("xmlrpc", "stopped")
 
-    def _xmlrpc_ping(self) -> dict[str, Any]:
-        """XML-RPC ping handler."""
+    def _health_ping(self) -> dict[str, Any]:
+        """Return only authenticated, non-identifying dispatch diagnostics."""
+        with self._listener_lock:
+            listeners = self._listener_states.copy()
+        tick = self._last_gui_tick
+        started = self._work_started
+        now = time.monotonic()
+        broker = self._review_broker
         return {
             "pong": True,
             "timestamp": time.time(),
+            "freecad_version": self._version,
+            "gui_available": self._gui_available,
+            "listeners": listeners,
+            "queue_depth": self._request_queue.qsize(),
+            "last_gui_tick_age_ms": (now - tick) * 1000 if tick is not None else None,
+            "work_elapsed_ms": (now - started) * 1000 if started is not None else None,
+            "pending_review": broker.pending_review() if broker is not None else False,
             "instance_id": self._instance_id,
         }
 

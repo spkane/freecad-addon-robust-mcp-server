@@ -120,7 +120,12 @@ async def test_listener_port_conflicts_preserve_authenticated_transport(
                 try:
                     with pytest.raises(ConnectionError):
                         await impostor.connect()
+                    assert not (await impostor.get_status()).connected
                     await bridge.connect()
+                    health = (await bridge.get_status()).health
+                    assert health and health["listeners"] == status["listeners"]
+                    assert health["instance_id"] == plugin.instance_id
+                    assert "preferences" not in json.dumps(health)
                     result = await bridge.execute_python("pass")
                     assert result.success and result.result == "ok"
                 finally:
@@ -775,6 +780,7 @@ def test_execute_rejects_invalid_or_oversized_code(
 def test_full_queue_rejects_request_without_blocking(server_mod: Any) -> None:
     """A full execution queue rejects new work instead of growing unbounded."""
     plugin = server_mod.FreecadMCPPlugin()
+    plugin._running = True
     for _ in range(server_mod.MAX_PENDING_REQUESTS):
         plugin._request_queue.put_nowait(server_mod.ExecutionRequest("pass"))
     result = plugin._execute_via_queue("pass")
@@ -1388,6 +1394,7 @@ def test_running_request_reports_that_execution_may_continue(
     monkeypatch.setattr(server_mod, "ExecutionRequest", RunningRequest)
     plugin = server_mod.FreecadMCPPlugin()
 
+    plugin._running = True
     result = plugin._execute_via_queue("mutate_document()", 1000)
 
     assert result["error_type"] == "TimeoutError"
@@ -1688,13 +1695,27 @@ def test_reviewed_queue_executes_only_claimed_content_and_returns_owner_result(
     review_id = broker.begin("alice", payload, 30)
     request = coordinator.next_review()
     assert request is not None
+    assert plugin._health_ping()["pending_review"] is True
+    with broker._lock:
+        assert plugin._health_ping()["pending_review"] is None
     plugin._process_queue()
     plugin._execute_code_sync.assert_not_called()
     assert request.decide(approved=True)
     plugin._process_queue()
     plugin._execute_code_sync.assert_not_called()
     assert broker.commit("alice", review_id)
+    assert plugin._health_ping()["pending_review"] is False
+    observed = []
+
+    def execute(_code: str) -> dict[str, Any]:
+        observed.append(plugin._health_ping())
+        return {"success": True, "result": 5}
+
+    plugin._execute_code_sync.side_effect = execute
     plugin._process_queue()
+    assert observed[0]["work_elapsed_ms"] >= 0
+    assert "_result_" not in json.dumps(observed)
+    assert plugin._health_ping()["work_elapsed_ms"] is None
     plugin._process_queue()
     plugin._execute_code_sync.assert_called_once_with("_result_ = 5")
     assert broker.result("alice", review_id) == {"success": True, "result": 5}
@@ -2975,3 +2996,75 @@ async def test_reserved_file_review_rejects_document_replaced_before_dialog(
         plugin._running = False
         plugin._socket_server.close()
         await plugin._socket_server.wait_closed()
+
+
+@pytest.mark.asyncio
+async def test_authenticated_health_across_restart(server_mod: Any) -> None:
+    """A stopped bridge cannot carry pending code or stale telemetry into a new run."""
+    auth = importlib.import_module("freecad_mcp_bridge.authentication")
+    secret = b"a" * 32
+    plugin = server_mod.FreecadMCPPlugin(
+        port=0,
+        xmlrpc_port=0,
+        authenticator=auth.BridgeAuthenticator(
+            auth.create_hmac_verifier({"alice": secret}.get)
+        ),
+    )
+    plugin._start_queue_processor = MagicMock()
+    plugin._start_status_updates = MagicMock()
+    plugin._stop_status_updates = MagicMock()
+
+    def signer(message: bytes) -> bytes:
+        return hmac.digest(secret, message, "sha256")
+
+    def clients() -> list[SocketBridge | XmlRpcBridge]:
+        return [
+            SocketBridge(
+                port=plugin._socket_server.sockets[0].getsockname()[1],
+                client_id="alice",
+                signer=signer,
+            ),
+            XmlRpcBridge(
+                port=plugin._xmlrpc_server.server_address[1],
+                client_id="alice",
+                signer=signer,
+            ),
+        ]
+
+    await asyncio.to_thread(plugin.start)
+    first = clients()
+    try:
+        initial = plugin.instance_id
+        for client in first:
+            await client.connect()
+        async with asyncio.TaskGroup() as tasks:
+            calls = [
+                tasks.create_task(client.execute_python("private_code()"))
+                for client in first
+            ]
+            async with asyncio.timeout(3):
+                while plugin._request_queue.qsize() != 2:  # noqa: ASYNC110
+                    await asyncio.sleep(0.01)
+            for client in first:
+                status = await client.get_status()
+                assert status.health and status.health["instance_id"] == initial
+                assert status.health["queue_depth"] == 2
+                assert "private_code" not in repr(status)
+            plugin._last_gui_tick = time.monotonic()
+            await asyncio.to_thread(plugin.stop)
+        assert all(not call.result().success for call in calls)
+        for client in first:
+            assert not (await client.get_status()).connected
+        await asyncio.to_thread(plugin.start)
+        assert plugin.instance_id != initial
+        for client in clients():
+            status = await client.get_status()
+            assert status.health and status.health["instance_id"] == plugin.instance_id
+            assert status.health["queue_depth"] == 0
+            assert status.health["last_gui_tick_age_ms"] is None
+            assert status.health["work_elapsed_ms"] is None
+            assert status.health["pending_review"] is False
+    finally:
+        for client in first:
+            await client.disconnect()
+        await asyncio.to_thread(plugin.stop)

@@ -36,6 +36,7 @@ from freecad_mcp.bridge.console import (
     build_console_output_code,
     console_output_from_result,
 )
+from freecad_mcp.bridge.health import probe_status
 from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
 from freecad_mcp.bridge.screenshot import build_screenshot_code
@@ -505,37 +506,20 @@ class SocketBridge(FreecadBridge):
         await self._send_request("ping")
         return (time.perf_counter() - start) * 1000
 
-    async def get_status(self) -> ConnectionStatus:
-        """Get detailed connection status.
-
-        Returns:
-            ConnectionStatus with full status information.
-        """
-        if not self._connected:
-            return ConnectionStatus(
-                connected=False,
-                mode="socket",
-                error="Not connected",
-            )
-
+    async def _probe_health(self, budget: float) -> Any:
+        """Use a short-lived stream so a probe cannot consume an execution reply."""
+        reader, writer = await asyncio.open_connection(
+            self._host, self._port, limit=MAX_SOCKET_RESPONSE_BYTES
+        )
         try:
-            ping_ms = await self.ping()
-            version_info = await self.get_freecad_version()
-            gui_available = await self.is_gui_available()
+            request = {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "ping"}
+            return await self._send_request_once(request, reader, writer, budget)
+        finally:
+            writer.close()
 
-            return ConnectionStatus(
-                connected=True,
-                mode="socket",
-                freecad_version=version_info.get("version", "unknown"),
-                gui_available=gui_available,
-                last_ping_ms=ping_ms,
-            )
-        except Exception as e:
-            return ConnectionStatus(
-                connected=False,
-                mode="socket",
-                error=str(e),
-            )
+    async def get_status(self) -> ConnectionStatus:
+        """Probe the configured listener even if the ordinary stream went stale."""
+        return await probe_status("socket", self._probe_health, self._timeout)
 
     # =========================================================================
     # Code Execution
