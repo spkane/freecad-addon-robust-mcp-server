@@ -633,7 +633,7 @@ Create or reuse a PartDesign Body. Use its internal name in
 `create_sketch(body_name="Body", plane="{plane}")`.
 
 Use XY, XZ or YZ for the selected body's own origin planes, even when numbered.
-For a datum use its internal name or a unique label in the same body.
+Choose a datum in the same body. Use its internal name or a label unique across the document.
 For a planar face use `FaceN` on the current body tip. Check `attached_to`
 and `map_mode` after creation. Verify the world `origin` in mm and the
 `normal` before adding geometry.

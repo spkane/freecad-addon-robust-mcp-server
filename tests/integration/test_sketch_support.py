@@ -36,10 +36,6 @@ first = d.addObject("PartDesign::Body", "First")
 first.newObject("PartDesign::Plane", "Foreign")
 curved = first.newObject("PartDesign::Feature", "Cylinder")
 curved.Shape = Part.makeCylinder(3, 5)
-converted = d.addObject("PartDesign::Body", "Converted")
-spline = converted.newObject("PartDesign::Feature", "SplineSolid")
-spline.Shape = Part.makeBox(4,5,6).toNurbs()
-assert isinstance(spline.Shape.Faces[5].Surface, Part.BSplineSurface)
 b = d.addObject("PartDesign::Body", "Target")
 V = FreeCAD.Vector
 b.Placement = FreeCAD.Placement(V(10,20,30), FreeCAD.Rotation(V(0,0,1),90))
@@ -49,7 +45,11 @@ datum = b.newObject("PartDesign::Plane", "Tilt")
 datum.Label = "Inclined plane"
 datum.Placement = FreeCAD.Placement(V(2,3,4), FreeCAD.Rotation(V(1,0,0),30))
 a = b.newObject("PartDesign::Plane", "One")
-c = b.newObject("PartDesign::Plane", "Two")
+c = first.newObject("PartDesign::Plane", "Two")
+converted = d.addObject("PartDesign::Body", "Converted")
+spline = converted.newObject("PartDesign::Feature", "SplineSolid")
+spline.Shape = Part.makeBox(4,5,6).toNurbs()
+assert isinstance(spline.Shape.Faces[5].Surface, Part.BSplineSurface)
 prefs = FreeCAD.ParamGet("User parameter:BaseApp/Preferences/Document")
 old = prefs.GetBool("DuplicateLabels", False)
 try:
@@ -108,6 +108,8 @@ _result_ = [sk.MapMode, [link[0].Name for link in links if link[0]]]
         standalone = await create(plane="XZ", doc_name=name)
         assert standalone["attached_to"] is None
         assert standalone["normal"] == pytest.approx([0, -1, 0])
+        by_name = await create("Target", "One", doc_name=name)
+        assert by_name["attached_to"]["label"] == "Shared plane"
         snapshot = f"_result_ = [o.Name for o in FreeCAD.getDocument({name!r}).Objects]"
         before = await bridge.execute_python(snapshot)
         with pytest.raises(ToolFailure, match="planar face"):

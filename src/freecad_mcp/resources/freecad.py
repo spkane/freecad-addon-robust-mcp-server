@@ -937,7 +937,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "create_sketch",
-                            "description": "Verify sketch support by body plane role, plane name or unique label, or planar tip FaceN. Check attached_to, world origin and normal",
+                            "description": "Verify sketch support by body plane role, internal name or label unique across the document, or planar tip FaceN. Check attached_to, world origin and normal",
                             "key_params": ["body_name", "plane"],
                         },
                         {
@@ -1101,7 +1101,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "create_datum_plane",
-                            "description": "Offset a plane in the target body and verify its world origin and normal",
+                            "description": "Offset a body plane by role, internal name or label unique across the document. Verify its world origin and normal",
                             "key_params": ["body_name", "offset", "base_plane", "name"],
                         },
                         {

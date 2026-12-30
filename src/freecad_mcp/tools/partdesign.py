@@ -67,8 +67,10 @@ def register_partdesign_tools(
         Args:
             body_name: Name of PartDesign Body to attach to. Creates standalone if None.
             plane: XY_Plane, XZ_Plane or YZ_Plane (also XY, XZ, YZ), a plane
-                name or unique label in the same scope, or FaceN on the body
-                tip. Standalone standard planes set placement without a link.
+                internal name or label unique across the document, or FaceN
+                on the body tip. Use a plane in the target body or a top-level
+                plane for standalone sketches. Standalone standard planes set
+                placement without a link.
             name: Sketch name. Auto-generated if None.
             doc_name: Target document. Uses active document if None.
 
@@ -1448,7 +1450,8 @@ _result_ = {{
             body_name: Name of the PartDesign body.
             offset: Offset distance from base plane. Defaults to 0.
             base_plane: Body origin role (XY_Plane, XZ_Plane or YZ_Plane),
-                or internal name or unique label of a plane in this body.
+                or a plane in this body identified by internal name or by a
+                label unique across the document.
             name: Datum plane name. Auto-generated if None.
             doc_name: Document containing the body. Uses active document if None.
 
