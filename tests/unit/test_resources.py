@@ -502,6 +502,14 @@ class TestFreecadResources:
             assert "world origin and normal" in design[tool]
             assert "unique across the document" in design[tool]
         assert "attached_to" in design["create_sketch"]
+        objects = {
+            tool["name"]: tool["description"]
+            for tool in data["tools"]["objects"]["tools"]
+        }
+        for tool in ("boolean_operation", "fuse_all", "common_all"):
+            assert "solid_count" in objects[tool]
+        for tool in ("fillet_edges", "chamfer_edges"):
+            assert "Body Tip" in design[tool] and "volume" in design[tool]
         sheets = {
             tool["name"]: tool["description"]
             for tool in data["tools"]["spreadsheet"]["tools"]

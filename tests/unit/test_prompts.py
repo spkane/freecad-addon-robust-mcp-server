@@ -299,6 +299,7 @@ class TestFreecadPrompts:
             assert 'object1_name="Box"' in response
             assert 'object2_name="Cylinder"' in response
             assert "object1=" not in response
+            assert "solid_count" in response and "volume_removed" in response
         part = await register_prompts["freecad_guidance"]("partdesign")
         assert "XY, XZ and YZ as aliases" in part
         sketch = await register_prompts["create_sketch_guide"]("polygon", "XZ")

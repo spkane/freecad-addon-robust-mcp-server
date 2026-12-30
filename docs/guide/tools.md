@@ -322,7 +322,8 @@ fails and abort restores the original values. Finish any intended redo
 before editing. In FreeCAD 1.1.4 GUI and FreeCADCmd, the redo entry survived
 opening the transaction and disappeared on the first write.
 
-The same transaction boundary protects Pad and Pocket, sketch creation and
+The same transaction boundary protects Booleans, fillets, chamfers,
+Pad and Pocket, sketch creation and
 geometry edits, ShapeString creation, extrusion and conversion to sketches or faces,
 text on surfaces, XML-RPC object creation and transactional CAM commands in
 FreeCADCmd. The GUI CAM factory manages its own transactions. Other tools
@@ -420,6 +421,37 @@ object information remains available.
 For a Boolean cut, supply the solid to keep as `object1_name` and the
 cutting tool as `object2_name`. Use a Part loft or sweep for existing
 shapes. For features in a PartDesign body, use the sketch-based tools below.
+
+### Verified Booleans, fillets and chamfers
+
+`boolean_operation`, `fuse_all`, `common_all`, `fillet_edges` and
+`chamfer_edges` recompute pending inputs and check the resulting feature
+inside an [owned transaction](#edit-transaction-ownership). All five
+reject empty geometry, including a valid compound with no contents.
+
+- A solid cut must remove material and leave a solid. Cutting a
+  12 × 10 × 10 mm block with a tool that removes 8 mm across the full
+  section returns `volume_before=1200`, `volume_removed=800` and
+  `volume_after=400`. A miss or complete removal raises a tool error.
+  Volume comparisons use a relative tolerance of 1e-9 and an absolute
+  tolerance of 1e-9 mm³.
+- An intersection of solids must produce solid geometry. Disjoint inputs
+  fail for both `common` and `common_all`. A union may contain several
+  disconnected solids. Check `solid_count` before assuming one part.
+- For fillets and chamfers, select a Part object or the current feature
+  at the tip of a single-solid PartDesign body. Pass distinct edge names
+  such as `["Edge1", "Edge2"]` or omit `edges` for all edges. An empty
+  list is rejected. Use a positive radius or size in mm. The new feature
+  must become the body tip and match the body's solid volume.
+
+Success includes `committed: true`, the result name, `solid_count` and
+`volume` in mm³. Nonempty geometry without solids can have
+`volume: null`. Solid cuts, fillets and chamfers also return
+`volume_before`, `volume_after` and the signed `volume_change`.
+
+On failure the tool attempts to abort only its own transaction. Check
+the document before retrying or undoing. An extra undo after rollback
+can remove an earlier valid edit.
 
 ## PartDesign tools
 

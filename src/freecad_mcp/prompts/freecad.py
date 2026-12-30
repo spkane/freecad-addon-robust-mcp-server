@@ -22,6 +22,8 @@ _UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
 Finish open transactions in all documents before editing objects, building
 profiles, or calling `pad_sketch` or `pocket_sketch`. Check `committed` before
 using a feature name. A missed Pocket is rolled back.
+Booleans, fillets and chamfers reject empty results. Check `solid_count`
+and `volume` before relying on a solid.
 For `edit_object`, check the returned `properties` in FreeCAD units.
 Preserve driving expressions
 unless explicitly asked to replace them. A write can clear redo history.
@@ -244,6 +246,8 @@ The MCP tools handle this automatically.
 - **Additive**: pad_sketch, revolution_sketch, loft_sketches, sweep_sketch
 - **Subtractive**: pocket_sketch, groove_sketch, create_hole, subtractive_loft, subtractive_pipe
 - **Modifiers**: fillet_edges, chamfer_edges, draft_feature, thickness_feature
+- For fillets and chamfers use the current Body Tip. Supply distinct EdgeN names
+  or omit edges for all. Check committed and volume_change before continuing.
 - **Patterns**: linear_pattern, polar_pattern, mirrored_feature
 - **Datums**: create_datum_plane, create_datum_line, create_datum_point
 - **Symmetric**: pad_sketch, pocket_sketch, revolution_sketch, and groove_sketch accept symmetric=True to distribute the operation on both sides of the sketch plane (property selection order: SideType, then Midplane, then Symmetric)
@@ -330,7 +334,8 @@ boolean_operation(
 
 ## Prerequisites
 - Use valid overlapping solids for solid modeling. Convert meshes to shapes first.
-- Shapes should **overlap** for meaningful results
+- Empty intersections fail. A solid cut must remove material and leave a solid.
+- Disjoint fusions may have `solid_count` greater than one. Check `volume_removed` after a solid cut.
 - Both objects must have **valid geometry**
 
 ## Validation Pattern
@@ -701,10 +706,11 @@ boolean_operation(
 ```
 
 ## Tips
-- Shapes must overlap for meaningful results
+- Empty intersections fail. Solid cuts must remove material and leave a solid.
+- Check `solid_count` after a union and `volume_removed` after a solid cut.
 - The original objects remain in the document
 - In GUI sessions use `set_object_visibility` to hide originals after operation
-- Recompute the document after boolean operations
+- Failed edits may already have rolled back. Inspect before undoing.
 """
 
     # =========================================================================

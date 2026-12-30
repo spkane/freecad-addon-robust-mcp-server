@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.errors import ToolFailure, failure_reason
+from freecad_mcp.tools._features import build_feature_code
 
 
 def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
@@ -512,57 +513,22 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
                 - name: Result object name
                 - label: Result object label
                 - type_id: Result object type
+                - committed: True after verification. Empty results raise an error.
+                - solid_count: Number of solids in the result
+                - volume: Volume in cubic mm, or None for non-solid geometry
+                - volume_before, volume_after, volume_change and volume_removed:
+                  Solid cut measurements. A missed or complete cut fails.
         """
         bridge = await get_bridge()
 
-        operation_map = {
-            "fuse": "Part::MultiFuse",
-            "cut": "Part::Cut",
-            "common": "Part::MultiCommon",
-        }
-
-        if operation not in operation_map:
+        if operation not in {"fuse", "cut", "common"}:
             raise ToolFailure("Invalid operation. Use: fuse, cut, common")
-
-        op_type = operation_map[operation]
-        result_name = result_name or f"{operation.capitalize()}"
-
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-obj1 = doc.getObject({object1_name!r})
-obj2 = doc.getObject({object2_name!r})
-
-if obj1 is None:
-    raise ValueError("Object not found: " + repr({object1_name!r}))
-if obj2 is None:
-    raise ValueError("Object not found: " + repr({object2_name!r}))
-
-# Wrap in transaction for undo support
-doc.openTransaction("Boolean {operation.capitalize()}")
-try:
-    if {op_type!r} == "Part::Cut":
-        result = doc.addObject({op_type!r}, {result_name!r})
-        result.Base = obj1
-        result.Tool = obj2
-    else:
-        result = doc.addObject({op_type!r}, {result_name!r})
-        result.Shapes = [obj1, obj2]
-
-    doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
-
-_result_ = {{
-    "name": result.Name,
-    "label": result.Label,
-    "type_id": result.TypeId,
-}}
-"""
+        code = build_feature_code(
+            operation,
+            [object1_name, object2_name],
+            result_name or operation.capitalize(),
+            doc_name,
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -1681,7 +1647,7 @@ except Exception:
         result_name: str | None = None,
         doc_name: str | None = None,
     ) -> dict[str, Any]:
-        """Fuse (union) multiple shapes into a single solid.
+        """Fuse multiple shapes. Disjoint inputs can yield multiple solids.
 
         Unlike boolean_operation which works on two objects at a time,
         this fuses all specified objects at once.
@@ -1696,52 +1662,15 @@ except Exception:
                 - name: Result object name
                 - label: Result object label
                 - type_id: Result object type
+                - committed: True after verification. Empty results raise an error.
+                - solid_count: Number of solids in the result
+                - volume: Volume in cubic mm, or None for non-solid geometry
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Part
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-shapes = []
-for obj_name in {object_names!r}:
-    obj = doc.getObject(obj_name)
-    if obj is None:
-        raise ValueError(f"Object not found: {{obj_name}}")
-    if not hasattr(obj, "Shape"):
-        raise ValueError(f"Object has no shape: {{obj_name}}")
-    shapes.append(obj.Shape)
-
-if len(shapes) < 2:
-    raise ValueError("Need at least 2 objects to fuse")
-
-# Wrap in transaction for undo support
-doc.openTransaction("Fuse All")
-try:
-    # Fuse all shapes
-    fused = shapes[0]
-    for s in shapes[1:]:
-        fused = fused.fuse(s)
-
-    result_name = {result_name!r} or "Fusion"
-    result = doc.addObject("Part::Feature", result_name)
-    result.Shape = fused
-
-    doc.recompute()
-    doc.commitTransaction()
-
-    _result_ = {{
-        "name": result.Name,
-        "label": result.Label,
-        "type_id": result.TypeId,
-    }}
-except Exception:
-    doc.abortTransaction()
-    raise
-"""
+        code = build_feature_code(
+            "fuse_all", object_names, result_name or "Fusion", doc_name
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -1765,52 +1694,15 @@ except Exception:
                 - name: Result object name
                 - label: Result object label
                 - type_id: Result object type
+                - committed: True after verification. Empty results raise an error.
+                - solid_count: Number of solids in the result
+                - volume: Volume in cubic mm, or None for non-solid geometry
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Part
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-shapes = []
-for obj_name in {object_names!r}:
-    obj = doc.getObject(obj_name)
-    if obj is None:
-        raise ValueError(f"Object not found: {{obj_name}}")
-    if not hasattr(obj, "Shape"):
-        raise ValueError(f"Object has no shape: {{obj_name}}")
-    shapes.append(obj.Shape)
-
-if len(shapes) < 2:
-    raise ValueError("Need at least 2 objects for common operation")
-
-# Wrap in transaction for undo support
-doc.openTransaction("Common All")
-try:
-    # Find common of all shapes
-    common = shapes[0]
-    for s in shapes[1:]:
-        common = common.common(s)
-
-    result_name = {result_name!r} or "Common"
-    result = doc.addObject("Part::Feature", result_name)
-    result.Shape = common
-
-    doc.recompute()
-    doc.commitTransaction()
-
-    _result_ = {{
-        "name": result.Name,
-        "label": result.Label,
-        "type_id": result.TypeId,
-    }}
-except Exception:
-    doc.abortTransaction()
-    raise
-"""
+        code = build_feature_code(
+            "common_all", object_names, result_name or "Common", doc_name
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
