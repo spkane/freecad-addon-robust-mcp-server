@@ -310,10 +310,10 @@ jobs:
           SELECTED_TAG: ${{ steps.freecad-release.outputs.tag }}
           TEST_OUTCOME: ${{ steps.gui-tests.outcome }}
         run: |
-          tested="None (GUI step did not run)"
-          if [[ "$TEST_OUTCOME" == "success" || "$TEST_OUTCOME" == "failure" ]]; then
-            tested="$SELECTED_TAG ($TEST_OUTCOME)"
-          fi
+          case "$TEST_OUTCOME" in
+            success|failure|cancelled) tested="$SELECTED_TAG ($TEST_OUTCOME)" ;;
+            *) tested="None (GUI step did not run)" ;;
+          esac
           {
             echo "### FreeCAD weekly canary — $JOB_STATUS"
             echo "- Requested: ${REQUESTED_TAG:-latest weekly (unresolved)}"
