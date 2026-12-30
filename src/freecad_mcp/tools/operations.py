@@ -66,7 +66,7 @@ class Operations:
     def _prune(self) -> None:
         now = time.monotonic()
         for key, op in list(self.entries.items()):
-            if op.state in _ACTIVE:
+            if op.state in _ACTIVE and op.recovery is None:
                 continue
             age = now - op.updated
             if age >= 2 * _RETENTION:
@@ -138,6 +138,11 @@ class Operations:
                 op.finish("cancelled")
                 state = op.state
             elif live in ("queued", "running"):
+                if op.recovery is dispatch:
+                    # Protect confirmed active work from capacity eviction, but
+                    # let it age out if probes stop or the bridge disappears.
+                    op.updated = time.monotonic()
+                    op.state = live
                 state = live
             elif live in ("succeeded", "failed"):
                 # The tool still has a chance to validate its normal reply.

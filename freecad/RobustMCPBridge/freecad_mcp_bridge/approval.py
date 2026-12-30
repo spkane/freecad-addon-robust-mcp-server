@@ -687,8 +687,9 @@ class LeasedReviewBroker:
     def finish(self, request_id: str, result: dict[str, object]) -> bool:
         """Store one completed result for its owner for a bounded time."""
         with self._lock:
-            record = self._tracked.pop(request_id, None)
-            if record is not None:
+            record = self._tracked.get(request_id)
+            if record is not None and record.inspect() == "running":
+                del self._tracked[request_id]
                 record.finish(result)
             if self._closed or request_id not in self._running:
                 return False

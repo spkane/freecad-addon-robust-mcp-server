@@ -160,7 +160,8 @@ the ordinary execution budget starts at that point.
   details and console output cannot be recovered this way.
 - The workbench retains up to 512 dispatch records, with completed evidence
   expiring after five minutes or earlier under pressure. The MCP server
-  also expires unresolved lookups after five minutes. Neither side persists
+  expires unresolved lookups after five minutes without fresh evidence.
+  A queued or running response renews that window. Neither side persists
   history across restarts. Reconnect to the same running HTTP server with
   the same private key. A new stdio process cannot recover the prior session.
 - Older workbenches lack late evidence. Custom budgets require an updated

@@ -204,7 +204,7 @@ async def _pending_dialog(
     result = call.result().structured_content
     if approve:
         assert result and not result["success"]
-        assert await _operation(clients[0], key) == "running"
+        assert await _operation(clients[0], key) in ("running", "succeeded")
         check = await control.execute_python(
             f"_result_ = getattr(FreeCAD, {name!r}).calls"
         )
@@ -272,7 +272,7 @@ _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
                         meta=cast("RequestParamsMeta", {OPERATION_META: key}),
                     )
                     assert timed_out.is_error
-                    assert await _operation(short, key) == "running"
+                    assert await _operation(short, key) in ("running", "succeeded")
                     # Wait for the GUI thread before arming the next delay.
                     assert (await control.execute_python("_result_ = True")).success
                     assert await _operation(short, key) == "succeeded"

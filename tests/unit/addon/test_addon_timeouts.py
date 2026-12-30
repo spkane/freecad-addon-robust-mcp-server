@@ -3250,6 +3250,8 @@ def test_review_completion_after_disconnect(
     assert coordinator.next_review().decide(approved=True)
     record = server_mod.Dispatch(30000)
     assert broker.commit("owner", ticket, dispatch=record)
+    assert not broker.finish(ticket, result)
+    assert record.inspect() == "queued"
     assert broker.claim_next()
     broker.cancel_owner("owner")
     assert record.inspect(True) == "running"
