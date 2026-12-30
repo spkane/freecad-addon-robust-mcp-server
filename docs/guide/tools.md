@@ -808,8 +808,10 @@ to exclude unrelated shapes or intermediate Part operations.
 The destination is on the FreeCAD host. Review the intended path and
 document. The directory must exist and allow creation and replacement.
 The tool writes in a private subdirectory of the destination directory, checks
-for fresh nonempty output and replaces the destination atomically. A
-failed writer leaves the previous file in place. An existing symlink
+for fresh nonempty output and replaces the destination atomically.
+It checks STEP and IGES end markers, binary STL length and facet count,
+OBJ face count and final newline, and the 3MF archive and checksums.
+A failed check leaves the previous file in place. An existing symlink
 continues to point to the resolved file. New files use the writer's normal
 creation permissions. On POSIX, replacements retain the existing read,
 write and execute bits. Replacement can change ownership and ACLs or

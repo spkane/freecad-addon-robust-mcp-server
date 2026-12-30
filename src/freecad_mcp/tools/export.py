@@ -74,8 +74,8 @@ def _write(objects, path):
         shapes = [o.Shape for o in objects]
         shape = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
         if _format == "step":
-            return shape.exportStep(path)
-        return shape.exportIges(path)
+            return shape.exportStep(path), None
+        return shape.exportIges(path), None
     import Mesh
     import MeshPart
     combined = Mesh.Mesh()
@@ -84,7 +84,35 @@ def _write(objects, path):
         if not mesh.CountFacets:
             raise ValueError("No mesh facets for " + obj.Name)
         combined.addMesh(mesh)
-    return combined.write(path)
+    return combined.write(path), combined.CountFacets
+
+def _complete(path, size, facets):
+    # Check the formats emitted by FreeCAD, including silent short writes.
+    if _format == "3mf":
+        import zipfile
+        try:
+            with zipfile.ZipFile(path) as archive:
+                return (any(n.lower().endswith(".model") for n in archive.namelist())
+                        and archive.testzip() is None)
+        except zipfile.BadZipFile:
+            return False
+    with open(path, "rb") as stream:
+        if _format == "stl":
+            stream.seek(80)
+            count = int.from_bytes(stream.read(4), "little")
+            return count == facets and size == 84 + 50 * facets
+        if _format == "obj":
+            faces = sum(line.startswith(b"f ") for line in stream)
+            stream.seek(-1, os.SEEK_END)
+            return faces == facets and stream.read(1) == b"\n"
+        # STEP ends with a sentinel. IGES ends with an 80-column T record.
+        stream.seek(max(0, stream.seek(0, os.SEEK_END) - 256))
+        tail = stream.read().rstrip()
+        if _format == "step":
+            return tail.endswith(b"END-ISO-10303-21;")
+        last = tail.split(b"\n")[-1]
+        return (len(last) == 80 and last[72:73] == b"T"
+                and last[73:].strip().lstrip(b"0") == b"1")
 
 if os.path.basename(_path) in ("", ".", ".."):
     raise ValueError("Expected a file name")
@@ -99,11 +127,14 @@ objects = _select()
 with tempfile.TemporaryDirectory(dir=os.path.dirname(destination), prefix=".mcp-",
                                  ignore_cleanup_errors=True) as scratch:
     staged = os.path.join(scratch, "output." + _format)
-    if _write(objects, staged) is False:
+    status, facets = _write(objects, staged)
+    if status is False:
         raise ValueError("Export writer reported failure")
     info = os.lstat(staged)
     if not stat.S_ISREG(info.st_mode) or not info.st_size:
         raise ValueError("No fresh export data")
+    if not _complete(staged, info.st_size, facets):
+        raise ValueError("Incomplete " + _format.upper() + " export")
     if mode is not None and os.name == "posix":
         os.chmod(staged, mode)
     if _destination() != target:
