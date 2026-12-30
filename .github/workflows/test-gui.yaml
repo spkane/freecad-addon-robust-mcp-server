@@ -13,6 +13,7 @@ on:
       - "LICENSE*"
       - "NOTICE"
       - "scripts/package_workbench.py"
+      - "scripts/resolve_freecad_weekly.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test-gui.yaml"
@@ -28,6 +29,7 @@ on:
       - "LICENSE*"
       - "NOTICE"
       - "scripts/package_workbench.py"
+      - "scripts/resolve_freecad_weekly.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test-gui.yaml"
@@ -73,6 +75,7 @@ jobs:
 
       - name: Resolve FreeCAD release
         id: freecad-release
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_RELEASE: ${{ matrix.release }}
@@ -81,10 +84,9 @@ jobs:
           if [[ "$REQUESTED_RELEASE" == "latest-stable" ]]; then
             RELEASE_INFO=$(gh api repos/FreeCAD/FreeCAD/releases/latest)
           elif [[ "$REQUESTED_RELEASE" == "latest-weekly" ]]; then
-            RELEASES=$(gh api 'repos/FreeCAD/FreeCAD/releases?per_page=30')
-            RELEASE_INFO=$(jq -c \
-              '[.[] | select(.prerelease == true and (.tag_name | startswith("weekly-")))][0]' \
-              <<< "$RELEASES")
+            gh api 'repos/FreeCAD/FreeCAD/releases?per_page=100' |
+              python3 scripts/resolve_freecad_weekly.py
+            exit 0
           else
             RELEASE_INFO=$(gh api \
               "repos/FreeCAD/FreeCAD/releases/tags/$REQUESTED_RELEASE")
@@ -132,6 +134,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=freecad-gui-${{ matrix.id }}
 
       - name: Run GUI integration tests
+        id: gui-tests
         run: |
           # Create output directory for artifacts
           mkdir -p test-output
@@ -303,18 +306,24 @@ jobs:
         if: always() && matrix.experimental
         env:
           JOB_STATUS: ${{ job.status }}
-          FREECAD_TAG: ${{ steps.freecad-release.outputs.tag }}
+          REQUESTED_TAG: ${{ steps.freecad-release.outputs.requested }}
+          SELECTED_TAG: ${{ steps.freecad-release.outputs.tag }}
+          TEST_OUTCOME: ${{ steps.gui-tests.outcome }}
         run: |
-          if [[ "$JOB_STATUS" == "success" ]]; then
-            {
-              echo "### FreeCAD weekly canary passed"
-              echo "Tested $FREECAD_TAG with PySide6."
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning title=FreeCAD weekly canary failed::$FREECAD_TAG failed the non-blocking Qt6 GUI compatibility lane. Review this job and its artifacts."
-            {
-              echo "### FreeCAD weekly canary failed"
-              echo "$FREECAD_TAG failed the non-blocking Qt6 GUI compatibility lane."
-              echo "Review the bridge log and JUnit artifacts from this job."
-            } >> "$GITHUB_STEP_SUMMARY"
+          case "$TEST_OUTCOME" in
+            success|failure|cancelled) tested="$SELECTED_TAG ($TEST_OUTCOME)" ;;
+            *) tested="None (GUI step did not run)" ;;
+          esac
+          {
+            echo "### FreeCAD weekly canary — $JOB_STATUS"
+            echo "- Requested: ${REQUESTED_TAG:-latest weekly (unresolved)}"
+            echo "- Selected: ${SELECTED_TAG:-none}"
+            echo "- GUI step (PySide6): $tested"
+            if [[ -n "$SELECTED_TAG" && "$REQUESTED_TAG" != "$SELECTED_TAG" ]]; then
+              echo
+              echo "> **Fallback** — $REQUESTED_TAG lacks a Linux x86-64 AppImage. This run does not verify that release."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$JOB_STATUS" == "failure" ]]; then
+            echo "::warning title=FreeCAD weekly canary failed::Check the failed step for ${SELECTED_TAG:-${REQUESTED_TAG:-latest weekly}}."
           fi
