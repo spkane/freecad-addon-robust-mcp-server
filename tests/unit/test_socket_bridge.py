@@ -797,7 +797,9 @@ class TestSocketBridgeCommunication:
         """The request after a discarded timed-out stream should reconnect."""
         timed_out_reader, timed_out_writer = mock_streams
         timed_out_reader.readline.side_effect = TimeoutError
-        bridge = SocketBridge(timeout=0.01)
+        # The first read injects the timeout. Allow the replacement connection
+        # enough time to schedule the signer on a busy CI worker.
+        bridge = SocketBridge(timeout=2.0)
         bridge._reader = timed_out_reader
         bridge._writer = timed_out_writer
         bridge._connected = True
