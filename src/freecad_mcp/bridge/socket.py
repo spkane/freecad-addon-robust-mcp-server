@@ -508,14 +508,14 @@ class SocketBridge(FreecadBridge):
         await self._send_request("ping")
         return (time.perf_counter() - start) * 1000
 
-    async def inspect_dispatch(self, dispatch: dict[str, str], cancel: bool) -> str:
+    async def inspect_dispatch(self, dispatch: dict[str, Any], cancel: bool) -> str:
         """Check or cancel a queued dispatch without waiting for the ordinary call."""
         return await self._probe_health(2.0, dispatch, cancel)
 
     async def _probe_health(
         self,
         budget: float,
-        dispatch: dict[str, str] | None = None,
+        dispatch: dict[str, Any] | None = None,
         cancel: bool = False,
     ) -> Any:
         """Use a short-lived stream so a probe cannot consume an execution reply."""
@@ -715,7 +715,10 @@ class SocketBridge(FreecadBridge):
                 method = "review_commit"
                 if op is not None:
                     method = "review_commit_tracked"
-                    commit_params["dispatch"] = op.begin_dispatch()
+                    commit_params["dispatch"] = op.begin_dispatch(
+                        round(execution_timeout * 1000)
+                    )
+                    execution_timeout = op.response_wait(execution_timeout)
                 # Only definite pre-admission rejections are safe to classify.
                 committed = True
                 try:
@@ -847,14 +850,16 @@ class SocketBridge(FreecadBridge):
         try:
             op = current_operation.get()
             params: dict[str, Any] = {"code": code, "timeout_ms": effective_timeout_ms}
+            response_wait = (
+                effective_timeout_ms / 1000 + EXECUTION_RESPONSE_GRACE_SECONDS
+            )
             if op is not None:
-                params["dispatch"] = op.begin_dispatch()
+                params["dispatch"] = op.begin_dispatch(effective_timeout_ms)
+                response_wait = op.response_wait(response_wait)
             result = await self._send_request(
                 "execute_tracked" if op is not None else "execute",
                 params,
-                response_timeout=(
-                    effective_timeout_ms / 1000 + EXECUTION_RESPONSE_GRACE_SECONDS
-                ),
+                response_timeout=response_wait,
                 request_timeout=effective_timeout_ms / 1000,
             )
             elapsed = (time.perf_counter() - start) * 1000

@@ -362,14 +362,14 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
 
         return (time.perf_counter() - start) * 1000
 
-    async def inspect_dispatch(self, dispatch: dict[str, str], cancel: bool) -> str:
+    async def inspect_dispatch(self, dispatch: dict[str, Any], cancel: bool) -> str:
         """Check or cancel a queued dispatch without waiting for the ordinary call."""
         return await self._probe_health(2.0, dispatch, cancel)
 
     async def _probe_health(
         self,
         budget: float,
-        dispatch: dict[str, str] | None = None,
+        dispatch: dict[str, Any] | None = None,
         cancel: bool = False,
     ) -> Any:
         """Keep status off the single-worker execution proxy and its transport."""
@@ -463,7 +463,8 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
             )
             op = current_operation.get()
             if op is not None:
-                dispatch = op.begin_dispatch()
+                dispatch = op.begin_dispatch(effective_timeout_ms)
+                response_timeout = op.response_wait(response_timeout)
                 result = await self._run_proxy_call(
                     lambda proxy: proxy.execute_tracked(
                         code, effective_timeout_ms, dispatch
@@ -533,7 +534,9 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
                 stdout="",
                 stderr=str(e),
                 execution_time_ms=elapsed,
-                error_type=type(e).__name__,
+                error_type="ConnectionError"
+                if current_operation.get() is not None
+                else type(e).__name__,
             )
 
     # =========================================================================

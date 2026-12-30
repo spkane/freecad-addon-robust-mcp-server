@@ -56,17 +56,17 @@ FreeCAD version and session type.
 
 ## Execution tools
 
-| Tool                         | Arguments                              | Flags    | Purpose                                                                        |
-| ---------------------------- | -------------------------------------- | -------- | ------------------------------------------------------------------------------ |
-| `get_freecad_version`        | —                                      | —        | Get FreeCAD version and build information.                                     |
-| `prepare_operation`          | `tool_name: string`                    | —        | Reserve an operation ID before submission.                                     |
-| `get_operation_status`       | `operation_id?: string`                | —        | Inspect one operation or the ten most recent operations.                       |
-| `cancel_operation`           | `operation_id: string`                 | —        | Cancel queued work before execution starts.                                    |
-| `get_connection_status`      | —                                      | —        | Check connection, mode, version, GUI, latency and [health](#bridge-health).    |
-| `get_mcp_server_environment` | —                                      | —        | Identify the server process, OS, Python, environment and connection.           |
-| `get_console_output`         | `lines: integer=100`                   | —        | Read the latest lines, oldest first.                                           |
-| `get_console_log`            | `lines: integer=50`                    | —        | Return messages plus lines containing “warning” or “error”.                    |
-| `execute_python`             | `code: string`, `timeout_ms?: integer` | Optional | Run supplied Python after local review. Assign the return value to `_result_`. |
+| Tool                         | Arguments                                                                      | Flags    | Purpose                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------ |
+| `get_freecad_version`        | —                                                                              | —        | Get FreeCAD version and build information.                                     |
+| `prepare_operation`          | `tool_name: string`, `queue_timeout_ms?: integer`, `wait_timeout_ms?: integer` | —        | Reserve an operation ID before submission.                                     |
+| `get_operation_status`       | `operation_id?: string`                                                        | —        | Inspect one operation or the ten most recent operations.                       |
+| `cancel_operation`           | `operation_id: string`                                                         | —        | Cancel queued work before execution starts.                                    |
+| `get_connection_status`      | —                                                                              | —        | Check connection, mode, version, GUI, latency and [health](#bridge-health).    |
+| `get_mcp_server_environment` | —                                                                              | —        | Identify the server process, OS, Python, environment and connection.           |
+| `get_console_output`         | `lines: integer=100`                                                           | —        | Read the latest lines, oldest first.                                           |
+| `get_console_log`            | `lines: integer=50`                                                            | —        | Return messages plus lines containing “warning” or “error”.                    |
+| `execute_python`             | `code: string`, `timeout_ms?: integer`                                         | Optional | Run supplied Python after local review. Assign the return value to `_result_`. |
 
 Console tools accept 1–1,000 lines. They use Report view in GUI sessions.
 Headless sessions need console history support. Embedded mode does not
@@ -131,6 +131,40 @@ a valid operation key run without tracking.
 - `unknown` includes foreign IDs, restarts, lost replies and unavailable
   evidence. Inspect the document before retrying. A new ID can repeat a
   change that already took effect.
+
+### Recovering after a timeout
+
+When `health.operation_recovery` is true, call `get_operation_status` with
+the **original ID** after a timeout, dropped connection or lost reply.
+Poll while the state is `queued` or `running`. This reads evidence from
+FreeCAD without executing the tool again. A transient probe failure can
+return `unknown`. Retry the lookup, and inspect the model before considering
+another mutation.
+
+For example, reserve with
+`{"tool_name":"create_document","queue_timeout_ms":5000,"wait_timeout_ms":2000}`.
+Submit once using the metadata above. The caller can stop waiting after two
+seconds while the work still has up to five seconds to start. If it misses
+the queue deadline, the worker refuses to execute it. If it starts in time,
+the ordinary execution budget starts at that point.
+
+- Both optional values accept 1,000–600,000 ms. The queue limit defaults to
+  the execution timeout. The ordinary response wait defaults to that timeout
+  plus one second. These are per-dispatch limits. Local approval keeps its
+  own deadline. Reviewed socket calls use the execution timeout as the
+  default post-commit wait and withdraw unclaimed reviews on disconnect.
+- After reconciliation, `dispatch_state` reports one FreeCAD dispatch.
+  A successful preliminary lookup does not prove an entire file operation
+  succeeded. For multi-dispatch tools and potentially preliminary file
+  operations the overall `state` can remain `unknown`. Results, validation
+  details and console output cannot be recovered this way.
+- The workbench retains up to 512 dispatch records, with completed evidence
+  expiring after five minutes or earlier under pressure. The MCP server
+  also expires unresolved lookups after five minutes. Neither side persists
+  history across restarts. Reconnect to the same running HTTP server with
+  the same private key. A new stdio process cannot recover the prior session.
+- Older workbenches lack late evidence. Custom budgets require an updated
+  workbench. A timeout never authorizes a second submission.
 
 ### Bridge health
 
@@ -846,7 +880,8 @@ check the returned `success` and `error` fields.
 - **Connection failure** — Start the Robust MCP Bridge in FreeCAD, check the
   mode and pairing, and run `freecad-mcp --check`.
 - **Timeout** — A request that expired before sending or was cancelled while
-  queued did not execute. If execution may have started, inspect the model and
+  queued did not execute. [Check the original ID](#recovering-after-a-timeout)
+  if execution may have started. Inspect the model and
   any output files before retrying. The server cannot guarantee a rollback.
 - **Unexpected failure** — Check the server logs. Ordinary tool failures omit
   Python traceback frames. Explicit code and macro execution tools can return

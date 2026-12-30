@@ -11,9 +11,11 @@ from typing import Any
 
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
 
+from freecad_mcp.bridge.base import resolve_execution_timeout_ms
 from freecad_mcp.bridge.operations import Operation, current_operation
 from freecad_mcp.config import TransportType, get_config
 from freecad_mcp.errors import ToolFailure
+from freecad_mcp.tools._registration import _FILE_TARGETS
 
 OPERATION_META = "freecad-mcp.org/operationId"
 _CONTROL = {
@@ -70,6 +72,8 @@ class Operations:
             if age >= 2 * _RETENTION:
                 del self.entries[key]
             elif age >= _RETENTION:
+                op.recovery = None
+                op.recovered = None
                 op.state = "expired"
 
     def reserve(self, owner: bytes, instance: str, name: str) -> Operation:
@@ -86,7 +90,7 @@ class Operations:
         self.entries[op.operation_id] = op
         return op
 
-    async def instance(self) -> str | None:
+    async def instance(self, *, require_recovery: bool = False) -> str | None:
         """Require an authenticated probe of the current bridge generation."""
         bridge = await self.get_bridge()
         if not hasattr(bridge, "inspect_dispatch"):
@@ -94,29 +98,50 @@ class Operations:
         status = await bridge.get_status()
         if not status.connected:
             raise ToolFailure("Bridge unavailable. Check its status before retrying.")
+        if require_recovery and not (
+            status.health and status.health.get("operation_recovery")
+        ):
+            raise ToolFailure("Custom timeouts require an updated FreeCAD workbench")
         if status.health and status.health.get("operation_tracking"):
             return str(status.health["instance_id"])
         return None
 
     async def inspect(self, op: Operation, cancel: bool = False) -> dict[str, Any]:
-        """Read an active dispatch without holding the ordinary stream lock."""
+        """Read active or late dispatch evidence off the ordinary stream."""
         state = op.state
-        dispatch = op.dispatch
-        if dispatch is not None and op.dispatched == 1:
+        dispatch = op.recovery or op.dispatch
+        if dispatch is not None and (op.dispatched == 1 or op.recovery is not None):
             try:
                 async with asyncio.timeout(2):
                     bridge = await self.get_bridge()
-                    live = await bridge.inspect_dispatch(dispatch, cancel)
+                    live = await bridge.inspect_dispatch(
+                        dispatch, cancel and op.dispatched == 1
+                    )
             except Exception:
                 live = "unknown"
-            if live == "cancelled":
+            # A response can race the original handler, another probe or expiry.
+            if op.recovery is dispatch and live in ("succeeded", "failed", "cancelled"):
+                op.recovered = live
+                # File tools can time out during document or CAM preference
+                # lookup. A successful lookup does not prove a later edit ran.
+                partial = op.dispatched != 1 or (
+                    live == "succeeded"
+                    and (op.tool in _FILE_TARGETS or op.tool == "close_document")
+                )
+                op.outcome = "unknown" if partial else live
+                op.finish(op.outcome)
+                state = op.state
+            elif op.dispatch is not dispatch and op.recovery is not dispatch:
+                state = op.state
+            elif live == "cancelled":
                 op.outcome = "cancelled"
                 op.finish("cancelled")
                 state = op.state
-            elif op.dispatch is not dispatch:
-                state = op.state
             elif live in ("queued", "running"):
                 state = live
+            elif live in ("succeeded", "failed"):
+                # The tool still has a chance to validate its normal reply.
+                state = "running"
             else:
                 state = "unknown"
         return {
@@ -124,6 +149,7 @@ class Operations:
             "instance_id": op.instance_id,
             "tool": op.tool,
             "state": state,
+            **({"dispatch_state": op.recovered} if op.recovered else {}),
         }
 
     async def lookup(
@@ -261,10 +287,16 @@ def register_operation_tools(
     mcp.middleware.append(track)
 
     @mcp.tool()
-    async def prepare_operation(tool_name: str) -> dict[str, Any]:
+    async def prepare_operation(
+        tool_name: str,
+        queue_timeout_ms: int | None = None,
+        wait_timeout_ms: int | None = None,
+    ) -> dict[str, Any]:
         """Reserve an ID for one tools/call using _meta["freecad-mcp.org/operationId"].
 
-        Pass the enabled tool name. This never executes a tool or grants approval.
+        Optional queue and client response budgets are 1000-600000 milliseconds.
+        A short wait does not stop running work. Poll the original ID after timeout.
+        This never executes a tool or grants approval.
         """
         owner = _owner.get()
         if owner is None:
@@ -273,16 +305,27 @@ def register_operation_tools(
             )
         if tool_name in _CONTROL or tool_name not in (operations.enabled or ()):
             raise ToolFailure("Select an enabled execution or modeling tool")
-        instance = await operations.instance()
+        custom = queue_timeout_ms is not None or wait_timeout_ms is not None
+        try:
+            for value in (queue_timeout_ms, wait_timeout_ms):
+                if value is not None:
+                    resolve_execution_timeout_ms(value, value)
+        except ValueError as exc:
+            raise ToolFailure("Timeouts must be between 1000 and 600000 ms") from exc
+        instance = await operations.instance(require_recovery=custom)
         if not instance:
             raise ToolFailure("Operation tracking requires an updated network bridge")
-        return await operations.inspect(operations.reserve(owner, instance, tool_name))
+        op = operations.reserve(owner, instance, tool_name)
+        op.queue_timeout_ms = queue_timeout_ms
+        op.wait_timeout_ms = wait_timeout_ms
+        return await operations.inspect(op)
 
     @mcp.tool()
     async def get_operation_status(operation_id: str | None = None) -> dict[str, Any]:
         """Get one outcome or the ten most recent operations for this caller and bridge.
 
-        Unknown outcomes require inspection before retrying. No output is replayed.
+        After a timeout, poll the original ID. A recovered dispatch_state covers
+        one dispatch only. Inspect the model if state stays unknown. No replay.
         """
         return await operations.lookup(operation_id)
 

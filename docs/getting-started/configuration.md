@@ -245,12 +245,11 @@ from that workbench. This preserves execution compatibility, but the older
 workbench still uses its 30000 millisecond timeout. Upgrade the workbench to use
 configured or per-call timeouts longer than 30 seconds.
 
-> **Timeouts can leave work running.** The bridge cancels a
-> request that is still waiting in its queue. Python code that has already
-> started inside FreeCAD cannot be interrupted safely and may continue after
-> the caller receives a timeout. Do not automatically retry a timed-out
-> state-changing operation. Inspect the document state first, or make the
-> operation idempotent.
+> **Timeouts can leave work running.** The workbench cancels a request
+> that misses its queue deadline. A caller can stop waiting sooner. FreeCAD
+> cannot safely interrupt code already running. For tracked calls use
+> [the original operation ID](../guide/tools.md#recovering-after-a-timeout)
+> to check for late completion. Never automatically retry a timed-out change.
 
 Socket requests that expire while waiting for the request lock or reconnecting
 before any write attempt return `RequestNotSentError` and explicitly confirm

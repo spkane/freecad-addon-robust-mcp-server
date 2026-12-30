@@ -196,9 +196,14 @@ A context variable links the logical call to each network dispatch. The
 workbench checks the bridge generation and a private per-dispatch key.
 An independent authenticated connection can inspect the first dispatch
 while the ordinary stream waits. Cancellation competes with the GUI worker
-under the request state lock or the review broker lock. A review ticket
-still belongs to its original connection. Only the MCP server keeps the
-bounded history of caller-visible outcomes.
+under the dispatch lock. A monotonic deadline prevents a late worker claim
+even when the waiting thread has not yet woken. The workbench keeps a
+bounded record of dispatch state separate from code, arguments and output.
+Review tickets and full results stay connection-bound. When the owner
+disconnects, a running review can still update its state without publishing
+its payload. The MCP server keeps the private dispatch key for
+[late status probes](../guide/tools.md#recovering-after-a-timeout) until
+the outcome is resolved or the record expires.
 
 ## Reviewed operations
 

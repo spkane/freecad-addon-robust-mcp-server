@@ -604,11 +604,15 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         {
                             "name": "prepare_operation",
                             "description": "Reserve a caller-bound ID before submitting a tool call.",
-                            "key_params": ["tool_name"],
+                            "key_params": [
+                                "tool_name",
+                                "queue_timeout_ms",
+                                "wait_timeout_ms",
+                            ],
                         },
                         {
                             "name": "get_operation_status",
-                            "description": "Inspect an operation or recent outcomes.",
+                            "description": "Poll the original ID after timeout or inspect recent outcomes.",
                             "key_params": ["operation_id"],
                         },
                         {
