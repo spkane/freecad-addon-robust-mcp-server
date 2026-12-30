@@ -44,12 +44,16 @@ async def _session(stack: AsyncExitStack, mode: str, port: int) -> ClientSession
 async def _status(session: ClientSession) -> dict[str, Any]:
     """Require a bounded authenticated snapshot, including MCP overhead."""
     async with asyncio.timeout(2.5):
-        result = await session.call_tool("get_connection_status")
-    assert not result.is_error
-    status = result.structured_content
-    assert status and status["connected"] and status["gui_available"], status
-    assert "private_probe" not in json.dumps(status)
-    return status["health"]
+        while True:
+            result = await session.call_tool("get_connection_status")
+            assert not result.is_error
+            status = result.structured_content
+            assert status and status["connected"] and status["gui_available"], status
+            assert "private_probe" not in json.dumps(status)
+            # Only retry an indeterminate review sample, never a wrong decision.
+            if status["health"]["pending_review"] is not None:
+                return status["health"]
+            await asyncio.sleep(0.05)
 
 
 async def _blocked_gui(clients: list[ClientSession]) -> None:

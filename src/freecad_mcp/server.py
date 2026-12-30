@@ -197,6 +197,8 @@ async def lifespan(_server: MCPServer[Any]) -> AsyncIterator[None]:
             version = await _bridge.get_freecad_version()
         else:
             status = await _bridge.get_status()
+            if not status.connected:
+                raise ConnectionError(status.error or "Bridge health unavailable")
             version = {
                 "version": status.freecad_version,
                 "gui_available": status.gui_available,
