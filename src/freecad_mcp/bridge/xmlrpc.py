@@ -48,6 +48,7 @@ from freecad_mcp.bridge.console import (
 from freecad_mcp.bridge.health import probe_status
 from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
+from freecad_mcp.bridge.operations import current_operation, observe_execution
 from freecad_mcp.bridge.screenshot import build_screenshot_code
 from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import BridgeFailure, BridgeStateError, failure_reason
@@ -189,6 +190,7 @@ class XmlRpcBridge(FreecadBridge):
         self._proxy: xmlrpc.client.ServerProxy | None = None
         self._transport: AuthenticatedXmlRpcTransport | None = None
         self._executor: ThreadPoolExecutor | None = None
+        self.operation_instance: str | None = None
         self._connected = False
 
     @property
@@ -360,7 +362,16 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
 
         return (time.perf_counter() - start) * 1000
 
-    async def _probe_health(self, budget: float) -> Any:
+    async def inspect_dispatch(self, dispatch: dict[str, str], cancel: bool) -> str:
+        """Check or cancel a queued dispatch without waiting for the ordinary call."""
+        return await self._probe_health(2.0, dispatch, cancel)
+
+    async def _probe_health(
+        self,
+        budget: float,
+        dispatch: dict[str, str] | None = None,
+        cancel: bool = False,
+    ) -> Any:
         """Keep status off the single-worker execution proxy and its transport."""
         if self._client_id is None or self._signer is None:
             raise ConnectionError("Missing pairing")
@@ -370,18 +381,28 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
             with xmlrpc.client.ServerProxy(
                 self._server_url, transport=transport
             ) as proxy:
+                if dispatch is not None:
+                    return proxy.inspect_dispatch(dispatch, cancel)
                 return proxy.ping()
 
         return await asyncio.to_thread(ping)
 
     async def get_status(self) -> ConnectionStatus:
         """Probe the configured listener even if the ordinary stream went stale."""
-        return await probe_status("xmlrpc", self._probe_health, self._timeout)
+        status = await probe_status("xmlrpc", self._probe_health, self._timeout)
+        if status.connected:
+            self.operation_instance = (
+                status.health["instance_id"]
+                if status.health and status.health.get("operation_tracking")
+                else None
+            )
+        return status
 
     # =========================================================================
     # Code Execution
     # =========================================================================
 
+    @observe_execution
     async def execute_python(  # noqa: PLR0911
         self,
         code: str,
@@ -440,18 +461,28 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
             response_timeout = (
                 effective_timeout_ms / 1000 + EXECUTION_RESPONSE_GRACE_SECONDS
             )
-            try:
+            op = current_operation.get()
+            if op is not None:
+                dispatch = op.begin_dispatch()
                 result = await self._run_proxy_call(
-                    lambda proxy: proxy.execute(code, effective_timeout_ms),
+                    lambda proxy: proxy.execute_tracked(
+                        code, effective_timeout_ms, dispatch
+                    ),
                     response_timeout,
                 )
-            except xmlrpc.client.Fault as e:
-                if not _is_legacy_execute_arity_fault(e):
-                    raise
-                result = await self._run_proxy_call(
-                    lambda proxy: proxy.execute(code),
-                    response_timeout,
-                )
+            else:
+                try:
+                    result = await self._run_proxy_call(
+                        lambda proxy: proxy.execute(code, effective_timeout_ms),
+                        response_timeout,
+                    )
+                except xmlrpc.client.Fault as e:
+                    if not _is_legacy_execute_arity_fault(e):
+                        raise
+                    result = await self._run_proxy_call(
+                        lambda proxy: proxy.execute(code),
+                        response_timeout,
+                    )
             elapsed = (time.perf_counter() - start) * 1000
 
             # Parse result from XML-RPC server

@@ -3068,3 +3068,34 @@ async def test_authenticated_health_across_restart(server_mod: Any) -> None:
         for client in first:
             await client.disconnect()
         await asyncio.to_thread(plugin.stop)
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_review_dispatch_cancellation(server_mod: Any, running: bool) -> None:
+    """A private key can cancel only an approved, unclaimed dispatch."""
+    approval = importlib.import_module("freecad_mcp_bridge.approval")
+    coordinator = approval.ReviewCoordinator(1)
+    broker = approval.LeasedReviewBroker(coordinator, 1)
+    plugin = server_mod.FreecadMCPPlugin()
+    plugin._review_broker = broker
+    ticket = broker.begin(
+        "alice", approval.ApprovalPayload("execute_python", b"pass"), 30
+    )
+    request = coordinator.next_review()
+    assert request.decide(approved=True)
+    key = "a" * 64
+    assert broker.commit("alice", ticket, dispatch_key=key)
+    dispatch = {"instance_id": plugin.instance_id, "key": key}
+    with pytest.raises(ValueError):
+        plugin._inspect_dispatch({**dispatch, "instance_id": "old"}, True)
+    assert broker.inspect_dispatch(ticket, True) == "unknown"
+    assert plugin._inspect_dispatch(dispatch, False) == "queued"
+    if running:
+        assert broker.claim_next()
+        assert plugin._inspect_dispatch(dispatch, True) == "running"
+    else:
+        assert plugin._inspect_dispatch(dispatch, True) == "cancelled"
+        assert broker.result("alice", ticket)["error_type"] == "OperationCancelled"
+        assert broker.result("bob", ticket) is None
+    assert broker.claim_next() is None
+    broker.close()

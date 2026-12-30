@@ -115,6 +115,7 @@ class ApprovalRequest:
         self._state = ApprovalState.PENDING
         self._lock = threading.Lock()
         self._decision_event = threading.Event()
+        self.dispatch_key: str | None = None
 
     @property
     def request_id(self) -> str:
@@ -594,7 +595,36 @@ class LeasedReviewBroker:
                 return ApprovalState.COMPLETED
             return entry[1].state
 
-    def commit(self, principal: str, request_id: str) -> bool:
+    def inspect_dispatch(self, key: str, cancel: bool) -> str:
+        """Allow queue cancellation without exposing a ticket, decision or result."""
+        with self._lock:
+            for ticket in self._committed:
+                request = self._entries[ticket][1]
+                if request.dispatch_key != key:
+                    continue
+                if ticket in self._running:
+                    return "running"
+                if (
+                    ticket in self._results
+                    or request.state is not ApprovalState.APPROVED
+                ):
+                    return "unknown"
+                if cancel and self._coordinator.cancel(request):
+                    self._results[ticket] = (
+                        time.monotonic() + 60,
+                        {
+                            "success": False,
+                            "error_type": "OperationCancelled",
+                            "error_message": "Cancelled before dispatch",
+                        },
+                    )
+                    return "cancelled"
+                return "queued" if not cancel else "unknown"
+            return "unknown"
+
+    def commit(
+        self, principal: str, request_id: str, *, dispatch_key: str | None = None
+    ) -> bool:
         """Schedule exactly one approved request owned by this identity."""
         if type(principal) is not str or type(request_id) is not str:
             return False
@@ -612,6 +642,7 @@ class LeasedReviewBroker:
                 return False
             scheduled = self._coordinator.wait_and_schedule(request)
             if scheduled:
+                request.dispatch_key = dispatch_key
                 self._committed.add(request_id)
             else:
                 if self._release is not None:

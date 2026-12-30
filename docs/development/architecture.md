@@ -83,6 +83,7 @@ src/freecad_mcp/
 │   ├── credential_store.py # Pairing credentials
 │   ├── file_review.py     # Review explicit file targets
 │   ├── embedded.py        # In-process FreeCAD (Linux only)
+│   ├── operations.py      # Request-local dispatch state
 │   ├── socket.py          # JSON-RPC socket bridge
 │   └── xmlrpc.py          # XML-RPC bridge
 │
@@ -90,6 +91,7 @@ src/freecad_mcp/
 │   ├── __init__.py
 │   ├── _registration.py   # Optional tools and file targets
 │   ├── utils.py           # Document transaction wrapping
+│   ├── operations.py      # Caller ownership and operation controls
 │   ├── execution.py       # Python execution & debugging
 │   ├── documents.py       # Document management
 │   ├── objects.py         # Object creation/manipulation
@@ -187,6 +189,16 @@ not automatically approve starting a listener inside FreeCAD.
 owns the listeners, execution requests and dispatch. The GUI queue serializes
 execution. It does not make a sequence of MCP calls atomic or prevent a
 person from editing the document between calls.
+
+For [tracked calls](../guide/tools.md#operation-identity-and-outcome), MCP
+middleware consumes the caller's reservation before entering the handler.
+A context variable links the logical call to each network dispatch. The
+workbench checks the bridge generation and a private per-dispatch key.
+An independent authenticated connection can inspect the first dispatch
+while the ordinary stream waits. Cancellation competes with the GUI worker
+under the request state lock or the review broker lock. A review ticket
+still belongs to its original connection. Only the MCP server keeps the
+bounded history of caller-visible outcomes.
 
 ## Reviewed operations
 

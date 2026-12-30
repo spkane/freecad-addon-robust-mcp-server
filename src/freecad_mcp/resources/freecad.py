@@ -602,6 +602,21 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                             "key_params": [],
                         },
                         {
+                            "name": "prepare_operation",
+                            "description": "Reserve a caller-bound ID before submitting a tool call.",
+                            "key_params": ["tool_name"],
+                        },
+                        {
+                            "name": "get_operation_status",
+                            "description": "Inspect an operation or recent outcomes.",
+                            "key_params": ["operation_id"],
+                        },
+                        {
+                            "name": "cancel_operation",
+                            "description": "Withdraw queued work before it starts.",
+                            "key_params": ["operation_id"],
+                        },
+                        {
                             "name": "get_connection_status",
                             "description": "Check MCP bridge connection status and latency",
                             "key_params": [],

@@ -26,6 +26,7 @@ from freecad_mcp.tools.execution import register_execution_tools
 from freecad_mcp.tools.export import register_export_tools
 from freecad_mcp.tools.macros import register_macro_tools
 from freecad_mcp.tools.objects import register_object_tools
+from freecad_mcp.tools.operations import register_operation_tools
 from freecad_mcp.tools.partdesign import register_partdesign_tools
 from freecad_mcp.tools.spreadsheet import register_spreadsheet_tools
 from freecad_mcp.tools.validation import register_validation_tools
@@ -61,6 +62,7 @@ def register_all_tools(
         allow_unsafe_code: Whether to expose tools that execute arbitrary code.
     """
     register_execution_tools(mcp, get_bridge_func, allow_unsafe_code=allow_unsafe_code)
+    register_operation_tools(mcp, get_bridge_func)
     register_document_tools(mcp, get_bridge_func)
     register_object_tools(mcp, get_bridge_func)
     register_partdesign_tools(mcp, get_bridge_func)

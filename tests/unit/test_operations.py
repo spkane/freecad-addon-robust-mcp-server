@@ -1,0 +1,102 @@
+"""Regressions for bounded operation ownership, expiration and outcome evidence."""
+
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from freecad_mcp.bridge.base import ExecutionResult
+from freecad_mcp.bridge.operations import (
+    Operation,
+    current_operation,
+    observe_execution,
+)
+from freecad_mcp.errors import ToolFailure
+from freecad_mcp.tools import operations
+
+
+async def test_operation_retention_and_capacity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject duplicate or expired claims even under capacity pressure."""
+    bridge = SimpleNamespace(
+        inspect_dispatch=AsyncMock(),
+        get_status=AsyncMock(
+            return_value=SimpleNamespace(
+                connected=True,
+                health={"instance_id": "one", "operation_tracking": True},
+            )
+        ),
+    )
+    ledger = operations.Operations(AsyncMock(return_value=bridge))
+    monkeypatch.setattr(operations, "_CAPACITY", 2)
+    owner = b"caller"
+    op = ledger.reserve(owner, "one", "undo")
+    meta = {operations.OPERATION_META: op.operation_id}
+    with pytest.raises(ToolFailure):
+        await ledger._claim(owner, "redo", meta)
+    assert await ledger._claim(owner, "undo", meta) is op
+    with pytest.raises(ToolFailure):
+        await ledger._claim(owner, "undo", meta)
+    other = ledger.reserve(owner, "one", "undo")
+    op.updated -= 1000
+    with pytest.raises(ToolFailure):
+        ledger.reserve(owner, "one", "undo")
+    other.updated -= 301
+    with pytest.raises(ToolFailure):
+        await ledger._claim(
+            owner, "undo", {operations.OPERATION_META: other.operation_id}
+        )
+    assert other.state == "expired"
+    ledger.reserve(owner, "one", "undo")
+    assert (
+        op.operation_id in ledger.entries and other.operation_id not in ledger.entries
+    )
+    op.finish("succeeded")
+    op.updated -= 601
+    ledger._prune()
+    assert op.operation_id not in ledger.entries
+
+
+@pytest.mark.parametrize(
+    ("reply", "expected"),
+    [
+        ({"isError": True}, "failed"),
+        ({"structuredContent": {"committed": False}}, "failed"),
+        ({"structuredContent": {"success": False}}, "failed"),
+        ({"structuredContent": {"success": True}}, "succeeded"),
+        (None, "unknown"),
+    ],
+)
+def test_logical_outcome(reply: object, expected: str) -> None:
+    """A successful RPC may report a rejected model change."""
+    assert operations._outcome(reply) == expected
+
+
+@pytest.mark.parametrize(
+    ("error", "trace", "expected"),
+    [
+        ("TimeoutError", None, "unknown"),
+        ("RequestNotSentError", None, "failed"),
+        ("ReviewExecutionUnknown", None, "unknown"),
+        ("ReviewDenied", None, "denied"),
+        ("OperationCancelled", None, "cancelled"),
+        ("OperationCancelled", "raised by user code", "failed"),
+    ],
+)
+async def test_dispatch_evidence(error: str, trace: str | None, expected: str) -> None:
+    """Preserve ambiguous outcomes even when the handler returns normal content."""
+    op = Operation(b"owner", "one", "execute_python")
+    token = current_operation.set(op)
+
+    @observe_execution
+    async def execute() -> ExecutionResult:
+        op.begin_dispatch()
+        return ExecutionResult(False, None, "", "", 0, error, trace)
+
+    try:
+        await execute()
+        op.finish("succeeded")
+        assert op.state == expected and op.dispatch is None
+    finally:
+        current_operation.reset(token)
