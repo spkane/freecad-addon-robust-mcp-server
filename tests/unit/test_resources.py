@@ -454,6 +454,16 @@ class TestFreecadResources:
         assert "pad_sketch()" in safety and "pocket_sketch()" in safety
         assert "committed=false after rollback" in safety
         assert "discarded candidate" in safety
+        assert "already have rolled back" in safety
+        for name in (
+            "boolean_operation",
+            "fuse_all",
+            "common_all",
+            "fillet_edges",
+            "chamfer_edges",
+        ):
+            assert f"{name}()" in safety
+            assert name in data["critical_patterns"]["transaction_safety"]["tools"]
 
         # Should have version compatibility section
         assert "version_compatibility" in data

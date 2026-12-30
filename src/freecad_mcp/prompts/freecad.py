@@ -20,7 +20,8 @@ an unknown or expired operation."""
 
 _UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
 Finish open transactions in all documents before editing objects, building
-profiles, or calling `pad_sketch` or `pocket_sketch`. Check `committed` before
+profiles, applying Booleans, fillets or chamfers, or calling `pad_sketch`
+or `pocket_sketch`. Check `committed` before
 using a feature name. A missed Pocket is rolled back.
 Booleans, fillets and chamfers reject empty results. Check `solid_count`
 and `volume` before relying on a solid.
@@ -333,7 +334,9 @@ boolean_operation(
 ```
 
 ## Prerequisites
-- Use valid overlapping solids for solid modeling. Convert meshes to shapes first.
+- Finish open transactions in all documents before Boolean operations.
+- Failed edits may already have rolled back. Inspect before undoing.
+- Convert meshes to shapes first.
 - Empty intersections fail. A solid cut must remove material and leave a solid.
 - Disjoint fusions may have `solid_count` greater than one. Check `volume_removed` after a solid cut.
 - Both objects must have **valid geometry**
@@ -706,6 +709,7 @@ boolean_operation(
 ```
 
 ## Tips
+- Finish open transactions in all documents before Boolean operations.
 - Empty intersections fail. Solid cuts must remove material and leave a solid.
 - Check `solid_count` after a union and `volume_removed` after a solid cut.
 - The original objects remain in the document

@@ -434,7 +434,9 @@ reject empty geometry, including a valid compound with no contents.
   section returns `volume_before=1200`, `volume_removed=800` and
   `volume_after=400`. A miss or complete removal raises a tool error.
   Volume comparisons use a relative tolerance of 1e-9 and an absolute
-  tolerance of 1e-9 mm³.
+  tolerance of 1e-9 mm³. For material removed, the absolute tolerance
+  is at least eight floating-point steps at the original volume. This
+  accounts for rounding when subtracting two large, similar volumes.
 - An intersection of solids must produce solid geometry. Disjoint inputs
   fail for both `common` and `common_all`. A union may contain several
   disconnected solids. Check `solid_count` before assuming one part.

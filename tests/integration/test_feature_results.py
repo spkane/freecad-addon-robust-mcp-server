@@ -110,6 +110,21 @@ async def test_verified_booleans(model: Model) -> None:
         assert result["volume"] == pytest.approx(expected)
 
 
+async def test_small_contained_cut(model: Model) -> None:
+    """A small internal cavity must survive volume subtraction on a large solid."""
+    doc, tools, run = model
+    await run("""
+d.Block.Length = d.Block.Width = d.Block.Height = 1000
+d.Overlap.Length = 10.1
+d.Overlap.Width = d.Overlap.Height = 1
+d.Overlap.Placement = FreeCAD.Placement(FreeCAD.Vector(2,2,2), FreeCAD.Rotation())
+_result_ = True
+""")
+    cut = await tools["boolean_operation"]("cut", "Block", "Overlap", doc_name=doc)
+    assert cut["volume_removed"] == pytest.approx(10.1)
+    assert cut["committed"] and cut["solid_count"] == 1
+
+
 @pytest.mark.parametrize("tool", ["fillet_edges", "chamfer_edges"])
 async def test_verified_edges(model: Model, tool: str) -> None:
     """A kernel failure restores the base and tip before the next valid edit."""

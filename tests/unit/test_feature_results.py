@@ -134,6 +134,18 @@ def test_failed_feature(model: SimpleNamespace, fault: str) -> None:
     assert model.doc.abortTransaction.call_count == int(fault != "owner")
 
 
+def test_small_cutter_on_large_base(model: SimpleNamespace) -> None:
+    """Allow subtraction noise without accepting excess material removal."""
+    model.base.Shape.Volume = 1e9
+    model.tool.Shape.Volume = 10.1
+    model.output.Shape.Volume = 1e9 - 10.1
+    assert _run(model)["volume_removed"] == pytest.approx(10.1)
+    model.output.Shape.Volume = 1e9 - 10.11
+    with pytest.raises(ValueError, match="more material"):
+        _run(model)
+    model.doc.abortTransaction.assert_called_once()
+
+
 def test_non_solid_intersection(model: SimpleNamespace) -> None:
     """An edge is nonempty geometry without a meaningful solid volume."""
     for obj in (model.base, model.tool, model.output):

@@ -36,9 +36,12 @@ def _verify(inputs, output):
         if not count:
             raise ValueError("Cut left no solid material")
         removed = volumes[0] - volume
-        if removed <= 0 or _same(volume, volumes[0]):
+        # Subtraction loses precision at the base scale, even for tiny cutters.
+        rounding = max(1e-9, 8 * math.ulp(volumes[0]))
+        if removed <= rounding:
             raise ValueError("Cut removed no material. Check the cutter placement")
-        if volumes[1] is not None and removed > volumes[1] and not _same(removed, volumes[1]):
+        if (volumes[1] is not None and removed > volumes[1]
+                and not math.isclose(removed, volumes[1], rel_tol=1e-9, abs_tol=rounding)):
             raise ValueError("Cut removed more material than the cutter volume")
     if None in volumes:
         return
