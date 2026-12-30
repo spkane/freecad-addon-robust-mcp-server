@@ -95,8 +95,9 @@ async def _operation(client: ClientSession, key: str, *, cancel: bool = False) -
     return reply.structured_content["state"]
 
 
-async def _reserve(client: ClientSession, tool: str) -> str:
-    reply = await client.call_tool("prepare_operation", {"tool_name": tool})
+async def _reserve(client: ClientSession, tool: str, **budgets: int) -> str:
+    """Request an ID before starting the tool under test."""
+    reply = await client.call_tool("prepare_operation", {"tool_name": tool, **budgets})
     assert not reply.is_error and reply.structured_content["state"] == "reserved"
     return reply.structured_content["operation_id"]
 
@@ -159,16 +160,26 @@ async def _cancel_queued(
 
 
 async def _pending_dialog(
-    clients: list[ClientSession], control: XmlRpcBridge, name: str
+    clients: list[ClientSession],
+    control: XmlRpcBridge,
+    name: str,
+    *,
+    approve: bool = False,
 ) -> None:
-    """Confirm a visible dialog through the control bridge, then deny only our probe."""
-    key = await _reserve(clients[0], "execute_python")
+    """Exercise denial or a slow approved call on our disposable bridge."""
+    key = await _reserve(clients[0], "execute_python", wait_timeout_ms=1000)
+    code = "_result_ = 'private_probe'"
+    if approve:
+        code = (
+            f"import time\ntime.sleep(3.5)\np=getattr(FreeCAD, {name!r})\np.calls=getattr(p,'calls',0)+1\n"
+            + code
+        )
     dialog = f"dialog = getattr(FreeCAD, {name!r})._review_controller._dialog\n"
     async with asyncio.TaskGroup() as tasks:
         call = tasks.create_task(
             clients[0].call_tool(
                 "execute_python",
-                {"code": "_result_ = 'private_probe'"},
+                {"code": code},
                 meta=cast("RequestParamsMeta", {OPERATION_META: key}),
             )
         )
@@ -186,9 +197,20 @@ async def _pending_dialog(
             assert snapshot["work_elapsed_ms"] is None
         assert await _operation(clients[0], key, cancel=True) == "awaiting_approval"
         assert not call.done()
-        denied = await control.execute_python(dialog + "dialog.reject()")
-        assert denied.success
+        decision = await control.execute_python(
+            dialog + ("dialog.accept()" if approve else "dialog.reject()")
+        )
+        assert decision.success
     result = call.result().structured_content
+    if approve:
+        assert result and not result["success"]
+        assert await _operation(clients[0], key) in ("running", "succeeded")
+        check = await control.execute_python(
+            f"_result_ = getattr(FreeCAD, {name!r}).calls"
+        )
+        assert check.success and check.result == 1
+        assert await _operation(clients[0], key) == "succeeded"
+        return
     assert result and not result["success"] and "denied" in result["stderr"].lower()
     assert (await _status(clients[0]))["pending_review"] is False
     assert await _operation(clients[0], key) == "denied"
@@ -232,6 +254,7 @@ _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
                 ]
             await _blocked_gui(clients)
             await _pending_dialog(clients, control, name)
+            await _pending_dialog(clients, control, name, approve=True)
             await _cancel_queued(control, name, clients[0], clients[1])
             await _cancel_queued(control, name, clients[1], clients[0])
             for mode in ("socket", "xmlrpc"):
@@ -249,9 +272,10 @@ _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
                         meta=cast("RequestParamsMeta", {OPERATION_META: key}),
                     )
                     assert timed_out.is_error
-                    assert await _operation(short, key) == "unknown"
+                    assert await _operation(short, key) in ("running", "succeeded")
                     # Wait for the GUI thread before arming the next delay.
                     assert (await control.execute_python("_result_ = True")).success
+                    assert await _operation(short, key) == "succeeded"
             reservations = [
                 await _reserve(client, "create_document") for client in clients
             ]

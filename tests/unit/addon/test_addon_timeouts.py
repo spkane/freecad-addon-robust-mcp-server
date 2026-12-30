@@ -3084,11 +3084,14 @@ def test_review_dispatch_cancellation(server_mod: Any, running: bool) -> None:
     request = coordinator.next_review()
     assert request.decide(approved=True)
     key = "a" * 64
-    assert broker.commit("alice", ticket, dispatch_key=key)
+    progress = server_mod.Dispatch(30000)
+    plugin._dispatches[key] = progress
+    assert broker.commit("alice", ticket, dispatch=progress)
     dispatch = {"instance_id": plugin.instance_id, "key": key}
     with pytest.raises(ValueError):
         plugin._inspect_dispatch({**dispatch, "instance_id": "old"}, True)
-    assert broker.inspect_dispatch(ticket, True) == "unknown"
+    with pytest.raises(ValueError):
+        plugin._inspect_dispatch({**dispatch, "key": ticket}, True)
     assert plugin._inspect_dispatch(dispatch, False) == "queued"
     if running:
         assert broker.claim_next()
@@ -3099,3 +3102,180 @@ def test_review_dispatch_cancellation(server_mod: Any, running: bool) -> None:
         assert broker.result("bob", ticket) is None
     assert broker.claim_next() is None
     broker.close()
+
+
+@pytest.mark.parametrize("mode", ["socket", "xmlrpc"])
+@pytest.mark.parametrize("failure", ["reply_lost", "caller_gone", "queue_expired"])
+async def test_reconcile_tracked_mutation(
+    server_mod: Any, mode: str, failure: str
+) -> None:
+    """Lose the reply on a real authenticated listener and recover without replay."""
+    from freecad_mcp.tools.operations import Operations, _owner
+
+    auth = importlib.import_module("freecad_mcp_bridge.authentication")
+    secret = b"a" * 32
+    plugin = server_mod.FreecadMCPPlugin(
+        port=0,
+        xmlrpc_port=0,
+        authenticator=auth.BridgeAuthenticator(
+            auth.create_hmac_verifier({"alice": secret}.get)
+        ),
+    )
+    plugin._start_queue_processor = MagicMock()
+    plugin._start_status_updates = MagicMock()
+    plugin._stop_status_updates = MagicMock()
+    release = threading.Event()
+    paused = threading.Event()
+    mutations: list[str] = []
+    original = plugin._execute_via_queue
+
+    def mutate(code: str) -> dict[str, Any]:
+        if failure == "caller_gone":
+            paused.set()
+            assert release.wait(10)
+        mutations.append(code)
+        return {"success": True, "result": {"committed": True, "private": "payload"}}
+
+    def hold_reply(*args: Any) -> dict[str, Any]:
+        reply = original(*args)
+        if failure == "reply_lost":
+            paused.set()
+            assert release.wait(10)
+        return reply
+
+    plugin._execute_code_sync = mutate
+    plugin._execute_via_queue = hold_reply
+    await asyncio.to_thread(plugin.start)
+    cls = SocketBridge if mode == "socket" else XmlRpcBridge
+    port = (
+        plugin._socket_server.sockets[0].getsockname()[1]
+        if mode == "socket"
+        else plugin._xmlrpc_server.server_address[1]
+    )
+    client = cls(
+        port=port,
+        client_id="alice",
+        signer=lambda data: hmac.digest(secret, data, "sha256"),
+    )
+    ledger = Operations(AsyncMock(return_value=client))
+    owner = _owner.set(b"alice")
+    try:
+        await client.connect()
+        op = ledger.reserve(b"alice", plugin.instance_id, "create_document")
+        op.wait_timeout_ms = 1000 if failure == "reply_lost" else 5000
+        op.queue_timeout_ms = 1000 if failure == "queue_expired" else 5000
+        op.state = "running"
+
+        async def submit(_ctx: Any) -> dict[str, Any]:
+            result = await client.execute_python("mutate_once()")
+            assert result.error_type == (
+                "OperationCancelled" if failure == "queue_expired" else "TimeoutError"
+            )
+            return {"isError": True}
+
+        async with asyncio.timeout(10), asyncio.TaskGroup() as tasks:
+            call = tasks.create_task(ledger._invoke(MagicMock(), submit, op))
+            while plugin._request_queue.empty():  # noqa: ASYNC110
+                await asyncio.sleep(0.01)
+            if failure == "queue_expired":
+                await call
+                plugin._process_queue()
+                assert not mutations
+                assert (await ledger.lookup(op.operation_id))["state"] == "cancelled"
+                return
+            tasks.create_task(asyncio.to_thread(plugin._process_queue))
+            assert await asyncio.to_thread(paused.wait, 5)
+            if failure == "caller_gone":
+                call.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await call
+                await client.disconnect()
+                await client.connect()
+                assert (await ledger.lookup(op.operation_id, cancel=True))[
+                    "state"
+                ] == "running"
+            else:
+                await call
+                assert mutations == ["mutate_once()"]
+                # The protocol handler still holds the original reply.
+                assert (await ledger.lookup(op.operation_id))["state"] == "succeeded"
+            release.set()
+        status = await ledger.lookup(op.operation_id)
+        assert status["state"] == status["dispatch_state"] == "succeeded"
+        assert "payload" not in repr(status)
+        assert mutations == ["mutate_once()"]
+        assert op.recovery is None
+    finally:
+        release.set()
+        _owner.reset(owner)
+        await client.disconnect()
+        await asyncio.to_thread(plugin.stop)
+
+
+def test_dispatch_claim_deadline_and_history(server_mod: Any) -> None:
+    """A late GUI tick cannot win even if the protocol thread has not woken."""
+    plugin = server_mod.FreecadMCPPlugin()
+    record = server_mod.Dispatch(1000)
+    record.deadline = time.monotonic() - 1
+    assert not record.start()
+    assert record.inspect() == "cancelled"
+    dispatch = {"instance_id": plugin.instance_id, "key": "b" * 64}
+    plugin._dispatches[dispatch["key"]] = record
+    with pytest.raises(ValueError, match="Duplicate"):
+        plugin._admission_key(dispatch)
+    record.finished_at = time.monotonic() - 301
+    assert plugin._inspect_dispatch(dispatch, False) == "unknown"
+    assert not plugin._dispatches
+
+
+@pytest.mark.parametrize(
+    "result,expected",
+    [
+        ({"success": False}, "failed"),
+        ({"success": True, "result": {"committed": False}}, "failed"),
+        ({"success": True, "result": {"success": False}}, "failed"),
+        ({"success": True, "result": "private"}, "succeeded"),
+    ],
+)
+def test_review_completion_after_disconnect(
+    server_mod: Any, result: dict[str, Any], expected: str
+) -> None:
+    """Disconnect revokes ticket access but a running worker can still finish."""
+    approval = importlib.import_module("freecad_mcp_bridge.approval")
+    coordinator = approval.ReviewCoordinator(1)
+    broker = approval.LeasedReviewBroker(coordinator, 1)
+    ticket = broker.begin(
+        "owner", approval.ApprovalPayload("execute_python", b"pass"), 30
+    )
+    assert coordinator.next_review().decide(approved=True)
+    record = server_mod.Dispatch(30000)
+    assert broker.commit("owner", ticket, dispatch=record)
+    assert not broker.finish(ticket, result)
+    assert record.inspect() == "queued"
+    assert broker.claim_next()
+    broker.cancel_owner("owner")
+    assert record.inspect(True) == "running"
+    assert not broker.finish(ticket, result)
+    assert record.inspect() == expected
+    assert not broker._tracked
+    assert broker.result("owner", ticket) is None
+    assert "private" not in repr(vars(record))
+    broker.close()
+
+
+def test_history_pressure_protects_running_work(
+    server_mod: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Evict terminal records before active ones and refuse excess work."""
+    monkeypatch.setattr(server_mod, "_DISPATCH_LIMIT", 2)
+    plugin = server_mod.FreecadMCPPlugin()
+    first = server_mod.Dispatch(10000)
+    assert first.start()
+    second = server_mod.Dispatch(10000)
+    plugin._dispatches = {"a" * 64: first, "b" * 64: second}
+    dispatch = {"instance_id": plugin.instance_id, "key": "c" * 64}
+    with pytest.raises(server_mod.queue.Full):
+        plugin._admission_key(dispatch)
+    assert second.inspect(True) == "cancelled"
+    assert plugin._admission_key(dispatch) == dispatch["key"]
+    assert plugin._dispatches == {"a" * 64: first}

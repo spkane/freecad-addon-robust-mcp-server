@@ -9,7 +9,7 @@ from functools import wraps
 from typing import Any, ParamSpec
 from uuid import uuid4
 
-from freecad_mcp.bridge.base import ExecutionResult
+from freecad_mcp.bridge.base import DEFAULT_EXECUTION_TIMEOUT_MS, ExecutionResult
 
 _P = ParamSpec("_P")
 
@@ -24,23 +24,38 @@ class Operation:
     operation_id: str = field(default_factory=lambda: str(uuid4()))
     state: str = "reserved"
     updated: float = field(default_factory=time.monotonic)
-    dispatch: dict[str, str] | None = None
+    dispatch: dict[str, Any] | None = None
+    recovery: dict[str, Any] | None = None
+    queue_timeout_ms: int | None = None
+    wait_timeout_ms: int | None = None
+    recovered: str | None = None
     dispatched: int = 0
     outcome: str | None = None
 
-    def begin_dispatch(self) -> dict[str, str]:
+    def response_wait(self, default: float) -> float:
+        """A separate client wait never changes the worker execution deadline."""
+        return self.wait_timeout_ms / 1000 if self.wait_timeout_ms else default
+
+    def begin_dispatch(
+        self, execution_ms: int = DEFAULT_EXECUTION_TIMEOUT_MS
+    ) -> dict[str, Any]:
         """Generate a private single-dispatch capability distinct from public IDs."""
         if self.outcome in {"cancelled", "unknown", "denied"}:
             raise RuntimeError("Operation cannot continue")
         self.dispatched += 1
-        self.dispatch = {"instance_id": self.instance_id, "key": secrets.token_hex(32)}
+        self.dispatch = {
+            "instance_id": self.instance_id,
+            "key": secrets.token_hex(32),
+            "queue_timeout_ms": self.queue_timeout_ms or execution_ms,
+        }
         self.state = "queued" if self.dispatched == 1 else "running"
         return self.dispatch
 
     def finish(self, state: str) -> None:
-        """Forget dispatch authority and retain only the outcome."""
-        self.dispatch = None
+        """Keep a private probe key only while execution remains uncertain."""
         self.state = self.outcome or state
+        self.recovery = self.dispatch if self.state == "unknown" else None
+        self.dispatch = None
         self.updated = time.monotonic()
 
 
@@ -57,9 +72,15 @@ def observe_execution(
     @wraps(execute)
     async def observed(*args: _P.args, **kwargs: _P.kwargs) -> ExecutionResult:
         op = current_operation.get()
-        result = await execute(*args, **kwargs)
+        try:
+            result = await execute(*args, **kwargs)
+        except BaseException:
+            # Even a handler that translates a transport exception cannot
+            # establish whether the dispatch took effect.
+            if op is not None and op.dispatch is not None:
+                op.outcome = "unknown"
+            raise
         if op is not None and op.outcome != "cancelled":
-            op.dispatch = None
             op.state = "running"
             if not result.success:
                 if result.error_traceback:
@@ -83,6 +104,8 @@ def observe_execution(
                     op.outcome = "unknown"
                 elif op.outcome is None:
                     op.outcome = "failed"
+            if op.outcome != "unknown":
+                op.dispatch = None
         return result
 
     return observed

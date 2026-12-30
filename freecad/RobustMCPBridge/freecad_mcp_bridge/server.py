@@ -407,6 +407,68 @@ def _get_qt_core() -> Any:
     return None
 
 
+_DISPATCH_LIMIT = 512
+_DISPATCH_RETENTION = 300
+
+
+class Dispatch:
+    """Payload-free evidence shared by the queue worker and status probes."""
+
+    def __init__(self, queue_ms: int) -> None:
+        self.deadline = time.monotonic() + queue_ms / 1000
+        self.started = threading.Event()
+        self.completed = threading.Event()
+        self.started_at: float | None = None
+        self.finished_at: float | None = None
+        self._state = "queued"
+        self._lock = threading.Lock()
+
+    def _end(self, state: str) -> None:
+        self._state = state
+        self.finished_at = time.monotonic()
+        self.started.set()
+        self.completed.set()
+
+    def start(self) -> bool:
+        """Race the worker claim against cancellation and the queue deadline."""
+        with self._lock:
+            if self._state != "queued":
+                return False
+            now = time.monotonic()
+            if now >= self.deadline:
+                self._end("cancelled")
+                return False
+            self.started_at = now
+            self._state = "running"
+            self.started.set()
+            return True
+
+    def finish(self, result: dict[str, Any]) -> None:
+        """Retain only the outcome, including model-level rejections."""
+        with self._lock:
+            if self._state == "queued":
+                self._end("cancelled")
+            elif self._state == "running":
+                value = result.get("result")
+                rejected = isinstance(value, dict) and (
+                    value.get("committed") is False or value.get("success") is False
+                )
+                self._end(
+                    "succeeded"
+                    if result.get("success") is True and not rejected
+                    else "failed"
+                )
+
+    def inspect(self, cancel: bool = False) -> str:
+        """Never interrupt a claimed dispatch or infer failure from a lost reply."""
+        with self._lock:
+            if self._state == "queued" and (
+                cancel or time.monotonic() >= self.deadline
+            ):
+                self._end("cancelled")
+            return self._state
+
+
 class ExecutionRequest:
     """Represents a code execution request."""
 
@@ -427,52 +489,26 @@ class ExecutionRequest:
         self.timeout_ms = timeout_ms
         self.request_id = request_id
         self.result: dict[str, Any] | None = None
-        self.completed = threading.Event()
-        self._state = "queued"
-        self._state_lock = threading.Lock()
+        self.progress = Dispatch(timeout_ms)
+
+    @property
+    def completed(self) -> threading.Event:
+        """Wake the caller on completion or cancellation."""
+        return self.progress.completed
 
     def start(self) -> bool:
-        """Mark a queued request as running unless its caller already timed out.
-
-        Returns:
-            True when execution may start, or False when the request was cancelled.
-        """
-        with self._state_lock:
-            if self._state != "queued":
-                return False
-            self._state = "running"
-            return True
+        """Claim work before its queue deadline."""
+        return self.progress.start()
 
     def finish(self, result: dict[str, Any]) -> None:
-        """Store the result and notify the waiting protocol thread."""
-        with self._state_lock:
-            self.result = result
-            self._state = "completed"
-            self.completed.set()
-
-    def inspect_dispatch(self, cancel: bool) -> str:
-        """Race cancellation against start under the same lock as the GUI."""
-        with self._state_lock:
-            if cancel and self._state == "queued":
-                self._state = "cancelled"
-                self.result = {
-                    "success": False,
-                    "error_type": "OperationCancelled",
-                    "error_message": "Cancelled before dispatch",
-                }
-                self.completed.set()
-            return self._state
+        """Publish the response before waking the caller."""
+        self.result = result
+        self.progress.finish(result)
 
     def mark_timed_out(self) -> str:
-        """Cancel queued work or report that running work cannot be interrupted.
-
-        Returns:
-            The request state after applying the timeout.
-        """
-        with self._state_lock:
-            if self._state == "queued":
-                self._state = "cancelled"
-            return self._state
+        """Cancel queued work, preserving any concurrent completion."""
+        state = self.progress.inspect(cancel=True)
+        return "completed" if state in ("succeeded", "failed") else state
 
 
 class FreecadMCPPlugin:
@@ -524,7 +560,7 @@ class FreecadMCPPlugin:
         self._xmlrpc_thread: threading.Thread | None = None
         self._running = False
         self._listener_lock = threading.Lock()
-        self._dispatches: dict[str, ExecutionRequest] = {}
+        self._dispatches: dict[str, Dispatch] = {}
         self._listener_ready = {
             name: threading.Event() for name in ("socket", "xmlrpc")
         }
@@ -1585,7 +1621,7 @@ class FreecadMCPPlugin:
         self,
         code: str,
         timeout_ms: int = DEFAULT_EXECUTION_TIMEOUT_MS,
-        dispatch: dict[str, str] | None = None,
+        dispatch: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Execute code via the queue system for thread safety.
 
@@ -1608,18 +1644,23 @@ class FreecadMCPPlugin:
                 "execution_time_ms": 0,
             }
 
-        request = ExecutionRequest(code, timeout_ms)
+        queue_ms = (
+            timeout_ms
+            if dispatch is None
+            else _validate_execution_timeout_ms(
+                dispatch.get("queue_timeout_ms", timeout_ms)
+            )
+        )
+        request = ExecutionRequest(code, queue_ms)
         try:
             with self._listener_lock:
                 if not self._running:
                     return self._stopped_result()
                 if dispatch is not None:
-                    key = self._dispatch_key(dispatch)
-                    if key in self._dispatches:
-                        raise ValueError("Duplicate dispatch")
+                    key = self._admission_key(dispatch)
                 self._request_queue.put_nowait(request)
                 if dispatch is not None:
-                    self._dispatches[key] = request
+                    self._dispatches[key] = request.progress
         except queue.Full:
             return {
                 "success": False,
@@ -1628,16 +1669,48 @@ class FreecadMCPPlugin:
                 "execution_time_ms": 0,
             }
 
-        try:
-            result = self._wait_for_dispatch(request, timeout_ms)
-            if dispatch is not None and request.inspect_dispatch(False) == "cancelled":
-                return {**result, "error_type": "OperationCancelled"}
-            return result
-        finally:
-            if dispatch is not None:
-                with self._listener_lock:
-                    if self._dispatches.get(key) is request:
-                        del self._dispatches[key]
+        if dispatch is None or "queue_timeout_ms" not in dispatch:
+            return self._wait_for_dispatch(request, timeout_ms)
+        # The execution clock starts at the worker claim. Client-side waits
+        # may already have ended and never authorize another submission.
+        progress = request.progress
+        claimed = progress.started.wait(max(0.0, progress.deadline - time.monotonic()))
+        if not claimed:
+            progress.inspect(cancel=True)
+        if progress.started_at is None:
+            return self._cancelled_result()
+        elapsed = time.monotonic() - progress.started_at
+        return self._wait_for_dispatch(request, timeout_ms, elapsed)
+
+    @staticmethod
+    def _cancelled_result() -> dict[str, Any]:
+        """Return proof that the GUI worker never claimed the operation."""
+        return {
+            "success": False,
+            "error_type": "OperationCancelled",
+            "error_message": "Cancelled before dispatch",
+        }
+
+    def _admission_key(self, dispatch: dict[str, Any]) -> str:
+        """Prune bounded evidence under the listener lock, preserving live work."""
+        key = self._dispatch_key(dispatch)
+        now = time.monotonic()
+        for old, record in list(self._dispatches.items()):
+            if (
+                record.finished_at is not None
+                and now - record.finished_at >= _DISPATCH_RETENTION
+            ):
+                del self._dispatches[old]
+        if key in self._dispatches:
+            raise ValueError("Duplicate dispatch")
+        if len(self._dispatches) >= _DISPATCH_LIMIT:
+            for old, record in self._dispatches.items():
+                if record.completed.is_set():
+                    del self._dispatches[old]
+                    break
+            else:
+                raise queue.Full
+        return key
 
     def _dispatch_key(self, dispatch: Any) -> str:
         """Require this generation and a private key distinct from the public ID."""
@@ -1651,24 +1724,29 @@ class FreecadMCPPlugin:
             raise ValueError("Invalid or stale dispatch")
         return dispatch["key"]
 
-    def _inspect_dispatch(self, dispatch: dict[str, str], cancel: bool) -> str:
+    def _inspect_dispatch(self, dispatch: dict[str, Any], cancel: bool) -> str:
         """Inspect or withdraw only an unclaimed dispatch on this bridge."""
         with self._listener_lock:
             key = self._dispatch_key(dispatch)
-            request = self._dispatches.get(key)
-            if request is not None:
-                return request.inspect_dispatch(cancel is True)
-            broker = self._review_broker
-        if broker is not None:
-            return broker.inspect_dispatch(key, cancel is True)
-        return "unknown"
+            record = self._dispatches.get(key)
+            if record is None:
+                return "unknown"
+            if (
+                record.finished_at is not None
+                and time.monotonic() - record.finished_at >= _DISPATCH_RETENTION
+            ):
+                del self._dispatches[key]
+                return "unknown"
+            return record.inspect(cancel is True)
 
     @staticmethod
     def _wait_for_dispatch(
-        request: ExecutionRequest, timeout_ms: int
+        request: ExecutionRequest, timeout_ms: int, elapsed: float = 0.0
     ) -> dict[str, Any]:
         """Wait for an ordinary reply without holding the listener lock."""
-        if request.completed.wait(timeout=timeout_ms / 1000):
+        if request.completed.wait(timeout=max(0.0, timeout_ms / 1000 - elapsed)):
+            if request.result is None and request.progress.inspect() == "cancelled":
+                return FreecadMCPPlugin._cancelled_result()
             return request.result or {
                 "success": False,
                 "error_type": "InternalError",
@@ -2170,7 +2248,7 @@ class FreecadMCPPlugin:
         reply = {"jsonrpc": "2.0", "id": request_id}
         try:
             dispatch = params["dispatch"]
-            key = self._dispatch_key(dispatch)
+            self._dispatch_key(dispatch)
             if method == "inspect_dispatch":
                 result: Any = self._inspect_dispatch(dispatch, params["cancel"])
             elif method == "execute_tracked":
@@ -2181,15 +2259,25 @@ class FreecadMCPPlugin:
                     dispatch,
                 )
             else:
-                broker = self._review_broker
-                if owner is None or broker is None:
-                    raise ValueError("Review unavailable")
-                result = {
-                    "scheduled": broker.commit(
-                        owner, params["review_id"], dispatch_key=key
+                with self._listener_lock:
+                    broker = self._review_broker
+                    if owner is None or broker is None:
+                        raise ValueError("Review unavailable")
+                    key = self._admission_key(dispatch)
+                    progress = Dispatch(
+                        _validate_execution_timeout_ms(
+                            dispatch.get(
+                                "queue_timeout_ms", DEFAULT_EXECUTION_TIMEOUT_MS
+                            )
+                        )
                     )
-                }
-        except (KeyError, TypeError, ValueError, RuntimeError):
+                    scheduled = broker.commit(
+                        owner, params["review_id"], dispatch=progress
+                    )
+                    if scheduled:
+                        self._dispatches[key] = progress
+                    result = {"scheduled": scheduled}
+        except (KeyError, TypeError, ValueError, RuntimeError, queue.Full):
             return {
                 **reply,
                 "error": {"code": -32602, "message": "Invalid or unavailable dispatch"},
@@ -2790,6 +2878,7 @@ class FreecadMCPPlugin:
         return {
             "pong": True,
             "operation_tracking": True,
+            "operation_recovery": True,
             "timestamp": time.time(),
             "freecad_version": self._version,
             "gui_available": self._gui_available,
@@ -2810,7 +2899,7 @@ class FreecadMCPPlugin:
         return {"instance_id": self._instance_id}
 
     def _execute_tracked(
-        self, code: str, timeout_ms: int, dispatch: dict[str, str]
+        self, code: str, timeout_ms: int, dispatch: dict[str, Any]
     ) -> dict[str, Any]:
         """Reject missing or stale generation information before queueing XML-RPC."""
         self._dispatch_key(dispatch)

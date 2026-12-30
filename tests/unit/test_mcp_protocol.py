@@ -319,8 +319,22 @@ async def test_http_operation_ownership() -> None:
                         ).is_error
                         key = secrets.token_hex(32)
                         http.headers["X-FreeCAD-Operation-Key"] = key
+                        params = {"tool_name": "get_freecad_version"}
+                        for invalid in (
+                            {"queue_timeout_ms": 999},
+                            {"wait_timeout_ms": 600001},
+                        ):
+                            denied = await session.call_tool(
+                                "prepare_operation", {**params, **invalid}
+                            )
+                            assert denied.is_error
                         reserve = await session.call_tool(
-                            "prepare_operation", {"tool_name": "get_freecad_version"}
+                            "prepare_operation",
+                            {
+                                **params,
+                                "queue_timeout_ms": 1000,
+                                "wait_timeout_ms": 600000,
+                            },
                         )
                         assert not reserve.is_error, reserve
                         op = reserve.structured_content["operation_id"]

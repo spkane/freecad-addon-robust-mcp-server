@@ -11,6 +11,9 @@ _OPERATIONS = """When tracking is available, call `prepare_operation(tool_name=.
 before a change. Submit the tool once with the returned `operation_id` in
 `tools/call` metadata `_meta["freecad-mcp.org/operationId"]`. Normal approvals
 still apply. Use `get_operation_status(operation_id=...)` from the same caller.
+After a timeout, poll the original ID without resubmitting. A late
+`dispatch_state` describes one dispatch. Check the overall `state` and
+inspect the document if it remains unknown.
 Only the first queued dispatch can be cancelled with `cancel_operation`.
 Require `cancelled` as confirmation. Inspect the document before retrying
 an unknown or expired operation."""

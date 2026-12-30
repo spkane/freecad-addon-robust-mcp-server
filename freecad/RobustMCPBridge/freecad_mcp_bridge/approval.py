@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from .file_review import FileReviewSnapshot
+    from .server import Dispatch
 
 
 class ApprovalState(str, Enum):
@@ -115,7 +116,6 @@ class ApprovalRequest:
         self._state = ApprovalState.PENDING
         self._lock = threading.Lock()
         self._decision_event = threading.Event()
-        self.dispatch_key: str | None = None
 
     @property
     def request_id(self) -> str:
@@ -503,6 +503,7 @@ class LeasedReviewBroker:
         self._entries: dict[str, tuple[str, ApprovalRequest]] = {}
         self._committed: set[str] = set()
         self._running: set[str] = set()
+        self._tracked: dict[str, Dispatch] = {}
         self._results: dict[str, tuple[float, dict[str, object]]] = {}
         self._terminal: dict[str, tuple[str, ApprovalState, float]] = {}
         self._lock = threading.Lock()
@@ -547,6 +548,7 @@ class LeasedReviewBroker:
                     self._release(request.payload)
                 del self._entries[request_id]
                 self._committed.discard(request_id)
+                self._withdraw(request_id)
                 self._results.pop(request_id, None)
 
     def begin(self, principal: str, payload: ApprovalPayload, timeout: float) -> str:
@@ -595,35 +597,14 @@ class LeasedReviewBroker:
                 return ApprovalState.COMPLETED
             return entry[1].state
 
-    def inspect_dispatch(self, key: str, cancel: bool) -> str:
-        """Allow queue cancellation without exposing a ticket, decision or result."""
-        with self._lock:
-            for ticket in self._committed:
-                request = self._entries[ticket][1]
-                if request.dispatch_key != key:
-                    continue
-                if ticket in self._running:
-                    return "running"
-                if (
-                    ticket in self._results
-                    or request.state is not ApprovalState.APPROVED
-                ):
-                    return "unknown"
-                if cancel and self._coordinator.cancel(request):
-                    self._results[ticket] = (
-                        time.monotonic() + 60,
-                        {
-                            "success": False,
-                            "error_type": "OperationCancelled",
-                            "error_message": "Cancelled before dispatch",
-                        },
-                    )
-                    return "cancelled"
-                return "queued" if not cancel else "unknown"
-            return "unknown"
+    def _withdraw(self, request_id: str) -> None:
+        """Keep only the progress record when a running owner disconnects."""
+        record = self._tracked.get(request_id)
+        if record is not None and record.inspect(cancel=True) != "running":
+            del self._tracked[request_id]
 
     def commit(
-        self, principal: str, request_id: str, *, dispatch_key: str | None = None
+        self, principal: str, request_id: str, *, dispatch: Dispatch | None = None
     ) -> bool:
         """Schedule exactly one approved request owned by this identity."""
         if type(principal) is not str or type(request_id) is not str:
@@ -642,7 +623,8 @@ class LeasedReviewBroker:
                 return False
             scheduled = self._coordinator.wait_and_schedule(request)
             if scheduled:
-                request.dispatch_key = dispatch_key
+                if dispatch is not None:
+                    self._tracked[request_id] = dispatch
                 self._committed.add(request_id)
             else:
                 if self._release is not None:
@@ -662,6 +644,7 @@ class LeasedReviewBroker:
                 return False
             del self._entries[request_id]
             self._committed.discard(request_id)
+            self._withdraw(request_id)
             if self._release is not None:
                 self._release(entry[1].payload)
             return self._coordinator.cancel(entry[1])
@@ -679,6 +662,7 @@ class LeasedReviewBroker:
                         self._release(request.payload)
                     del self._entries[request_id]
                     self._committed.discard(request_id)
+                    self._withdraw(request_id)
                     self._running.discard(request_id)
                     self._results.pop(request_id, None)
 
@@ -693,17 +677,37 @@ class LeasedReviewBroker:
             request_id, payload = item
             if request_id not in self._committed or request_id not in self._entries:
                 return None
+            record = self._tracked.get(request_id)
+            if record is not None and not record.start():
+                self._record_cancellation(request_id)
+                return None
             self._running.add(request_id)
             return request_id, payload
 
     def finish(self, request_id: str, result: dict[str, object]) -> bool:
         """Store one completed result for its owner for a bounded time."""
         with self._lock:
+            record = self._tracked.get(request_id)
+            if record is not None and record.inspect() == "running":
+                del self._tracked[request_id]
+                record.finish(result)
             if self._closed or request_id not in self._running:
                 return False
             self._running.remove(request_id)
             self._results[request_id] = (time.monotonic() + 60, copy.deepcopy(result))
             return True
+
+    def _record_cancellation(self, request_id: str) -> None:
+        """Publish a pre-claim cancellation only to the original review owner."""
+        self._tracked.pop(request_id, None)
+        self._results[request_id] = (
+            time.monotonic() + 60,
+            {
+                "success": False,
+                "error_type": "OperationCancelled",
+                "error_message": "Cancelled before dispatch",
+            },
+        )
 
     def result(self, principal: str, request_id: str) -> dict[str, object] | None:
         """Read a completed result only for its authenticated owner."""
@@ -711,8 +715,14 @@ class LeasedReviewBroker:
             return None
         with self._lock:
             entry = self._entries.get(request_id)
+            if self._closed or entry is None or entry[0] != principal:
+                return None
+            record = self._tracked.get(request_id)
+            if record is not None and record.inspect() == "cancelled":
+                self._coordinator.cancel(entry[1])
+                self._record_cancellation(request_id)
             item = self._results.get(request_id)
-            if self._closed or entry is None or entry[0] != principal or item is None:
+            if item is None:
                 return None
             if time.monotonic() >= item[0]:
                 self._expire_locked()
@@ -729,6 +739,8 @@ class LeasedReviewBroker:
             self._entries.clear()
             self._terminal.clear()
             self._committed.clear()
+            for request_id in list(self._tracked):
+                self._withdraw(request_id)
             self._running.clear()
             self._results.clear()
             self._coordinator.close()

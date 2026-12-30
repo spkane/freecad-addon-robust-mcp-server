@@ -155,3 +155,91 @@ async def test_cancel_confirmation_survives_lost_reply(late_confirmation: bool) 
         assert op.dispatch is None and op.state == "cancelled"
     finally:
         current_operation.reset(token)
+
+
+@pytest.mark.parametrize(
+    ("tool", "count", "live", "expected"),
+    [
+        ("create_document", 1, "succeeded", "succeeded"),
+        ("edit_object", 1, "failed", "failed"),
+        ("save_document", 1, "succeeded", "unknown"),
+        ("close_document", 1, "succeeded", "unknown"),
+        ("cam_create_job", 1, "succeeded", "unknown"),
+        ("cam_add_tool_controller", 1, "succeeded", "unknown"),
+        ("create_document", 2, "cancelled", "unknown"),
+    ],
+)
+async def test_late_evidence_is_caller_bound(
+    tool: str, count: int, live: str, expected: str
+) -> None:
+    """Only an authorized caller can reconcile, and no probe may replay a call."""
+    bridge = SimpleNamespace(
+        get_status=AsyncMock(
+            return_value=SimpleNamespace(
+                connected=True,
+                health={"instance_id": "one", "operation_tracking": True},
+            )
+        ),
+        inspect_dispatch=AsyncMock(side_effect=[TimeoutError(), live]),
+    )
+    ledger = operations.Operations(AsyncMock(return_value=bridge))
+    op = ledger.reserve(b"owner", "one", tool)
+    for _ in range(count):
+        op.begin_dispatch()
+    op.finish("unknown")
+    token = operations._owner.set(b"foreign")
+    try:
+        assert (await ledger.lookup(op.operation_id))["state"] == "unknown"
+        bridge.inspect_dispatch.assert_not_called()
+        operations._owner.set(b"owner")
+        assert (await ledger.lookup(op.operation_id))["state"] == "unknown"
+        assert op.recovery
+        result = await ledger.lookup(op.operation_id, cancel=True)
+        assert result["state"] == expected and result["dispatch_state"] == live
+        assert await ledger.lookup(op.operation_id) == result
+        assert bridge.inspect_dispatch.await_count == 2
+        assert bridge.inspect_dispatch.await_args.args[1] is (count == 1)
+        assert op.recovery is None
+    finally:
+        operations._owner.reset(token)
+
+
+@pytest.mark.parametrize("live", ["queued", "running"])
+async def test_active_recovery_renews_retention(
+    monkeypatch: pytest.MonkeyPatch, live: str
+) -> None:
+    """Keep proof across the original expiry and reject capacity eviction."""
+    monkeypatch.setattr(operations, "_CAPACITY", 1)
+    bridge = SimpleNamespace(
+        inspect_dispatch=AsyncMock(side_effect=[live, "succeeded"])
+    )
+    ledger = operations.Operations(AsyncMock(return_value=bridge))
+    op = ledger.reserve(b"owner", "one", "undo")
+    op.begin_dispatch()
+    op.finish("unknown")
+    op.updated -= 299
+    assert (await ledger.inspect(op))["state"] == live
+    op.updated -= 2
+    with pytest.raises(ToolFailure, match="capacity"):
+        ledger.reserve(b"owner", "one", "redo")
+    assert (await ledger.inspect(op))["state"] == "succeeded"
+    assert op.recovery is None
+
+
+async def test_expired_recovery_forgets_key() -> None:
+    """An old or evicted dispatch must never appear successful."""
+    bridge = SimpleNamespace(
+        inspect_dispatch=AsyncMock(side_effect=["running", "unknown"])
+    )
+    ledger = operations.Operations(AsyncMock(return_value=bridge))
+    op = ledger.reserve(b"owner", "one", "undo")
+    op.begin_dispatch()
+    op.finish("unknown")
+    assert (await ledger.inspect(op))["state"] == "running"
+    op.updated -= 299
+    assert (await ledger.inspect(op))["state"] == "unknown"
+    op.updated -= 2
+    ledger._prune()
+    assert (await ledger.inspect(op))["state"] == "expired"
+    assert op.recovery is None
+    assert bridge.inspect_dispatch.await_count == 2
