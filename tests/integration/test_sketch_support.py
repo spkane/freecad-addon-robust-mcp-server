@@ -36,6 +36,10 @@ first = d.addObject("PartDesign::Body", "First")
 first.newObject("PartDesign::Plane", "Foreign")
 curved = first.newObject("PartDesign::Feature", "Cylinder")
 curved.Shape = Part.makeCylinder(3, 5)
+converted = d.addObject("PartDesign::Body", "Converted")
+spline = converted.newObject("PartDesign::Feature", "SplineSolid")
+spline.Shape = Part.makeBox(4,5,6).toNurbs()
+assert isinstance(spline.Shape.Faces[5].Surface, Part.BSplineSurface)
 b = d.addObject("PartDesign::Body", "Target")
 V = FreeCAD.Vector
 b.Placement = FreeCAD.Placement(V(10,20,30), FreeCAD.Rotation(V(0,0,1),90))
@@ -97,15 +101,20 @@ _result_ = [sk.MapMode, [link[0].Name for link in links if link[0]]]
         assert face["attached_to"]["sub_element"] == "Face1"
         assert face["origin"] == pytest.approx([10, 23, 30])
         assert face["normal"] == pytest.approx([0, -1, 0])
-        standalone = await create(plane="XZ_Plane", doc_name=name)
+        converted = await create("Converted", "Face6", doc_name=name)
+        assert converted["attached_to"]["name"] == "SplineSolid"
+        assert converted["origin"] == pytest.approx([0, 0, 6])
+        assert converted["normal"] == pytest.approx([0, 0, 1])
+        standalone = await create(plane="XZ", doc_name=name)
         assert standalone["attached_to"] is None
         assert standalone["normal"] == pytest.approx([0, -1, 0])
         snapshot = f"_result_ = [o.Name for o in FreeCAD.getDocument({name!r}).Objects]"
         before = await bridge.execute_python(snapshot)
+        with pytest.raises(ToolFailure, match="planar face"):
+            await create("First", "Face1", doc_name=name)
         with pytest.raises(ToolFailure, match="ambiguous"):
             await create("Target", "Shared plane", doc_name=name)
         for body, ref in [
-            ("First", "Face1"),
             ("Target", "Foreign"),
             ("Target", "BaseSolid"),
             ("Target", "Face999"),

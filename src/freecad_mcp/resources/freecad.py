@@ -346,7 +346,7 @@ def register_resources(mcp: Any, get_bridge: Any) -> None:
                     "pattern": """For parametric modeling (recommended for most parts):
 1. Create a PartDesign::Body - this is the container for all features
 2. Create sketches INSIDE the body using body.newObject() not doc.addObject()
-3. Attach sketches to planes (XY_Plane, XZ_Plane, YZ_Plane) or existing faces
+3. Attach sketches to body origin planes, datum planes or planar tip faces
 4. Use Pad/Pocket/Revolution to create features from sketches
 5. Features must be inside a body - standalone features won't work
 

@@ -4,7 +4,6 @@ from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 
 _ATTACHMENT = r"""
 import re
-import Part
 
 _V = FreeCAD.Vector
 _z = _V(0, 0, 1)
@@ -39,9 +38,11 @@ def _face(body, ref):
     if not 0 <= index < len(faces):
         raise ValueError("Face not found on body tip: " + ref)
     face = faces[index]
-    if not isinstance(face.Surface, Part.Plane):
+    # A planar face may have a B-spline surface after import or conversion.
+    if face.findPlane() is None:
         raise ValueError("Sketch support must be a planar face: " + ref)
-    normal = face.normalAt(0, 0)
+    u0, u1, v0, v1 = face.ParameterRange
+    normal = face.normalAt((u0 + u1) / 2, (v0 + v1) / 2)
     # FlatFace projects the feature origin onto the supporting plane.
     base = tip.Placement.Base
     point = base + normal * normal.dot(face.CenterOfMass - base)

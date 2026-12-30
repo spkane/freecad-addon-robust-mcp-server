@@ -222,7 +222,7 @@ Or read the full `freecad://best-practices` resource for comprehensive documenta
 ## Critical Rules
 1. **Always create a Body first** - PartDesign features MUST be inside a Body
 2. **Use body.newObject()** - Don't use doc.addObject() for PartDesign objects
-3. **Attach sketches to planes** - XY_Plane, XZ_Plane, YZ_Plane, or existing faces
+3. **Attach sketches to planes** - use an origin role, datum plane or planar tip face
 
 ## Correct Workflow
 ```
@@ -258,7 +258,7 @@ Use constraints to fully define sketches:
 
 ## Common Mistakes
 - Creating sketch without a body (will fail on pad)
-- Using wrong plane name (must be exact: "XY_Plane" not "XY")
+- Guessing numbered plane names. Both create_sketch and create_datum_plane accept XY, XZ and YZ as aliases for XY_Plane, XZ_Plane and YZ_Plane.
 - Not closing sketch contour (pad requires closed profile)
 - Not constraining sketches (use get_sketch_info to check degrees of freedom)""",
             "sketching": f"""# Sketch Creation Guidance

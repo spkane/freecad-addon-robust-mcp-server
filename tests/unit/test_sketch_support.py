@@ -1,6 +1,5 @@
 """Run the generated attachment program with post-creation FreeCAD failures."""
 
-import sys
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -25,9 +24,8 @@ from freecad_mcp.tools._sketch import build_attachment_code
         "legacy",
     ],
 )
-def test_attachment_verification(monkeypatch: pytest.MonkeyPatch, fault: str) -> None:
+def test_attachment_verification(fault: str) -> None:
     """Only verified sketches commit. Never close a replacement transaction."""
-    monkeypatch.setitem(sys.modules, "Part", MagicMock())
     app = MagicMock()
     doc = app.ActiveDocument
     app.listDocuments.return_value = {"Doc": doc}
