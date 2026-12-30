@@ -126,6 +126,11 @@ class ApprovalRequest:
         """Return the immutable payload displayed for review."""
         return self._payload
 
+    @property
+    def awaiting_decision(self) -> bool:
+        """Sample pending review without waiting on GUI claim validators."""
+        return not self._decision_event.is_set() and time.monotonic() < self._deadline
+
     def _expire_locked(self) -> None:
         if self._state in (
             ApprovalState.PENDING,
@@ -501,6 +506,17 @@ class LeasedReviewBroker:
         self._terminal: dict[str, tuple[str, ApprovalState, float]] = {}
         self._lock = threading.Lock()
         self._closed = False
+
+    def pending_review(self) -> bool | None:
+        """Return unknown while a GUI claim or broker update owns the index."""
+        if not self._lock.acquire(blocking=False):
+            return None
+        try:
+            return any(
+                request.awaiting_decision for _, request in self._entries.values()
+            )
+        finally:
+            self._lock.release()
 
     def _expire_locked(self) -> None:
         now = time.monotonic()

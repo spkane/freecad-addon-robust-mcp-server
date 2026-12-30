@@ -45,6 +45,7 @@ from freecad_mcp.bridge.console import (
     build_console_output_code,
     console_output_from_result,
 )
+from freecad_mcp.bridge.health import probe_status
 from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
 from freecad_mcp.bridge.screenshot import build_screenshot_code
@@ -347,7 +348,7 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
 
         try:
             await self._run_proxy_call(
-                lambda proxy: proxy.execute("_result_ = True"),
+                lambda proxy: proxy.ping(),
                 self._timeout,
             )
         except TimeoutError as e:
@@ -359,37 +360,23 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
 
         return (time.perf_counter() - start) * 1000
 
+    async def _probe_health(self, budget: float) -> Any:
+        """Keep status off the single-worker execution proxy and its transport."""
+        if self._client_id is None or self._signer is None:
+            raise ConnectionError("Missing pairing")
+        transport = AuthenticatedXmlRpcTransport(self._client_id, self._signer, budget)
+
+        def ping() -> Any:
+            with xmlrpc.client.ServerProxy(
+                self._server_url, transport=transport
+            ) as proxy:
+                return proxy.ping()
+
+        return await asyncio.to_thread(ping)
+
     async def get_status(self) -> ConnectionStatus:
-        """Get detailed connection status.
-
-        Returns:
-            ConnectionStatus with full status information.
-        """
-        if not self._connected or self._proxy is None:
-            return ConnectionStatus(
-                connected=False,
-                mode="xmlrpc",
-                error="Not connected",
-            )
-
-        try:
-            ping_ms = await self.ping()
-            version_info = await self.get_freecad_version()
-            gui_available = await self.is_gui_available()
-
-            return ConnectionStatus(
-                connected=True,
-                mode="xmlrpc",
-                freecad_version=version_info.get("version", "unknown"),
-                gui_available=gui_available,
-                last_ping_ms=ping_ms,
-            )
-        except Exception as e:
-            return ConnectionStatus(
-                connected=False,
-                mode="xmlrpc",
-                error=str(e),
-            )
+        """Probe the configured listener even if the ordinary stream went stale."""
+        return await probe_status("xmlrpc", self._probe_health, self._timeout)
 
     # =========================================================================
     # Code Execution

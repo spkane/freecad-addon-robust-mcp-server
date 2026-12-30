@@ -193,11 +193,20 @@ async def lifespan(_server: MCPServer[Any]) -> AsyncIterator[None]:
 
     # Log FreeCAD version
     try:
-        version = await _bridge.get_freecad_version()
+        if config.mode == FreecadMode.EMBEDDED:
+            version = await _bridge.get_freecad_version()
+        else:
+            status = await _bridge.get_status()
+            version = {
+                "version": status.freecad_version,
+                "gui_available": status.gui_available,
+            }
         logger.info(
             "FreeCAD %s (GUI: %s)",
             version.get("version", "unknown"),
-            "available" if version.get("gui_available") else "headless",
+            {True: "available", False: "headless"}.get(
+                version.get("gui_available"), "unknown"
+            ),
         )
     except Exception as e:
         logger.warning("Could not get FreeCAD version: %s", e)

@@ -118,7 +118,9 @@ def register_execution_tools(
                 - connected: Whether bridge is connected
                 - mode: Connection mode (embedded, xmlrpc, socket)
                 - freecad_version: FreeCAD version string
-                - gui_available: Whether GUI is available
+                - gui_available: GUI availability, null for a legacy ping
+                - health: Listener states, instance ID, queue depth, GUI tick age,
+                  elapsed work and pending review. Null on older bridges.
                 - last_ping_ms: Last ping latency in milliseconds
                 - error: Error message if not connected
         """
@@ -131,6 +133,7 @@ def register_execution_tools(
             "gui_available": status.gui_available,
             "last_ping_ms": status.last_ping_ms,
             "error": status.error,
+            "health": status.health,
         }
 
     @mcp.tool()
@@ -173,10 +176,9 @@ def register_execution_tools(
                     - connected: Whether bridge is connected to FreeCAD
                     - mode: Connection mode (embedded, xmlrpc, socket)
                     - version: FreeCAD version string
-                    - gui_available: Whether FreeCAD GUI is available (False in
-                        headless mode). Use this to skip GUI-only tests.
-                    - is_headless: Convenience boolean, True when GUI is NOT
-                        available (opposite of gui_available)
+                    - gui_available: True for GUI, False for headless, or null
+                        when a legacy bridge cannot report GUI availability.
+                    - is_headless: Inverse of gui_available, or null when unknown.
                 - env_vars: Selected environment variables for debugging:
                     - FREECAD_MODE: Connection mode
                     - FREECAD_SOCKET_HOST: Socket host
@@ -190,10 +192,10 @@ def register_execution_tools(
                 expected_id = "abc123..."  # Captured from server startup output
                 assert env["instance_id"] == expected_id
 
-            Skip GUI-only tests in headless mode::
+            Run GUI-only tests only with a confirmed GUI::
 
                 env = get_mcp_server_environment()
-                if env["freecad"]["is_headless"]:
+                if env["freecad"]["gui_available"] is not True:
                     pytest.skip("Test requires GUI mode")
         """
         # Get FreeCAD connection status
@@ -212,7 +214,9 @@ def register_execution_tools(
                 "mode": status.mode,
                 "version": status.freecad_version,
                 "gui_available": status.gui_available,
-                "is_headless": not status.gui_available,
+                "is_headless": None
+                if status.gui_available is None
+                else not status.gui_available,
             },
             "env_vars": {
                 "FREECAD_MODE": os.environ.get("FREECAD_MODE", ""),
