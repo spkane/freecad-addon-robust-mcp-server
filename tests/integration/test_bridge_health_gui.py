@@ -5,7 +5,7 @@ import json
 import os
 import sys
 from contextlib import AsyncExitStack
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 from uuid import uuid4
 
 import pytest
@@ -14,14 +14,20 @@ from mcp.client.stdio import stdio_client
 
 from freecad_mcp.bridge.xmlrpc import XmlRpcBridge
 from freecad_mcp.config import get_config
+from freecad_mcp.tools.operations import OPERATION_META
 from tests.integration.auth_support import integration_credentials
 from tests.integration.conftest import requires_gui
 from tests.integration.gui_probe import LOADED_BRIDGE
 
+if TYPE_CHECKING:
+    from mcp_types import RequestParamsMeta
+
 pytestmark = [pytest.mark.integration, pytest.mark.gui, requires_gui]
 
 
-async def _session(stack: AsyncExitStack, mode: str, port: int) -> ClientSession:
+async def _session(
+    stack: AsyncExitStack, mode: str, port: int, *, timeout_ms: int = 30000
+) -> ClientSession:
     """Start one real MCP process per transport, sharing the test pairing."""
     params = StdioServerParameters(
         command=sys.executable,
@@ -30,6 +36,7 @@ async def _session(stack: AsyncExitStack, mode: str, port: int) -> ClientSession
             **os.environ,
             "FREECAD_TRANSPORT": "stdio",
             "FREECAD_MODE": mode,
+            "FREECAD_TIMEOUT_MS": str(timeout_ms),
             "FREECAD_SOCKET_HOST": "127.0.0.1",
             f"FREECAD_{mode.upper()}_PORT": str(port),
             "FREECAD_ALLOW_UNSAFE_CODE": "true",
@@ -79,15 +86,90 @@ async def _blocked_gui(clients: list[ClientSession]) -> None:
     assert all(not call.result().is_error for call in calls)
 
 
+async def _operation(client: ClientSession, key: str, *, cancel: bool = False) -> str:
+    """Check one operation through its originating MCP channel."""
+    reply = await client.call_tool(
+        "cancel_operation" if cancel else "get_operation_status", {"operation_id": key}
+    )
+    assert not reply.is_error and reply.structured_content
+    return reply.structured_content["state"]
+
+
+async def _reserve(client: ClientSession, tool: str) -> str:
+    reply = await client.call_tool("prepare_operation", {"tool_name": tool})
+    assert not reply.is_error and reply.structured_content["state"] == "reserved"
+    return reply.structured_content["operation_id"]
+
+
+async def _cancel_queued(
+    control: XmlRpcBridge, name: str, busy: ClientSession, queued: ClientSession
+) -> None:
+    """Attempt a duplicate and withdraw a real mutation before Qt dispatch."""
+    document = "NeverCreated" + uuid4().hex
+    key = await _reserve(queued, "create_document")
+    running = await _reserve(busy, "get_freecad_version")
+    assert (
+        await control.execute_python(
+            f"p = getattr(FreeCAD, {name!r})\np._execute_code_sync = p.pause_once"
+        )
+    ).success
+    async with asyncio.TaskGroup() as tasks:
+        first = tasks.create_task(
+            busy.call_tool(
+                "get_freecad_version",
+                meta=cast("RequestParamsMeta", {OPERATION_META: running}),
+            )
+        )
+        async with asyncio.timeout(3):
+            while True:
+                if await _operation(busy, running) == "running":
+                    break
+                await asyncio.sleep(0.04)
+            while True:
+                if (await _status(busy))["work_elapsed_ms"] is not None:
+                    break
+                await asyncio.sleep(0.04)
+            mutation = tasks.create_task(
+                queued.call_tool(
+                    "create_document",
+                    {"name": document},
+                    meta=cast("RequestParamsMeta", {OPERATION_META: key}),
+                )
+            )
+            while True:
+                if await _operation(queued, key) == "queued":
+                    break
+                await asyncio.sleep(0.04)
+            assert await _operation(busy, running, cancel=True) == "running"
+            assert await _operation(busy, key, cancel=True) == "unknown"
+            duplicate = await queued.call_tool(
+                "create_document",
+                {"name": document},
+                meta=cast("RequestParamsMeta", {OPERATION_META: key}),
+            )
+            assert duplicate.is_error
+            assert await _operation(queued, key, cancel=True) == "cancelled"
+    assert not first.result().is_error and mutation.result().is_error
+    assert await _operation(queued, key) == "cancelled"
+    assert await _operation(busy, running) == "succeeded"
+    checked = await control.execute_python(
+        f"_result_ = {document!r} not in FreeCAD.listDocuments()"
+    )
+    assert checked.success and checked.result
+
+
 async def _pending_dialog(
     clients: list[ClientSession], control: XmlRpcBridge, name: str
 ) -> None:
     """Confirm a visible dialog through the control bridge, then deny only our probe."""
+    key = await _reserve(clients[0], "execute_python")
     dialog = f"dialog = getattr(FreeCAD, {name!r})._review_controller._dialog\n"
     async with asyncio.TaskGroup() as tasks:
         call = tasks.create_task(
             clients[0].call_tool(
-                "execute_python", {"code": "_result_ = 'private_probe'"}
+                "execute_python",
+                {"code": "_result_ = 'private_probe'"},
+                meta=cast("RequestParamsMeta", {OPERATION_META: key}),
             )
         )
         async with asyncio.timeout(6):
@@ -102,12 +184,14 @@ async def _pending_dialog(
         for snapshot in await asyncio.gather(*map(_status, clients)):
             assert snapshot["pending_review"] is True
             assert snapshot["work_elapsed_ms"] is None
+        assert await _operation(clients[0], key, cancel=True) == "awaiting_approval"
         assert not call.done()
         denied = await control.execute_python(dialog + "dialog.reject()")
         assert denied.success
     result = call.result().structured_content
     assert result and not result["success"] and "denied" in result["stderr"].lower()
     assert (await _status(clients[0]))["pending_review"] is False
+    assert await _operation(clients[0], key) == "denied"
 
 
 @pytest.mark.asyncio
@@ -130,6 +214,7 @@ def pause_once(*args, **kwargs):
     plugin._execute_code_sync = original
     time.sleep(3.5)
     return original(*args, **kwargs)
+plugin.pause_once = pause_once
 plugin._execute_code_sync = pause_once
 _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
              "xmlrpc":plugin._xmlrpc_server.server_address[1], "instance":plugin.instance_id}}
@@ -147,6 +232,58 @@ _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
                 ]
             await _blocked_gui(clients)
             await _pending_dialog(clients, control, name)
+            await _cancel_queued(control, name, clients[0], clients[1])
+            await _cancel_queued(control, name, clients[1], clients[0])
+            for mode in ("socket", "xmlrpc"):
+                async with AsyncExitStack() as short_stack:
+                    short = await _session(
+                        short_stack, mode, started.result[mode], timeout_ms=1000
+                    )
+                    key = await _reserve(short, "get_freecad_version")
+                    armed = await control.execute_python(
+                        f"p = getattr(FreeCAD, {name!r})\np._execute_code_sync = p.pause_once"
+                    )
+                    assert armed.success
+                    timed_out = await short.call_tool(
+                        "get_freecad_version",
+                        meta=cast("RequestParamsMeta", {OPERATION_META: key}),
+                    )
+                    assert timed_out.is_error
+                    assert await _operation(short, key) == "unknown"
+                    # Wait for the GUI thread before arming the next delay.
+                    assert (await control.execute_python("_result_ = True")).success
+            reservations = [
+                await _reserve(client, "create_document") for client in clients
+            ]
+            restart = await control.execute_python(f"""
+plugin = getattr(FreeCAD, {name!r})
+plugin._port = plugin._socket_server.sockets[0].getsockname()[1]
+plugin._xmlrpc_port = plugin._xmlrpc_server.server_address[1]
+plugin.stop()
+plugin.start()
+_result_ = plugin.instance_id
+""")
+            assert restart.success and restart.result != started.result["instance"]
+            for client, key in zip(clients, reservations, strict=True):
+                # Neither ordinary call gets an explicit probe or reservation.
+                document = "Rejected" + uuid4().hex
+                rejected = await client.call_tool("create_document", {"name": document})
+                assert rejected.is_error
+                assert not (await client.call_tool("get_freecad_version")).is_error
+                check = await control.execute_python(
+                    f"_result_ = {document!r} not in FreeCAD.listDocuments()"
+                )
+                assert check.success and check.result
+                assert (await _status(client))["instance_id"] == restart.result
+                assert await _operation(client, key) == "unknown"
+                stale = await client.call_tool(
+                    "create_document",
+                    {"name": "StaleReservation"},
+                    meta=cast("RequestParamsMeta", {OPERATION_META: key}),
+                )
+                assert stale.is_error
+                fresh = await _reserve(client, "create_document")
+                assert await _operation(client, fresh) == "reserved"
     finally:
         stopped = await control.execute_python(
             LOADED_BRIDGE

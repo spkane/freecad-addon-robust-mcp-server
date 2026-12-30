@@ -54,7 +54,7 @@ and upgrades. Update **both** components for the [0.8.2 fixes](CHANGELOG.md#082)
 
 ## Features
 
-The [tool reference](docs/guide/tools.md) lists **172 tools by default**
+The [tool reference](docs/guide/tools.md) lists **175 tools by default**
 and five optional tools. Availability depends on FreeCAD, the bridge mode
 and the server's configuration.
 

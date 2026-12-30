@@ -39,6 +39,7 @@ from freecad_mcp.bridge.console import (
 from freecad_mcp.bridge.health import probe_status
 from freecad_mcp.bridge.object_editing import build_object_edit_code
 from freecad_mcp.bridge.object_inspection import build_object_inspection_code
+from freecad_mcp.bridge.operations import current_operation, observe_execution
 from freecad_mcp.bridge.screenshot import build_screenshot_code
 from freecad_mcp.errors import BridgeFailure, BridgeStateError, failure_reason
 
@@ -125,6 +126,7 @@ class SocketBridge(FreecadBridge):
         self._signer = signer
         self._reader: asyncio.StreamReader | None = None
         self._writer: asyncio.StreamWriter | None = None
+        self.operation_instance: str | None = None
         self._connected = False
         self._lock = asyncio.Lock()
         self._reconnect_lock = asyncio.Lock()
@@ -506,20 +508,45 @@ class SocketBridge(FreecadBridge):
         await self._send_request("ping")
         return (time.perf_counter() - start) * 1000
 
-    async def _probe_health(self, budget: float) -> Any:
+    async def inspect_dispatch(self, dispatch: dict[str, str], cancel: bool) -> str:
+        """Check or cancel a queued dispatch without waiting for the ordinary call."""
+        return await self._probe_health(2.0, dispatch, cancel)
+
+    async def _probe_health(
+        self,
+        budget: float,
+        dispatch: dict[str, str] | None = None,
+        cancel: bool = False,
+    ) -> Any:
         """Use a short-lived stream so a probe cannot consume an execution reply."""
         reader, writer = await asyncio.open_connection(
             self._host, self._port, limit=MAX_SOCKET_RESPONSE_BYTES
         )
         try:
-            request = {"jsonrpc": "2.0", "id": str(uuid.uuid4()), "method": "ping"}
+            request: dict[str, Any] = {
+                "jsonrpc": "2.0",
+                "id": str(uuid.uuid4()),
+                "method": "ping",
+            }
+            if dispatch is not None:
+                request.update(
+                    method="inspect_dispatch",
+                    params={"dispatch": dispatch, "cancel": cancel},
+                )
             return await self._send_request_once(request, reader, writer, budget)
         finally:
             writer.close()
 
     async def get_status(self) -> ConnectionStatus:
         """Probe the configured listener even if the ordinary stream went stale."""
-        return await probe_status("socket", self._probe_health, self._timeout)
+        status = await probe_status("socket", self._probe_health, self._timeout)
+        if status.connected:
+            self.operation_instance = (
+                status.health["instance_id"]
+                if status.health and status.health.get("operation_tracking")
+                else None
+            )
+        return status
 
     # =========================================================================
     # Code Execution
@@ -592,9 +619,12 @@ class SocketBridge(FreecadBridge):
         from freecad_mcp.bridge.file_review import file_review_target
 
         target = file_review_target.set(None)
+        # Best-effort cleanup must survive denial and never change the outcome.
+        operation = current_operation.set(None)
         try:
             await self.execute_python(f"_robust_mcp_release_document({token!r})")
         finally:
+            current_operation.reset(operation)
             file_review_target.reset(target)
 
     async def execute_reviewed_file(
@@ -625,6 +655,7 @@ class SocketBridge(FreecadBridge):
             "review_begin_file", params, timeout_ms
         )
 
+    @observe_execution
     async def _execute_reviewed_request(  # noqa: PLR0912
         self, begin_method: str, params: dict[str, Any], timeout_ms: int | None
     ) -> ExecutionResult:
@@ -667,6 +698,9 @@ class SocketBridge(FreecadBridge):
                 review_id = response["review_id"]
                 if type(review_id) is not str or not 1 <= len(review_id) <= 64:
                     raise ValueError("Bridge returned an invalid review identifier")
+                op = current_operation.get()
+                if op is not None:
+                    op.state = "awaiting_approval"
                 while True:
                     response = await request("review_status", {"review_id": review_id})
                     state = response.get("state")
@@ -677,9 +711,20 @@ class SocketBridge(FreecadBridge):
                         raise ValueError(f"Local review ended: {state}")
                     await asyncio.sleep(REVIEW_POLL_INTERVAL_SECONDS)
 
-                # A lost commit response can mean the operation was scheduled.
+                commit_params: dict[str, Any] = {"review_id": review_id}
+                method = "review_commit"
+                if op is not None:
+                    method = "review_commit_tracked"
+                    commit_params["dispatch"] = op.begin_dispatch()
+                # Only definite pre-admission rejections are safe to classify.
                 committed = True
-                response = await request("review_commit", {"review_id": review_id})
+                try:
+                    response = await request(method, commit_params)
+                except JsonRpcError as exc:
+                    if op is not None and exc.code in (-32601, -32602):
+                        committed = False
+                        await self.get_status()
+                    raise
                 if response.get("scheduled") is not True:
                     committed = False
                     raise ValueError("Local review could not be committed")
@@ -754,6 +799,7 @@ class SocketBridge(FreecadBridge):
                 with contextlib.suppress(Exception):
                     await writer.wait_closed()
 
+    @observe_execution
     async def execute_python(  # noqa: PLR0911
         self,
         code: str,
@@ -799,9 +845,13 @@ class SocketBridge(FreecadBridge):
         start = time.perf_counter()
 
         try:
+            op = current_operation.get()
+            params: dict[str, Any] = {"code": code, "timeout_ms": effective_timeout_ms}
+            if op is not None:
+                params["dispatch"] = op.begin_dispatch()
             result = await self._send_request(
-                "execute",
-                {"code": code, "timeout_ms": effective_timeout_ms},
+                "execute_tracked" if op is not None else "execute",
+                params,
                 response_timeout=(
                     effective_timeout_ms / 1000 + EXECUTION_RESPONSE_GRACE_SECONDS
                 ),
@@ -851,6 +901,9 @@ class SocketBridge(FreecadBridge):
                 error_type=error_type,
             )
         except JsonRpcError as e:
+            if op is not None and e.code in (-32601, -32602):
+                # Refresh a stale generation for future calls. Never replay this one.
+                await self.get_status()
             elapsed = (time.perf_counter() - start) * 1000
             return ExecutionResult(
                 success=False,

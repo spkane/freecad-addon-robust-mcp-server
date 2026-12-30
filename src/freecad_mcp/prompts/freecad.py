@@ -7,6 +7,14 @@ See docs/guide/resources.md for names and arguments.
 
 from typing import Any
 
+_OPERATIONS = """When tracking is available, call `prepare_operation(tool_name=...)`
+before a change. Submit the tool once with the returned `operation_id` in
+`tools/call` metadata `_meta["freecad-mcp.org/operationId"]`. Normal approvals
+still apply. Use `get_operation_status(operation_id=...)` from the same caller.
+Only the first queued dispatch can be cancelled with `cancel_operation`.
+Require `cancelled` as confirmation. Inspect the document before retrying
+an unknown or expired operation."""
+
 _UNDO = """Check `get_undo_redo_status()` before using `undo()` or `redo()`.
 Finish open transactions in all documents before editing objects, building
 profiles, or calling `pad_sketch` or `pocket_sketch`. Check `committed` before
@@ -79,6 +87,9 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 
 ## Critical Rules
 
+### Tracking changes
+{_OPERATIONS}
+
 ### Transaction Support (Undo/Redo)
 {_UNDO}
 
@@ -110,6 +121,8 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 | Add sketch constraints | `constrain_horizontal`, `constrain_distance`, etc. |
 | Check for errors | `validate_object` or `validate_document` |
 | Debug issues | `get_console_output(lines=50)` |
+| Track a change | `prepare_operation` → submit once → `get_operation_status` |
+| Cancel queued work | `cancel_operation` |
 | Check undo history | `get_undo_redo_status()` |
 | Optional reviewed Python | `safe_execute(code="...", validate_after=True)` |
 
@@ -172,6 +185,8 @@ Or read the full `freecad://best-practices` resource for comprehensive documenta
 2. Check `gui_available` in that response before using view, selection or workbench tools.
 3. Use `get_active_document()` or create one with `create_document(name="MyPart")`.
 4. Use `get_freecad_version()` to check version compatibility.
+
+{_OPERATIONS}
 
 ## Key Principles
 - Check each new feature with `validate_object(object_name="Pad")`, using its actual name.

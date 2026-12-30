@@ -3,6 +3,7 @@
 import asyncio
 import importlib
 import os
+import secrets
 import socket
 import sys
 import tempfile
@@ -11,13 +12,18 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import httpx2
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
+
+from freecad_mcp.tools.operations import OPERATION_META
+
+if TYPE_CHECKING:
+    from mcp_types import RequestParamsMeta
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TEST_SERVER = PROJECT_ROOT / "tests" / "fixtures" / "authenticated_mcp_server.py"
@@ -59,7 +65,9 @@ def _fake_xmlrpc_server() -> Iterator[int]:
         xmlrpc_port=0,
         authenticator=auth_module.BridgeAuthenticator(verifier),
     )
-    plugin._execute_via_queue = lambda code, _timeout: _execute_freecad_code(code)
+    plugin._execute_via_queue = lambda code, _timeout, _dispatch=None: (
+        _execute_freecad_code(code)
+    )
     plugin._running = True
     thread = threading.Thread(target=plugin._run_xmlrpc_server, daemon=True)
     thread.start()
@@ -289,5 +297,57 @@ async def test_streamable_http_first_tool_call_completes() -> None:
                 tool.name == "get_freecad_version" for tool in tools_result.tools
             )
             assert call_result.is_error is False
+        finally:
+            await _stop_process(process)
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(20)
+async def test_http_operation_ownership() -> None:
+    """A shared HTTP API key and FreeCAD pairing grant no operation access."""
+    with _fake_xmlrpc_server() as port:
+        process, http_port = await _start_streamable_http_server(port)
+        try:
+            url = f"http://127.0.0.1:{http_port}/mcp"
+            headers = {"Authorization": f"Bearer {HTTP_TEST_KEY}"}
+            async with httpx2.AsyncClient(headers=headers) as http:
+                async with streamable_http_client(url, http_client=http) as streams:
+                    async with ClientSession(*streams[:2]) as session:
+                        await session.initialize()
+                        assert (
+                            await session.call_tool("get_operation_status")
+                        ).is_error
+                        key = secrets.token_hex(32)
+                        http.headers["X-FreeCAD-Operation-Key"] = key
+                        reserve = await session.call_tool(
+                            "prepare_operation", {"tool_name": "get_freecad_version"}
+                        )
+                        assert not reserve.is_error, reserve
+                        op = reserve.structured_content["operation_id"]
+                        meta = cast("RequestParamsMeta", {OPERATION_META: op})
+                        args = {"operation_id": op}
+                        http.headers["X-FreeCAD-Operation-Key"] = secrets.token_hex(32)
+                        for action in ("get_operation_status", "cancel_operation"):
+                            denied = await session.call_tool(action, args)
+                            assert denied.structured_content == {
+                                **args,
+                                "state": "unknown",
+                            }
+                        assert (
+                            await session.call_tool("get_freecad_version", meta=meta)
+                        ).is_error
+                        http.headers["X-FreeCAD-Operation-Key"] = key
+                        replies = await asyncio.gather(
+                            *(
+                                session.call_tool("get_freecad_version", meta=meta)
+                                for _ in range(2)
+                            )
+                        )
+                        assert sum(reply.is_error for reply in replies) == 1
+                        ok = next(reply for reply in replies if not reply.is_error)
+                        assert ok.meta and ok.meta[OPERATION_META] == op
+                        status = await session.call_tool("get_operation_status", args)
+                        assert status.structured_content["state"] == "succeeded"
+                        assert key not in repr(status)
         finally:
             await _stop_process(process)

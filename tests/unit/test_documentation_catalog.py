@@ -48,6 +48,11 @@ async def test_tool_catalog(optional: bool) -> None:
     assert isinstance(content, TextResourceContents)
     capabilities = json.loads(content.text)
     rows = catalog_rows("tools.md")
+    guide = (GUIDES / "tools.md").read_text(encoding="utf-8")
+    label = "with unsafe tools" if optional else "tools by default"
+    assert f"**{len(tools)} {label}" in guide
+    if not optional:
+        assert f"| **{len(tools)}** |" in guide
     assert {tool.name for tool in tools} == {
         name
         for name, (_, flags, _) in rows.items()

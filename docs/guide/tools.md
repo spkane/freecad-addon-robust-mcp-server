@@ -7,14 +7,14 @@ instructions, see [resources and prompts](resources.md).
 
 ## Tool categories
 
-The server registers **172 tools by default** and **177 with unsafe tools
+The server registers **175 tools by default** and **180 with unsafe tools
 enabled**. A client can query `tools/list` for the exact schema of the
 running installation. Availability also depends on the connected workbench,
 FreeCAD version and session type.
 
 | Category                                            | Default | Additional | Use                                            |
 | --------------------------------------------------- | ------: | ---------: | ---------------------------------------------- |
-| [Execution tools](#execution-tools)                 | 5       | 1          | Check runtime, view logs and run Python        |
+| [Execution tools](#execution-tools)                 | 8       | 1          | Check runtime, view logs and run Python        |
 | [Document tools](#document-tools)                   | 8       | 0          | Open, save and recompute                       |
 | [Object tools](#object-tools)                       | 13      | 0          | Inspect, edit, transform and select            |
 | [Primitive tools](#primitive-tools)                 | 12      | 0          | Create solids, faces and curves                |
@@ -30,7 +30,7 @@ FreeCAD version and session type.
 | [CAM tools](#cam-tools)                             | 23      | 0          | Build, inspect, simulate and post-process jobs |
 | [Macro tools](#macro-tools)                         | 3       | 3          | Inspect, create and review macros              |
 | [Utility tools](#utility-tools)                     | 5       | 0          | Inspect undo history and use the parts library |
-| **Total**                                           | **172** | **5**      |                                                |
+| **Total**                                           | **175** | **5**      |                                                |
 
 ### Reading the tables
 
@@ -59,6 +59,9 @@ FreeCAD version and session type.
 | Tool                         | Arguments                              | Flags    | Purpose                                                                        |
 | ---------------------------- | -------------------------------------- | -------- | ------------------------------------------------------------------------------ |
 | `get_freecad_version`        | —                                      | —        | Get FreeCAD version and build information.                                     |
+| `prepare_operation`          | `tool_name: string`                    | —        | Reserve an operation ID before submission.                                     |
+| `get_operation_status`       | `operation_id?: string`                | —        | Inspect one operation or the ten most recent operations.                       |
+| `cancel_operation`           | `operation_id: string`                 | —        | Cancel queued work before execution starts.                                    |
 | `get_connection_status`      | —                                      | —        | Check connection, mode, version, GUI, latency and [health](#bridge-health).    |
 | `get_mcp_server_environment` | —                                      | —        | Identify the server process, OS, Python, environment and connection.           |
 | `get_console_output`         | `lines: integer=100`                   | —        | Read the latest lines, oldest first.                                           |
@@ -81,6 +84,53 @@ and `stderr`. The per-call timeout accepts 1,000–600,000 ms. When omitted,
 ```json
 {"code": "import Part\nbox = Part.makeBox(10, 20, 30)\n_result_ = {'volume': box.Volume}"}
 ```
+
+### Operation identity and outcome
+
+With an updated socket or XML-RPC workbench, reserve an ID **before**
+submitting a change if you need to monitor it while the call is in flight.
+
+1. Call `prepare_operation` with `{"tool_name":"create_document"}`.
+1. Use the returned `operation_id` once in the MCP `tools/call` parameters.
+   Keep it outside the tool arguments.
+
+   ```json
+   {
+     "name": "create_document",
+     "arguments": {"name": "Fixture"},
+     "_meta": {"freecad-mcp.org/operationId": "<operation_id>"}
+   }
+   ```
+
+1. Call `get_operation_status` with that ID, or omit it for the ten most
+   recent operations on this bridge for the same caller. A duplicate
+   submission or a different tool name fails before execution. Normal
+   tool validation, permission checks and local review still apply.
+
+After tracking is negotiated, ordinary tool calls also receive an ID in
+result `_meta` under the same key. Health, environment and operation controls
+are excluded. Older workbenches and embedded mode can still run ordinary
+calls. Require a successful reservation when tracking is essential.
+
+A stdio process serves one caller. Over HTTP send the same private
+`X-FreeCAD-Operation-Key` on every request, generated separately for each
+caller with `secrets.token_hex(32)`. Protect it like a password and redact
+it from logs. Sharing it shares operation access. The HTTP API key and
+FreeCAD pairing alone grant no lookup rights. Ordinary HTTP calls without
+a valid operation key run without tracking.
+
+- `reserved` means unused. `awaiting_approval` requires a local decision.
+- `cancel_operation` can cancel only a `queued` first dispatch. Only
+  `cancelled` confirms cancellation. A call already `running`, including a
+  multi-step tool past its first dispatch, cannot be interrupted.
+- `succeeded`, `failed` and `denied` summarize the tool outcome. Failure
+  does not guarantee rollback. No output or review tickets are replayed.
+- Reservations and final outcomes expire after five minutes. An `expired`
+  marker lasts up to five more minutes. The server holds up to 512 entries
+  in memory and can evict completed records earlier under pressure.
+- `unknown` includes foreign IDs, restarts, lost replies and unavailable
+  evidence. Inspect the document before retrying. A new ID can repeat a
+  change that already took effect.
 
 ### Bridge health
 

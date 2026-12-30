@@ -450,6 +450,19 @@ class ExecutionRequest:
             self._state = "completed"
             self.completed.set()
 
+    def inspect_dispatch(self, cancel: bool) -> str:
+        """Race cancellation against start under the same lock as the GUI."""
+        with self._state_lock:
+            if cancel and self._state == "queued":
+                self._state = "cancelled"
+                self.result = {
+                    "success": False,
+                    "error_type": "OperationCancelled",
+                    "error_message": "Cancelled before dispatch",
+                }
+                self.completed.set()
+            return self._state
+
     def mark_timed_out(self) -> str:
         """Cancel queued work or report that running work cannot be interrupted.
 
@@ -511,6 +524,7 @@ class FreecadMCPPlugin:
         self._xmlrpc_thread: threading.Thread | None = None
         self._running = False
         self._listener_lock = threading.Lock()
+        self._dispatches: dict[str, ExecutionRequest] = {}
         self._listener_ready = {
             name: threading.Event() for name in ("socket", "xmlrpc")
         }
@@ -746,6 +760,7 @@ class FreecadMCPPlugin:
     def _reset_health(self) -> None:
         """Start a fresh generation and read host metadata on the startup thread."""
         self._instance_id = str(uuid.uuid4())
+        self._dispatches.clear()
         self._last_gui_tick = self._work_started = None
         self._headless = False
         self._gui_available = _freecad_gui_up()
@@ -1570,11 +1585,13 @@ class FreecadMCPPlugin:
         self,
         code: str,
         timeout_ms: int = DEFAULT_EXECUTION_TIMEOUT_MS,
+        dispatch: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         """Execute code via the queue system for thread safety.
 
         Args:
             code: Python code to execute.
+            dispatch: Optional generation and private per-dispatch capability.
             timeout_ms: Execution timeout in milliseconds.
 
         Returns:
@@ -1596,7 +1613,13 @@ class FreecadMCPPlugin:
             with self._listener_lock:
                 if not self._running:
                     return self._stopped_result()
+                if dispatch is not None:
+                    key = self._dispatch_key(dispatch)
+                    if key in self._dispatches:
+                        raise ValueError("Duplicate dispatch")
                 self._request_queue.put_nowait(request)
+                if dispatch is not None:
+                    self._dispatches[key] = request
         except queue.Full:
             return {
                 "success": False,
@@ -1605,7 +1628,46 @@ class FreecadMCPPlugin:
                 "execution_time_ms": 0,
             }
 
-        # Wait for completion
+        try:
+            result = self._wait_for_dispatch(request, timeout_ms)
+            if dispatch is not None and request.inspect_dispatch(False) == "cancelled":
+                return {**result, "error_type": "OperationCancelled"}
+            return result
+        finally:
+            if dispatch is not None:
+                with self._listener_lock:
+                    if self._dispatches.get(key) is request:
+                        del self._dispatches[key]
+
+    def _dispatch_key(self, dispatch: Any) -> str:
+        """Require this generation and a private key distinct from the public ID."""
+        if (
+            not isinstance(dispatch, dict)
+            or dispatch.get("instance_id") != self._instance_id
+            or type(dispatch.get("key")) is not str
+            or len(dispatch["key"]) != 64
+            or any(ch not in "0123456789abcdef" for ch in dispatch["key"])
+        ):
+            raise ValueError("Invalid or stale dispatch")
+        return dispatch["key"]
+
+    def _inspect_dispatch(self, dispatch: dict[str, str], cancel: bool) -> str:
+        """Inspect or withdraw only an unclaimed dispatch on this bridge."""
+        with self._listener_lock:
+            key = self._dispatch_key(dispatch)
+            request = self._dispatches.get(key)
+            if request is not None:
+                return request.inspect_dispatch(cancel is True)
+            broker = self._review_broker
+        if broker is not None:
+            return broker.inspect_dispatch(key, cancel is True)
+        return "unknown"
+
+    @staticmethod
+    def _wait_for_dispatch(
+        request: ExecutionRequest, timeout_ms: int
+    ) -> dict[str, Any]:
+        """Wait for an ordinary reply without holding the listener lock."""
         if request.completed.wait(timeout=timeout_ms / 1000):
             return request.result or {
                 "success": False,
@@ -1935,6 +1997,7 @@ class FreecadMCPPlugin:
                     "review_begin_file",
                     "review_status",
                     "review_commit",
+                    "review_commit_tracked",
                     "review_cancel",
                     "review_result",
                     "capture_review_document",
@@ -2066,6 +2129,11 @@ class FreecadMCPPlugin:
                 "result": {"instance_id": self._instance_id},
             }
 
+        if method in ("execute_tracked", "inspect_dispatch", "review_commit_tracked"):
+            return await self._dispatch_rpc(
+                request_id, method, params, authenticated_client
+            )
+
         # Handle execute via queue
         if method == "execute":
             code = params.get("code", "")
@@ -2094,6 +2162,39 @@ class FreecadMCPPlugin:
                 "data": f"Unknown method: {method}",
             },
         }
+
+    async def _dispatch_rpc(
+        self, request_id: Any, method: str, params: dict[str, Any], owner: str | None
+    ) -> dict[str, Any]:
+        """Use distinct methods so older workbenches cannot ignore tracking."""
+        reply = {"jsonrpc": "2.0", "id": request_id}
+        try:
+            dispatch = params["dispatch"]
+            key = self._dispatch_key(dispatch)
+            if method == "inspect_dispatch":
+                result: Any = self._inspect_dispatch(dispatch, params["cancel"])
+            elif method == "execute_tracked":
+                result = await asyncio.to_thread(
+                    self._execute_via_queue,
+                    params["code"],
+                    params["timeout_ms"],
+                    dispatch,
+                )
+            else:
+                broker = self._review_broker
+                if owner is None or broker is None:
+                    raise ValueError("Review unavailable")
+                result = {
+                    "scheduled": broker.commit(
+                        owner, params["review_id"], dispatch_key=key
+                    )
+                }
+        except (KeyError, TypeError, ValueError, RuntimeError):
+            return {
+                **reply,
+                "error": {"code": -32602, "message": "Invalid or unavailable dispatch"},
+            }
+        return {**reply, "result": result}
 
     async def _review_begin_file(  # noqa: PLR0912
         self,
@@ -2644,6 +2745,14 @@ class FreecadMCPPlugin:
             self._xmlrpc_server.timeout = 0.5
             # Register methods (xmlrpc stubs are overly restrictive).
             self._xmlrpc_server.register_function(self._xmlrpc_execute, "execute")  # type: ignore[arg-type]
+            self._xmlrpc_server.register_function(
+                self._execute_tracked,  # type: ignore[arg-type]
+                "execute_tracked",
+            )
+            self._xmlrpc_server.register_function(
+                self._inspect_dispatch,  # type: ignore[arg-type]
+                "inspect_dispatch",
+            )
             self._xmlrpc_server.register_function(self._health_ping, "ping")  # type: ignore[arg-type]
             self._xmlrpc_server.register_function(
                 self._xmlrpc_get_instance_id, "get_instance_id"
@@ -2680,6 +2789,7 @@ class FreecadMCPPlugin:
         broker = self._review_broker
         return {
             "pong": True,
+            "operation_tracking": True,
             "timestamp": time.time(),
             "freecad_version": self._version,
             "gui_available": self._gui_available,
@@ -2698,6 +2808,13 @@ class FreecadMCPPlugin:
             Dictionary containing the unique instance ID for this bridge.
         """
         return {"instance_id": self._instance_id}
+
+    def _execute_tracked(
+        self, code: str, timeout_ms: int, dispatch: dict[str, str]
+    ) -> dict[str, Any]:
+        """Reject missing or stale generation information before queueing XML-RPC."""
+        self._dispatch_key(dispatch)
+        return self._execute_via_queue(code, timeout_ms, dispatch)
 
     def _xmlrpc_execute(
         self,
