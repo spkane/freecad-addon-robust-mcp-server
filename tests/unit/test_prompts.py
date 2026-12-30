@@ -326,5 +326,6 @@ class TestFreecadPrompts:
         assert "export_3mf" in export
         assert "output.3mf" in export
         assert "headless" in export
+        assert "size_bytes" in export and "object_count" in export
         assert "export_step" not in await register_prompts["export_guide"]("unknown")
         assert "import_step" not in await register_prompts["import_guide"]("unknown")

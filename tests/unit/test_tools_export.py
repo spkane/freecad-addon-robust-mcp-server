@@ -51,6 +51,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/output.step",
+                    "size_bytes": "123",
                     "object_count": 2,
                 },
                 stdout="",
@@ -78,6 +79,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/output.step",
+                    "size_bytes": "123",
                     "object_count": 5,
                 },
                 stdout="",
@@ -101,6 +103,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/output.stl",
+                    "size_bytes": "123",
                     "object_count": 1,
                 },
                 stdout="",
@@ -125,6 +128,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/fine.stl",
+                    "size_bytes": "123",
                     "object_count": 1,
                 },
                 stdout="",
@@ -148,6 +152,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/output.3mf",
+                    "size_bytes": "123",
                     "object_count": 1,
                 },
                 stdout="",
@@ -171,6 +176,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/output.obj",
+                    "size_bytes": "123",
                     "object_count": 1,
                 },
                 stdout="",
@@ -194,6 +200,7 @@ class TestExportTools:
                 result={
                     "success": True,
                     "path": "/tmp/output.iges",
+                    "size_bytes": "123",
                     "object_count": 1,
                 },
                 stdout="",

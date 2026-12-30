@@ -4,6 +4,7 @@ This module provides tools for exporting FreeCAD documents and objects
 to various file formats: STEP, STL, 3MF, OBJ, IGES, and FreeCAD native.
 """
 
+import math
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -11,38 +12,127 @@ from freecad_mcp.bridge.file_review import file_review_new_document
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
 
+_EXPORT = r"""
+import os
+import stat
+import tempfile
+import Part
 
-def _build_object_selection_code(object_names: list[str] | None) -> str:
-    """Generate Python code for GUI-aware object selection.
+def _destination():
+    # Resolve in FreeCAD, including symlinks before '..', as in file review.
+    path = os.path.realpath(_path)
+    parent = os.stat(os.path.dirname(path))
+    requested_parent = os.path.dirname(_path) or "."
+    if not os.path.isdir(requested_parent):
+        raise ValueError("Export directory does not exist")
+    try:
+        info = os.stat(_path)
+    except FileNotFoundError:
+        if os.path.lexists(_path):
+            raise ValueError("Dangling export target")
+        identity = None
+    else:
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError("Export requires a regular file")
+        if not info.st_mode & 0o222 or not os.access(_path, os.W_OK):
+            raise PermissionError("Export destination is not writable")
+        identity = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    return path, parent.st_dev, parent.st_ino, identity
 
-    This helper eliminates code duplication across export functions by
-    generating the common object selection logic that handles both GUI
-    and headless modes appropriately.
+def _select():
+    if _names is None:
+        selected = [o for o in doc.Objects if hasattr(o, "Shape")
+                    and o.TypeId not in ("App::Line", "App::Plane", "App::Point")
+                    and (not FreeCAD.GuiUp or (o.ViewObject and o.ViewObject.Visibility))]
+    else:
+        selected = []
+        for name in dict.fromkeys(_names):
+            obj = doc.getObject(name)
+            if obj is None or not hasattr(obj, "Shape"):
+                raise ValueError("No exportable shape for " + repr(name))
+            selected.append(obj)
+    children = {child.Name for body in selected if body.TypeId == "PartDesign::Body"
+                for child in body.Group}
+    objects = [o for o in selected if o.Name not in children]
+    if not objects:
+        raise ValueError("No exportable objects found")
+    for obj in objects:
+        shape = obj.Shape
+        if ({"Invalid", "Error", "Touched"} & set(obj.State) or shape.isNull()
+                or not shape.isValid() or not (shape.Vertexes or shape.Edges or shape.Faces)):
+            raise ValueError("Empty or invalid export geometry: " + obj.Name)
+    return objects
 
-    Args:
-        object_names: Optional list of specific object names to select.
+def _write(objects, path):
+    if _format in ("step", "iges"):
+        shapes = [o.Shape for o in objects]
+        shape = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
+        if _format == "step":
+            return shape.exportStep(path)
+        return shape.exportIges(path)
+    import Mesh
+    import MeshPart
+    combined = Mesh.Mesh()
+    for obj in objects:
+        mesh = MeshPart.meshFromShape(obj.Shape, LinearDeflection=_tolerance)
+        if not mesh.CountFacets:
+            raise ValueError("No mesh facets for " + obj.Name)
+        combined.addMesh(mesh)
+    return combined.write(path)
 
-    Returns:
-        Python code string for object selection logic.
-    """
-    return f"""
-# Get objects to export
-if {object_names!r} is not None:
-    objects = [doc.getObject(n) for n in {object_names!r}]
-elif FreeCAD.GuiUp:
-    # GUI mode: export visible objects with shapes
-    objects = [
-        obj for obj in doc.Objects
-        if hasattr(obj, 'Shape') and obj.ViewObject and obj.ViewObject.Visibility
-    ]
-else:
-    # Headless mode: export all objects with shapes
-    objects = [obj for obj in doc.Objects if hasattr(obj, 'Shape')]
-objects = [obj for obj in objects if obj is not None and hasattr(obj, 'Shape')]
-
-if not objects:
-    raise ValueError("No exportable objects found")
+if os.path.basename(_path) in ("", ".", ".."):
+    raise ValueError("Expected a file name")
+target = _destination()
+if doc is None:
+    raise ValueError("No document found")
+if doc.recompute() is False:
+    raise ValueError("Export recompute failed")
+objects = _select()
+fd, staged = tempfile.mkstemp(dir=os.path.dirname(target[0]), prefix=".mcp-", suffix="." + _format)
+try:
+    os.close(fd)
+    if _write(objects, staged) is False:
+        raise ValueError("Export writer reported failure")
+    info = os.lstat(staged)
+    if not stat.S_ISREG(info.st_mode) or not info.st_size:
+        raise ValueError("No fresh export data")
+    if _destination() != target:
+        raise ValueError("Export destination changed during export")
+    os.replace(staged, target[0])
+except BaseException:
+    try:
+        os.unlink(staged)
+    except FileNotFoundError:
+        pass
+    raise
+# Both transports enforce the XML-RPC signed 32-bit integer limit.
+_result_ = {"success": True, "object_count": len(objects), "size_bytes": str(info.st_size)}
 """
+
+
+def _export_code(
+    fmt: str,
+    file_path: str,
+    object_names: list[str] | None,
+    doc_name: str | None,
+    tolerance: float = 0.1,
+) -> str:
+    """Build one reviewed FreeCAD operation for selection, writing and publication."""
+    if not file_path:
+        raise ToolFailure("Expected an export path")
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        raise ToolFailure("Mesh tolerance must be finite and positive")
+    return (
+        f"_format = {fmt!r}\n_path = {file_path!r}\n_names = {object_names!r}\n"
+        f"_tolerance = {tolerance!r}\n"
+        f"doc = FreeCAD.ActiveDocument if {doc_name!r} is None "
+        f"else FreeCAD.getDocument({doc_name!r})\n" + _EXPORT
+    )
+
+
+def _export_result(payload: dict[str, Any], path: str) -> dict[str, Any]:
+    """Restore the requested path and exact integer byte count on the MCP side."""
+    return {**payload, "path": path, "size_bytes": int(payload["size_bytes"])}
 
 
 def register_export_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
@@ -66,7 +156,7 @@ def register_export_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
 
         Args:
             file_path: Path for the output .step file.
-            object_names: List of object names to export. Exports all visible if None.
+            object_names: List of object names to export. A selected Body includes its result once.
             doc_name: Document to export from. Uses active document if None.
 
         Returns:
@@ -74,33 +164,14 @@ def register_export_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
                 - success: Whether export was successful
                 - path: Path to exported file
                 - object_count: Number of objects exported
+                - size_bytes: Verified output size in bytes
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Part
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-{_build_object_selection_code(object_names)}
-# Combine shapes
-if len(objects) == 1:
-    shape = objects[0].Shape
-else:
-    shape = Part.makeCompound([obj.Shape for obj in objects])
-
-shape.exportStep({file_path!r})
-
-_result_ = {{
-    "success": True,
-    "path": {file_path!r},
-    "object_count": len(objects),
-}}
-"""
+        code = _export_code("step", file_path, object_names, doc_name)
         result = await bridge.execute_python(code)
         if result.success:
-            return result.result
+            return _export_result(result.result, file_path)
         raise ToolFailure(failure_reason(result, "STEP export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
@@ -117,7 +188,7 @@ _result_ = {{
 
         Args:
             file_path: Path for the output .stl file.
-            object_names: List of object names to export. Exports all visible if None.
+            object_names: List of object names to export. A selected Body includes its result once.
             doc_name: Document to export from. Uses active document if None.
             mesh_tolerance: Mesh approximation tolerance. Lower = finer mesh.
 
@@ -126,43 +197,14 @@ _result_ = {{
                 - success: Whether export was successful
                 - path: Path to exported file
                 - object_count: Number of objects exported
+                - size_bytes: Verified output size in bytes
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Mesh
-import MeshPart
-import Part
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-{_build_object_selection_code(object_names)}
-# Create mesh from shapes using MeshPart (more reliable than manual tessellation)
-meshes = []
-for obj in objects:
-    mesh = MeshPart.meshFromShape(obj.Shape, LinearDeflection={mesh_tolerance})
-    meshes.append(mesh)
-
-# Combine meshes
-if len(meshes) == 1:
-    final_mesh = meshes[0]
-else:
-    final_mesh = Mesh.Mesh()
-    for m in meshes:
-        final_mesh.addMesh(m)
-
-final_mesh.write({file_path!r})
-
-_result_ = {{
-    "success": True,
-    "path": {file_path!r},
-    "object_count": len(objects),
-}}
-"""
+        code = _export_code("stl", file_path, object_names, doc_name, mesh_tolerance)
         result = await bridge.execute_python(code)
         if result.success:
-            return result.result
+            return _export_result(result.result, file_path)
         raise ToolFailure(failure_reason(result, "STL export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
@@ -180,7 +222,7 @@ _result_ = {{
 
         Args:
             file_path: Path for the output .3mf file.
-            object_names: List of object names to export. Exports all visible if None.
+            object_names: List of object names to export. A selected Body includes its result once.
             doc_name: Document to export from. Uses active document if None.
             mesh_tolerance: Mesh approximation tolerance. Lower = finer mesh.
 
@@ -189,44 +231,14 @@ _result_ = {{
                 - success: Whether export was successful
                 - path: Path to exported file
                 - object_count: Number of objects exported
+                - size_bytes: Verified output size in bytes
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Mesh
-import MeshPart
-import Part
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-{_build_object_selection_code(object_names)}
-# Create mesh from shapes using MeshPart (more reliable than manual tessellation)
-meshes = []
-for obj in objects:
-    mesh = MeshPart.meshFromShape(obj.Shape, LinearDeflection={mesh_tolerance})
-    meshes.append(mesh)
-
-# Combine meshes
-if len(meshes) == 1:
-    final_mesh = meshes[0]
-else:
-    final_mesh = Mesh.Mesh()
-    for m in meshes:
-        final_mesh.addMesh(m)
-
-# Export to 3MF format
-final_mesh.write({file_path!r})
-
-_result_ = {{
-    "success": True,
-    "path": {file_path!r},
-    "object_count": len(objects),
-}}
-"""
+        code = _export_code("3mf", file_path, object_names, doc_name, mesh_tolerance)
         result = await bridge.execute_python(code)
         if result.success:
-            return result.result
+            return _export_result(result.result, file_path)
         raise ToolFailure(failure_reason(result, "3MF export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
@@ -243,7 +255,7 @@ _result_ = {{
 
         Args:
             file_path: Path for the output .obj file.
-            object_names: List of object names to export. Exports all visible if None.
+            object_names: List of object names to export. A selected Body includes its result once.
             doc_name: Document to export from. Uses active document if None.
             mesh_tolerance: Mesh approximation tolerance. Lower = finer mesh.
 
@@ -252,42 +264,14 @@ _result_ = {{
                 - success: Whether export was successful
                 - path: Path to exported file
                 - object_count: Number of objects exported
+                - size_bytes: Verified output size in bytes
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Mesh
-import MeshPart
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-{_build_object_selection_code(object_names)}
-# Create mesh from shapes using MeshPart (more reliable than manual tessellation)
-meshes = []
-for obj in objects:
-    mesh = MeshPart.meshFromShape(obj.Shape, LinearDeflection={mesh_tolerance})
-    meshes.append(mesh)
-
-# Combine meshes
-if len(meshes) == 1:
-    final_mesh = meshes[0]
-else:
-    final_mesh = Mesh.Mesh()
-    for m in meshes:
-        final_mesh.addMesh(m)
-
-final_mesh.write({file_path!r})
-
-_result_ = {{
-    "success": True,
-    "path": {file_path!r},
-    "object_count": len(objects),
-}}
-"""
+        code = _export_code("obj", file_path, object_names, doc_name, mesh_tolerance)
         result = await bridge.execute_python(code)
         if result.success:
-            return result.result
+            return _export_result(result.result, file_path)
         raise ToolFailure(failure_reason(result, "OBJ export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge)
@@ -303,7 +287,7 @@ _result_ = {{
 
         Args:
             file_path: Path for the output .iges file.
-            object_names: List of object names to export. Exports all visible if None.
+            object_names: List of object names to export. A selected Body includes its result once.
             doc_name: Document to export from. Uses active document if None.
 
         Returns:
@@ -311,33 +295,14 @@ _result_ = {{
                 - success: Whether export was successful
                 - path: Path to exported file
                 - object_count: Number of objects exported
+                - size_bytes: Verified output size in bytes
         """
         bridge = await get_bridge()
 
-        code = f"""
-import Part
-
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-{_build_object_selection_code(object_names)}
-# Combine shapes
-if len(objects) == 1:
-    shape = objects[0].Shape
-else:
-    shape = Part.makeCompound([obj.Shape for obj in objects])
-
-shape.exportIges({file_path!r})
-
-_result_ = {{
-    "success": True,
-    "path": {file_path!r},
-    "object_count": len(objects),
-}}
-"""
+        code = _export_code("iges", file_path, object_names, doc_name)
         result = await bridge.execute_python(code)
         if result.success:
-            return result.result
+            return _export_result(result.result, file_path)
         raise ToolFailure(failure_reason(result, "IGES export failed"))
 
     @file_tool(mcp, get_bridge=get_bridge, allow_new_document=True)

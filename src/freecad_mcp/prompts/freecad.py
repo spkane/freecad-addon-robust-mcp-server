@@ -384,7 +384,8 @@ If boolean fails:
 ## Export Tips
 - Specify `object_names` list to export specific objects
 - By default, GUI sessions export visible objects with shapes and headless
-  sessions export all objects with shapes. Select the final body explicitly.
+  sessions include hidden shapes. A selected Body takes precedence over its children.
+- Check `object_count` and `size_bytes`. Verify geometry in the target application.
 - Use an absolute `file_path`. {_FILE_REVIEW}
 
 ## Import Formats
@@ -784,7 +785,8 @@ boolean_operation(
 {_FILE_REVIEW}
 
 Select the final body explicitly. Without `object_names`, the GUI exports
-visible objects with shapes and headless sessions export all objects with shapes.
+visible shapes and headless sessions include hidden shapes. A selected Body
+takes precedence over its children. The destination directory must exist.
 
 Use the `{info["tool"]}` tool with parameters:
 - {info["params"]}
@@ -804,8 +806,7 @@ Use the `{info["tool"]}` tool with parameters:
 4. In GUI sessions use `fit_all` and `get_screenshot_image` for a visual check.
 
 ## Post-Export
-- Verify the exported file exists
-- Check file size is reasonable
+- Check `path`, `object_count` and `size_bytes` after atomic replacement
 - Test import in target application if possible
 """
 
