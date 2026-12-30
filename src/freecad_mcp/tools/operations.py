@@ -111,7 +111,8 @@ class Operations:
                 live = "unknown"
             if live == "cancelled":
                 op.outcome = "cancelled"
-                state = "cancelled"
+                op.finish("cancelled")
+                state = op.state
             elif op.dispatch is not dispatch:
                 state = op.state
             elif live in ("queued", "running"):

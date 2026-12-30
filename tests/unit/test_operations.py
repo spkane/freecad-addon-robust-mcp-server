@@ -124,3 +124,34 @@ async def test_late_stop_preserves_partial_progress(stopped: str) -> None:
         assert changes == ["saved"] and op.state == "unknown"
     finally:
         current_operation.reset(token)
+
+
+@pytest.mark.parametrize("late_confirmation", [True, False])
+async def test_cancel_confirmation_survives_lost_reply(late_confirmation: bool) -> None:
+    """Cancellation proof wins regardless of the order of the two replies."""
+    op = Operation(b"owner", "one", "create_document")
+    token = current_operation.set(op)
+
+    async def confirm(dispatch: dict[str, str], cancel: bool) -> str:
+        assert cancel and dispatch is op.dispatch
+        if late_confirmation:
+            op.finish("unknown")
+        return "cancelled"
+
+    ledger = operations.Operations(
+        AsyncMock(return_value=SimpleNamespace(inspect_dispatch=confirm))
+    )
+
+    @observe_execution
+    async def execute() -> ExecutionResult:
+        op.begin_dispatch()
+        assert (await ledger.inspect(op, True))["state"] == "cancelled"
+        return ExecutionResult(False, None, "", "", 0, "ConnectionError")
+
+    try:
+        await execute()
+        assert (await ledger.inspect(op))["state"] == "cancelled"
+        op.finish("failed")
+        assert op.dispatch is None and op.state == "cancelled"
+    finally:
+        current_operation.reset(token)

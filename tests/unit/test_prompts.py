@@ -64,6 +64,11 @@ class TestFreecadPrompts:
         assert "Session Checklist" in result or "Session Initialized" in result
         assert "Critical Rules" in result
         assert "Quick Reference" in result
+        for guidance in (result, await register_prompts["freecad_guidance"]()):
+            assert "prepare_operation" in guidance
+            assert "freecad-mcp.org/operationId" in guidance
+            assert "get_operation_status" in guidance
+            assert "cancel_operation" in guidance
 
     @pytest.mark.asyncio
     async def test_freecad_startup_contains_validation_guidance(

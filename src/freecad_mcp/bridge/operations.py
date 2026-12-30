@@ -58,7 +58,7 @@ def observe_execution(
     async def observed(*args: _P.args, **kwargs: _P.kwargs) -> ExecutionResult:
         op = current_operation.get()
         result = await execute(*args, **kwargs)
-        if op is not None:
+        if op is not None and op.outcome != "cancelled":
             op.dispatch = None
             op.state = "running"
             if not result.success:

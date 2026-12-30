@@ -6,6 +6,7 @@ from unittest import mock
 
 import pytest
 
+from freecad_mcp.bridge.operations import Operation, current_operation
 from freecad_mcp.bridge.socket import JsonRpcError, RequestNotSentError, SocketBridge
 
 
@@ -958,3 +959,38 @@ class TestSocketBridgeScreenshotCodegen:
             await bridge.get_screenshot(view_angle=ViewAngle.TOP)
 
         compile(captured["code"], "<mcp>", "exec")
+
+
+@pytest.mark.parametrize("code", [-32601, -32602])
+@pytest.mark.parametrize("reviewed", [True, False])
+async def test_refresh_rejected_dispatch_without_replay(
+    code: int, reviewed: bool
+) -> None:
+    """Only a later request can use the refreshed generation or legacy mode."""
+    bridge = SocketBridge()
+    bridge.operation_instance = "old"
+    writer = mock.Mock()
+    writer.wait_closed = mock.AsyncMock()
+    replies = [{"review_id": "one"}, {"state": "approved"}] if reviewed else []
+    send = mock.AsyncMock(side_effect=[*replies, JsonRpcError(code, "rejected")])
+    token = current_operation.set(Operation(b"caller", "old", "execute_python"))
+    try:
+        with (
+            mock.patch("asyncio.open_connection", return_value=(mock.Mock(), writer)),
+            mock.patch.object(
+                bridge, "_send_request_once" if reviewed else "_send_request", new=send
+            ),
+            mock.patch.object(bridge, "get_status") as refresh,
+        ):
+            if reviewed:
+                result = await bridge.execute_reviewed_python("pass")
+                assert result.error_type == "ReviewUnavailable"
+                assert send.await_args is not None
+                assert send.await_args.args[0]["method"] == "review_commit_tracked"
+            else:
+                result = await bridge.execute_python("pass")
+                assert result.error_type == "JsonRpcError"
+            assert send.await_count == len(replies) + 1
+            refresh.assert_awaited_once_with()
+    finally:
+        current_operation.reset(token)

@@ -711,15 +711,20 @@ class SocketBridge(FreecadBridge):
                         raise ValueError(f"Local review ended: {state}")
                     await asyncio.sleep(REVIEW_POLL_INTERVAL_SECONDS)
 
-                # A lost commit response can mean the operation was scheduled.
-                committed = True
+                commit_params: dict[str, Any] = {"review_id": review_id}
+                method = "review_commit"
                 if op is not None:
-                    response = await request(
-                        "review_commit_tracked",
-                        {"review_id": review_id, "dispatch": op.begin_dispatch()},
-                    )
-                else:
-                    response = await request("review_commit", {"review_id": review_id})
+                    method = "review_commit_tracked"
+                    commit_params["dispatch"] = op.begin_dispatch()
+                # Only definite pre-admission rejections are safe to classify.
+                committed = True
+                try:
+                    response = await request(method, commit_params)
+                except JsonRpcError as exc:
+                    if op is not None and exc.code in (-32601, -32602):
+                        committed = False
+                        await self.get_status()
+                    raise
                 if response.get("scheduled") is not True:
                     committed = False
                     raise ValueError("Local review could not be committed")
@@ -896,7 +901,7 @@ class SocketBridge(FreecadBridge):
                 error_type=error_type,
             )
         except JsonRpcError as e:
-            if op is not None and e.code == -32602:
+            if op is not None and e.code in (-32601, -32602):
                 # Refresh a stale generation for future calls. Never replay this one.
                 await self.get_status()
             elapsed = (time.perf_counter() - start) * 1000
