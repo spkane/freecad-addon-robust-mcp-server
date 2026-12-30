@@ -494,6 +494,15 @@ class TestFreecadResources:
         assert "execution" in data["tools"]
         assert "documents" in data["tools"]
 
+        sheets = {
+            tool["name"]: tool["description"]
+            for tool in data["tools"]["spreadsheet"]["tools"]
+        }
+        for action in ("set_cell", "get_cell", "clear_cell"):
+            assert "address or" in sheets["spreadsheet_" + action]
+        for action in ("set_cell", "get_cell", "get_cell_range"):
+            assert "value and unit" in sheets["spreadsheet_" + action]
+
         # Should have resources section - list of dicts with uri/description
         assert "resources" in data
         assert any("capabilities" in r.get("uri", "") for r in data["resources"])

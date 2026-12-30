@@ -188,6 +188,22 @@ class TestSpreadsheetTools:
         sheet.Document.abortTransaction.assert_called_once()
         sheet.Document.commitTransaction.assert_not_called()
 
+    @pytest.mark.parametrize("address", ["$A$1", "$A1", "A$1", "A01"])
+    async def test_alias_reverse_lookup_uses_canonical_address(
+        self, register_tools: RegisteredTools, sheet: MagicMock, address: str
+    ) -> None:
+        """FreeCAD maps equivalent references back to the canonical address."""
+        sheet.getAlias.return_value = "BoxLength"
+        sheet.getCellFromAlias.return_value = "A1"
+        assign = register_tools["spreadsheet_set_alias"]
+        result = await assign("Params", address, "BoxLength")
+        assert result["success"] and result["cell"] == address
+        sheet.Document.commitTransaction.assert_called_once()
+        sheet.getCellFromAlias.return_value = "B1"
+        with pytest.raises(ValueError, match="verify spreadsheet alias"):
+            await assign("Params", address, "BoxLength")
+        sheet.Document.abortTransaction.assert_called_once()
+
     async def test_numeric_cell_results(
         self, register_tools: RegisteredTools, sheet: MagicMock
     ) -> None:

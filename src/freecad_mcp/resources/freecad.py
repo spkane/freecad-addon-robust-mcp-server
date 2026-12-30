@@ -1156,27 +1156,27 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "spreadsheet_set_cell",
-                            "description": "Set cell value (number, string, or formula)",
+                            "description": "Write by address or alias and return the computed scalar or quantity (value and unit)",
                             "key_params": ["spreadsheet_name", "cell", "value"],
                         },
                         {
                             "name": "spreadsheet_get_cell",
-                            "description": "Get cell value and computed result",
+                            "description": "Read by address or alias. Returns stored content, alias and computed scalar or quantity (value and unit)",
                             "key_params": ["spreadsheet_name", "cell"],
                         },
                         {
                             "name": "spreadsheet_set_alias",
-                            "description": "Set alias for parametric references",
+                            "description": "Assign an alias to a cell address and verify both lookups",
                             "key_params": ["spreadsheet_name", "cell", "alias"],
                         },
                         {
                             "name": "spreadsheet_get_aliases",
-                            "description": "Get all aliases in a spreadsheet",
+                            "description": "Map aliases to used cell addresses. Lookup errors fail the call",
                             "key_params": ["spreadsheet_name"],
                         },
                         {
                             "name": "spreadsheet_clear_cell",
-                            "description": "Clear a cell and its alias",
+                            "description": "Clear content and alias by address or existing alias",
                             "key_params": ["spreadsheet_name", "cell"],
                         },
                         {
@@ -1191,7 +1191,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "spreadsheet_get_cell_range",
-                            "description": "Get values from a range of cells",
+                            "description": "Read computed scalars and quantities (value and unit) by address. Blank cells return null",
                             "key_params": [
                                 "spreadsheet_name",
                                 "start_cell",

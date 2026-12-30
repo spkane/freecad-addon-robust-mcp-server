@@ -96,6 +96,14 @@ class TestFreecadPrompts:
         assert "pad_sketch" in result or "pad" in result.lower()
         assert "`committed`" in result and "missed Pocket is rolled back" in result
 
+    async def test_startup_spreadsheet_guidance(
+        self, register_prompts: dict[str, Callable[..., Any]]
+    ) -> None:
+        """Clients should retain both parts of a computed quantity."""
+        result = await register_prompts["freecad_startup"]()
+        assert "spreadsheet_get_aliases" in result and "spreadsheet_get_cell" in result
+        assert "`computed`" in result and "`value` and `unit`" in result
+
     @pytest.mark.asyncio
     async def test_freecad_startup_mentions_gui_headless(
         self, register_prompts: dict[str, Callable[..., Any]]

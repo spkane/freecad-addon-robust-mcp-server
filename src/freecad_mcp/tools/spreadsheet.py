@@ -304,8 +304,18 @@ _result_ = {{
         code = f"""
 {_sheet_code(spreadsheet_name, doc_name)}
 {TRANSACTION_PROGRAM}
+import re
+
 cell = {cell!r}
 alias = {alias!r}
+# Reverse lookup drops absolute reference markers and leading row zeros.
+def canonical(address):
+    match = re.fullmatch(r"[$]?([A-Z]+)[$]?([0-9]+)", address or "")
+    if not match:
+        raise ValueError("Invalid cell address: " + repr(address))
+    return match[1] + str(int(match[2]))
+
+expected = canonical(cell)
 if not alias.isidentifier():
     raise ValueError("Invalid alias: " + repr(alias) + ". Must be a valid Python identifier.")
 with _transaction(doc, "Set Cell Alias") as check_owner:
@@ -313,7 +323,7 @@ with _transaction(doc, "Set Cell Alias") as check_owner:
     check_owner()
     doc.recompute()
     check_owner()
-    if sheet.getAlias(cell) != alias or sheet.getCellFromAlias(alias) != cell:
+    if sheet.getAlias(cell) != alias or canonical(sheet.getCellFromAlias(alias)) != expected:
         raise ValueError("Could not verify spreadsheet alias: " + repr(alias))
     _result_ = {{"success": True, "cell": cell, "alias": alias}}
 """

@@ -54,7 +54,7 @@ async def test_spreadsheet_round_trip(
         angle = {"value": 12.5, "unit": "deg"}
         double = {"value": 50.0, "unit": "mm"}
         assert (await write(sheet, "A1", "25 mm", doc))["computed"] == length
-        await alias(sheet, "A1", "BoxLength", doc)
+        await alias(sheet, "$A$1", "BoxLength", doc)
         assert (await write(sheet, "A2", "12.5 deg", doc))["computed"] == angle
         await alias(sheet, "A2", "BoxAngle", doc)
         assert (await listing(sheet, doc))["aliases"] == {
