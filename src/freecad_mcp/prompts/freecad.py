@@ -109,6 +109,14 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 4. VALIDATE after each feature: validate_object(object_name="...")
 ```
 
+### Spreadsheet parameters
+Set `A1` to `25 mm` with `spreadsheet_set_cell`, assign `BoxLength` with
+`spreadsheet_set_alias` and use `=BoxLength * 2` in another cell.
+Read, write or clear by address or existing alias. Clearing removes the alias.
+Use `computed` for single cells and `cells` for ranges. Quantities carry
+`value` and `unit` in FreeCAD internal units. Preserve both. A blank returns
+null. Treat lookup failures as errors.
+
 ### For Error Prevention
 - Use internal object names returned by the tools. FreeCAD may append a suffix.
 - Check `validate_document()` after complex operations.
@@ -119,6 +127,7 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 | Task | Tool(s) |
 |------|---------|
 | Create parametric part | `create_partdesign_body` → `create_sketch` → `pad_sketch` |
+| Verify spreadsheet parameters | `spreadsheet_get_aliases` → `spreadsheet_get_cell` |
 | Simple primitive | `create_box`, `create_cylinder`, `create_sphere` |
 | Combine shapes | `boolean_operation(operation="cut", object1_name="Box", object2_name="Cylinder")` or `fuse_all` |
 | Add sketch constraints | `constrain_horizontal`, `constrain_distance`, etc. |

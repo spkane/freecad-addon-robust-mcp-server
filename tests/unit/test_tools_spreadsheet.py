@@ -6,6 +6,7 @@ All tests use mocked FreeCAD bridges to avoid requiring a running FreeCAD
 instance.
 """
 
+import json
 from collections.abc import Awaitable, Callable
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
@@ -108,6 +109,109 @@ class TestSpreadsheetTools:
 
         register_spreadsheet_tools(mock_mcp, get_bridge)
         return mock_mcp._registered_tools
+
+    @pytest.fixture
+    def sheet(self, mock_bridge: AsyncMock) -> MagicMock:
+        """Run the generated program against an instrumented sheet and transaction."""
+        sheet = MagicMock(Name="Params")
+        sheet.getCellFromAlias.return_value = None
+        sheet.getAlias.return_value = None
+        sheet.getContents.return_value = "=2 * 3"
+        sheet.get.return_value = 6
+        sheet.getUsedCells.return_value = ["A1", "B1"]
+        doc = sheet.Document
+        doc.getObject.return_value = sheet
+        doc.UndoMode = 1
+        doc.Transacting = doc.HasPendingTransaction = False
+        doc.getBookedTransactionID.return_value = 0
+        doc.openTransaction.side_effect = lambda _: setattr(
+            doc.getBookedTransactionID, "return_value", 17
+        )
+        doc.abortTransaction.side_effect = doc.commitTransaction.side_effect = lambda: (
+            setattr(doc.getBookedTransactionID, "return_value", 0)
+        )
+        app = MagicMock(ActiveDocument=doc)
+        app.listDocuments.return_value = {"Doc": doc}
+        app.getActiveTransaction.return_value = None
+        app.Units.Quantity = type("Quantity", (), {})
+
+        def execute(code: str) -> ExecutionResult:
+            """Exercise generated code and require portable results."""
+            namespace: dict[str, Any] = {"FreeCAD": app}
+            exec(code, namespace)  # noqa: S102
+            result = namespace["_result_"]
+            json.dumps(result, allow_nan=False)
+            return ExecutionResult(True, result, "", "", 0)
+
+        mock_bridge.execute_python.side_effect = execute
+        return sheet
+
+    @pytest.mark.parametrize(
+        "tool,args,method",
+        [
+            ("get_aliases", (), "getUsedCells"),
+            ("get_aliases", (), "getAlias"),
+            ("get_cell", ("A1",), "getAlias"),
+            ("get_cell", ("A1",), "getContents"),
+            ("get_cell", ("A1",), "get"),
+            ("get_cell_range", ("A1", "B1"), "get"),
+            ("bind_property", ("Length", "Box", "Length"), "getCellFromAlias"),
+        ],
+    )
+    async def test_lookup_failure_is_not_a_blank(
+        self,
+        register_tools: RegisteredTools,
+        sheet: MagicMock,
+        tool: str,
+        args: tuple[str, ...],
+        method: str,
+    ) -> None:
+        """Never return an absent alias, empty collection or blank on API errors."""
+        getattr(sheet, method).side_effect = RuntimeError("lookup failed")
+        with pytest.raises(RuntimeError, match="lookup failed"):
+            await register_tools["spreadsheet_" + tool]("Params", *args)
+
+    @pytest.mark.parametrize("failure", ["get", "quantity", "text", "alias"])
+    async def test_failed_readback_aborts_before_commit(
+        self, register_tools: RegisteredTools, sheet: MagicMock, failure: str
+    ) -> None:
+        """A missing alias or unreadable computed result cannot be acknowledged."""
+        if failure == "get":
+            sheet.get.side_effect = ValueError("unreadable")
+        elif failure == "quantity":
+            sheet.get.return_value = float("inf")
+        elif failure == "text":
+            sheet.get.return_value = "bad\x01text"
+        tool = "spreadsheet_set_alias" if failure == "alias" else "spreadsheet_set_cell"
+        with pytest.raises(ValueError):
+            await register_tools[tool]("Params", "A1", "Width")
+        sheet.Document.abortTransaction.assert_called_once()
+        sheet.Document.commitTransaction.assert_not_called()
+
+    @pytest.mark.parametrize("address", ["$A$1", "$A1", "A$1", "A01"])
+    async def test_alias_reverse_lookup_uses_canonical_address(
+        self, register_tools: RegisteredTools, sheet: MagicMock, address: str
+    ) -> None:
+        """FreeCAD maps equivalent references back to the canonical address."""
+        sheet.getAlias.return_value = "BoxLength"
+        sheet.getCellFromAlias.return_value = "A1"
+        assign = register_tools["spreadsheet_set_alias"]
+        result = await assign("Params", address, "BoxLength")
+        assert result["success"] and result["cell"] == address
+        sheet.Document.commitTransaction.assert_called_once()
+        sheet.getCellFromAlias.return_value = "B1"
+        with pytest.raises(ValueError, match="verify spreadsheet alias"):
+            await assign("Params", address, "BoxLength")
+        sheet.Document.abortTransaction.assert_called_once()
+
+    async def test_numeric_cell_results(
+        self, register_tools: RegisteredTools, sheet: MagicMock
+    ) -> None:
+        """Keep ordinary numbers and use exact decimal text outside XML-RPC range."""
+        read = register_tools["spreadsheet_get_cell"]
+        assert (await read("Params", "A1"))["computed"] == 6
+        sheet.get.return_value = 2**40
+        assert (await read("Params", "A1"))["computed"] == str(2**40)
 
     # =========================================================================
     # spreadsheet_create tests

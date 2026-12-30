@@ -565,10 +565,30 @@ to the whole geometry. For a diameter constraint, pass
 | `spreadsheet_import_csv`     | `spreadsheet_name: string`, `file_path: string`, `delimiter: string=","`, `start_cell: string="A1"`, `doc_name?: string`                                  | File  | Import data from a CSV file into a spreadsheet.            |
 | `spreadsheet_export_csv`     | `spreadsheet_name: string`, `file_path: string`, `delimiter: string=","`, `max_row_limit: integer=1000`, `max_col_limit: integer=52`, `doc_name?: string` | File  | Export spreadsheet data to a CSV file.                     |
 
-For a spreadsheet-driven length, set `A1` to `25 mm`, assign alias
-`Length` and bind it to the target object's `Length` property with
-`spreadsheet_bind_property`. Change the cell, recompute and inspect the
-object to verify the dependency.
+### Aliases and computed values
+
+1. Set `A1` to `25 mm` with `spreadsheet_set_cell`. Its `computed` result
+   is `{"value": 25.0, "unit": "mm"}`.
+2. Assign `BoxLength` to `A1` with `spreadsheet_set_alias`. Check
+   `spreadsheet_get_aliases` for `{"BoxLength": "A1"}` in `aliases`.
+3. Set `B1` to `=BoxLength * 2`. Reading it with `spreadsheet_get_cell`
+   returns the stored formula in `value` and
+   `{"value": 50.0, "unit": "mm"}` in `computed`.
+4. Bind `BoxLength` to a box's `Length` with `spreadsheet_bind_property`.
+   Write `3 cm` to `BoxLength`. The box length becomes 30 mm and the
+   formula recalculates to 60 mm.
+
+Read, write or clear a cell by address or existing alias. Clearing removes
+the alias. A lookup error fails the tool. An unaliased cell has `alias: null`
+and a blank cell has `computed: null`. If a cell write cannot read back or
+convert its result, the tool attempts to roll back its own transaction.
+
+Single cells and ranges use the same computed values. Quantities use
+FreeCAD's internal units regardless of display preferences. For example,
+`12.5 deg` returns `{"value": 12.5, "unit": "deg"}`. Ordinary numbers and
+text remain scalars. Integers outside the signed 32-bit XML-RPC range use
+decimal strings. For literal text inside a formula use FreeCAD's double
+angle brackets, as in `=<<steel>>`.
 
 ## Draft tools
 

@@ -7,8 +7,50 @@ parametric design through cell values that can drive model dimensions.
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._registration import file_tool
+
+
+def _sheet_code(name: str, doc_name: str | None) -> str:
+    """Resolve the sheet once in the same FreeCAD call as the operation."""
+    return f"""
+doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
+if doc is None:
+    raise ValueError("No document found")
+sheet = doc.getObject({name!r})
+if sheet is None:
+    raise ValueError("Spreadsheet not found: " + repr({name!r}))
+if not sheet.isDerivedFrom("Spreadsheet::Sheet"):
+    raise ValueError("Object is not a spreadsheet: " + repr({name!r}))
+"""
+
+
+_CELL_VALUES = r"""
+import math
+
+def _portable(value):
+    if isinstance(value, FreeCAD.Units.Quantity):
+        # FreeCAD repr uses the same internal units as Value. UserString
+        # and getUserPreferred() can instead use a scaled display unit.
+        unit = repr(value).partition(" ")[2]
+        return {"value": _portable(float(value.Value)), "unit": unit}
+    if type(value) is float and not math.isfinite(value):
+        raise ValueError("Non-finite spreadsheet value")
+    if type(value) is int and not -(2**31) <= value < 2**31:
+        return str(value)
+    if type(value) is str:
+        if any((ord(c) < 32 and c not in "\t\n\r") or c in "\ufffe\uffff" for c in value):
+            raise ValueError("Spreadsheet text cannot be represented in XML-RPC")
+    elif type(value) not in (bool, int, float):
+        raise ValueError("Unsupported spreadsheet value: " + type(value).__name__)
+    return value
+
+def _read(address):
+    # get() raises for unused cells. Only empty content establishes a blank.
+    content = sheet.getContents(address)
+    return content, _portable(sheet.get(address)) if content else None
+"""
 
 
 def register_spreadsheet_tools(
@@ -110,10 +152,12 @@ except Exception:
         """Set the value of a cell in a spreadsheet.
 
         Values can be numbers, strings, or formulas. Formulas start with '='.
+        Use double angle brackets for text in a formula, e.g. '=<<steel>>'.
+        Quantities use FreeCAD internal units, e.g. 3 cm returns 30 mm.
 
         Args:
             spreadsheet_name: Name of the spreadsheet object.
-            cell: Cell address (e.g., "A1", "B2", "C10").
+            cell: Cell address or existing alias.
             value: Value to set. Can be:
                 - Number (int or float)
                 - String (text)
@@ -125,7 +169,7 @@ except Exception:
                 - success: Whether the operation succeeded
                 - cell: Cell address that was set
                 - value: Value that was set
-                - computed: Computed value (for formulas)
+                - computed: Computed scalar or quantity with value and unit
 
         Raises:
             ValueError: If no document is found.
@@ -143,44 +187,23 @@ except Exception:
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
-
-if not hasattr(sheet, "set"):
-    raise ValueError("Object is not a spreadsheet: " + repr({spreadsheet_name!r}))
-
-# Wrap in transaction for undo support
-doc.openTransaction("Set Spreadsheet Cell")
-try:
-    cell = {cell!r}
-    value = {value!r}
-
-    # Set the cell value
+{_sheet_code(spreadsheet_name, doc_name)}
+{_CELL_VALUES}
+{TRANSACTION_PROGRAM}
+cell = sheet.getCellFromAlias({cell!r}) or {cell!r}
+value = {value!r}
+with _transaction(doc, "Set Spreadsheet Cell") as check_owner:
     sheet.set(cell, str(value))
+    check_owner()
     doc.recompute()
-
-    # Get the computed value
-    try:
-        computed = sheet.get(cell)
-    except Exception:
-        computed = value
-
-    doc.commitTransaction()
-
+    check_owner()
+    _, computed = _read(cell)
     _result_ = {{
         "success": True,
         "cell": cell,
-        "value": value,
+        "value": _portable(value),
         "computed": computed,
     }}
-except Exception:
-    doc.abortTransaction()
-    raise
 """
         result = await bridge.execute_python(code)
         if result.success and result.result:
@@ -197,14 +220,14 @@ except Exception:
 
         Args:
             spreadsheet_name: Name of the spreadsheet object.
-            cell: Cell address (e.g., "A1", "B2").
+            cell: Cell address or existing alias.
             doc_name: Document containing the spreadsheet. Uses active if None.
 
         Returns:
             Dictionary with cell information:
                 - cell: Cell address
                 - value: Raw value (formula if it's a formula)
-                - computed: Computed/displayed value
+                - computed: Scalar, quantity with value and unit, or None if blank
                 - alias: Cell alias if set, None otherwise
 
         Raises:
@@ -221,51 +244,15 @@ except Exception:
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
-
-cell = {cell!r}
-
-# Get computed value
-try:
-    computed = sheet.get(cell)
-except Exception:
-    computed = None
-
-# Get raw content (formula or value)
-try:
-    content = sheet.getContents(cell)
-except Exception:
-    content = None
-
-# Check for alias
-alias = None
-try:
-    # Get all aliases and check if this cell has one
-    aliases = sheet.getPropertyByName("cells").Content
-    # Parse XML to find alias - simplified approach
-    for prop_name in dir(sheet):
-        if not prop_name.startswith("_"):
-            try:
-                cell_prop = sheet.getCellFromAlias(prop_name)
-                if cell_prop == cell:
-                    alias = prop_name
-                    break
-            except Exception:
-                pass
-except Exception:
-    pass
-
+{_sheet_code(spreadsheet_name, doc_name)}
+{_CELL_VALUES}
+cell = sheet.getCellFromAlias({cell!r}) or {cell!r}
+content, computed = _read(cell)
 _result_ = {{
     "cell": cell,
     "value": content,
     "computed": computed,
-    "alias": alias,
+    "alias": sheet.getAlias(cell) or None,
 }}
 """
         result = await bridge.execute_python(code)
@@ -315,36 +302,30 @@ _result_ = {{
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
+{_sheet_code(spreadsheet_name, doc_name)}
+{TRANSACTION_PROGRAM}
+import re
 
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
+cell = {cell!r}
+alias = {alias!r}
+# Reverse lookup drops absolute reference markers and leading row zeros.
+def canonical(address):
+    match = re.fullmatch(r"[$]?([A-Z]+)[$]?([0-9]+)", address or "")
+    if not match:
+        raise ValueError("Invalid cell address: " + repr(address))
+    return match[1] + str(int(match[2]))
 
-# Wrap in transaction for undo support
-doc.openTransaction("Set Cell Alias")
-try:
-    cell = {cell!r}
-    alias = {alias!r}
-
-    # Validate alias is a valid identifier
-    if not alias.isidentifier():
-        raise ValueError("Invalid alias: " + repr({alias!r}) + ". Must be a valid Python identifier.")
-
+expected = canonical(cell)
+if not alias.isidentifier():
+    raise ValueError("Invalid alias: " + repr(alias) + ". Must be a valid Python identifier.")
+with _transaction(doc, "Set Cell Alias") as check_owner:
     sheet.setAlias(cell, alias)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-
-    _result_ = {{
-        "success": True,
-        "cell": cell,
-        "alias": alias,
-    }}
-except Exception:
-    doc.abortTransaction()
-    raise
+    check_owner()
+    if sheet.getAlias(cell) != alias or canonical(sheet.getCellFromAlias(alias)) != expected:
+        raise ValueError("Could not verify spreadsheet alias: " + repr(alias))
+    _result_ = {{"success": True, "cell": cell, "alias": alias}}
 """
         result = await bridge.execute_python(code)
         if result.success and result.result:
@@ -383,30 +364,12 @@ except Exception:
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
-
+{_sheet_code(spreadsheet_name, doc_name)}
 aliases = {{}}
-
-# Get aliases by checking which properties are aliases
-# In FreeCAD, spreadsheet aliases become properties on the sheet object
-try:
-    # Method 1: Try getPropertyByName for each potential alias
-    for prop_name in sheet.PropertiesList:
-        try:
-            cell = sheet.getCellFromAlias(prop_name)
-            if cell:
-                aliases[prop_name] = cell
-        except Exception:
-            pass
-except Exception:
-    pass
-
+for cell in sheet.getUsedCells():
+    alias = sheet.getAlias(cell)
+    if alias:
+        aliases[alias] = cell
 _result_ = {{
     "spreadsheet": sheet.Name,
     "aliases": aliases,
@@ -430,7 +393,7 @@ _result_ = {{
 
         Args:
             spreadsheet_name: Name of the spreadsheet object.
-            cell: Cell address to clear (e.g., "A1").
+            cell: Cell address or existing alias.
             doc_name: Document containing the spreadsheet. Uses active if None.
 
         Returns:
@@ -451,37 +414,20 @@ _result_ = {{
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
-
-# Wrap in transaction for undo support
-doc.openTransaction("Clear Spreadsheet Cell")
-try:
-    cell = {cell!r}
-
-    # Clear alias first if any
-    try:
+{_sheet_code(spreadsheet_name, doc_name)}
+{TRANSACTION_PROGRAM}
+cell = sheet.getCellFromAlias({cell!r}) or {cell!r}
+with _transaction(doc, "Clear Spreadsheet Cell") as check_owner:
+    if sheet.getAlias(cell):
         sheet.setAlias(cell, "")
-    except Exception:
-        pass
-
-    # Clear content
+        check_owner()
     sheet.clear(cell)
+    check_owner()
     doc.recompute()
-    doc.commitTransaction()
-
-    _result_ = {{
-        "success": True,
-        "cell": cell,
-    }}
-except Exception:
-    doc.abortTransaction()
-    raise
+    check_owner()
+    if sheet.getAlias(cell) or sheet.getContents(cell):
+        raise ValueError("Could not clear spreadsheet cell: " + repr(cell))
+    _result_ = {{"success": True, "cell": cell}}
 """
         result = await bridge.execute_python(code)
         if result.success and result.result:
@@ -535,14 +481,7 @@ except Exception:
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
-
+{_sheet_code(spreadsheet_name, doc_name)}
 target = doc.getObject({target_object!r})
 if target is None:
     raise ValueError("Target object not found: " + repr({target_object!r}))
@@ -550,13 +489,8 @@ if target is None:
 alias = {alias!r}
 prop = {target_property!r}
 
-# Verify the alias exists
-try:
-    cell = sheet.getCellFromAlias(alias)
-    if not cell:
-        raise ValueError(f"Alias not found: {{alias!r}}")
-except Exception as e:
-    raise ValueError(f"Alias not found: {{alias!r}}") from e
+if not sheet.getCellFromAlias(alias):
+    raise ValueError(f"Alias not found: {{alias!r}}")
 
 # Verify the property exists on target
 if not hasattr(target, prop):
@@ -607,7 +541,7 @@ except Exception:
                 - spreadsheet: Spreadsheet name
                 - start: Start cell
                 - end: End cell
-                - cells: Dictionary mapping cell addresses to their values
+                - cells: Computed scalars, quantities or None by cell address
 
         Raises:
             ValueError: If no document is found.
@@ -625,14 +559,8 @@ except Exception:
         bridge = await get_bridge()
 
         code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-sheet = doc.getObject({spreadsheet_name!r})
-if sheet is None:
-    raise ValueError("Spreadsheet not found: " + repr({spreadsheet_name!r}))
-
+{_sheet_code(spreadsheet_name, doc_name)}
+{_CELL_VALUES}
 import re
 
 start_cell = {start_cell!r}.upper()
@@ -673,12 +601,7 @@ cells = {{}}
 for col in range(start_col, end_col + 1):
     for row in range(start_row, end_row + 1):
         cell_addr = col_to_str(col) + str(row)
-        try:
-            value = sheet.get(cell_addr)
-            cells[cell_addr] = value
-        except Exception:
-            # Cell might be empty
-            cells[cell_addr] = None
+        _, cells[cell_addr] = _read(cell_addr)
 
 _result_ = {{
     "spreadsheet": sheet.Name,
