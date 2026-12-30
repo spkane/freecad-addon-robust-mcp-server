@@ -134,9 +134,30 @@ The packaged server uses the following defaults. This repository's
 | `FREECAD_ALLOW_UNSAFE_CODE`                         | `false`               | Register Python execution and macro creation and execution tools.   |
 | `FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS`          | `false`               | Bypass local file review for all supported file operations.         |
 
-The settings `FREECAD_ENABLE_SANDBOX`, `FREECAD_ALLOW_FILE_ACCESS`,
-`FREECAD_ALLOW_NETWORK_ACCESS` and `FREECAD_MAX_OUTPUT_SIZE` do not enforce
-isolation or change workbench output limits. See the [security guide](../guide/security.md).
+### Migrating retired settings
+
+The server rejects the following settings at startup, even if they have
+empty values or their former defaults. Remove them from the MCP client
+configuration, shell, service or container environment and restart the
+server. Setting a flag to `false` still supplies it. Python callers must
+also remove the corresponding `ServerConfig` arguments.
+
+- `FREECAD_ENABLE_SANDBOX` (`enable_sandbox`) never isolated Python.
+- `FREECAD_ALLOW_FILE_ACCESS` (`allow_file_access`) never restricted file access.
+- `FREECAD_ALLOW_NETWORK_ACCESS` (`allow_network_access`) never blocked connections.
+- `FREECAD_MAX_OUTPUT_SIZE` (`max_output_size`) never changed output limits.
+  In socket and XML-RPC modes, the workbench caps stdout and stderr at
+  1,000,000 UTF-8 bytes each and checks result size and nesting separately.
+  Embedded mode captures output in memory without these limits and skips
+  the workbench's result checks.
+
+If you relied on these flags for isolation, restrict the FreeCAD process
+with OS permissions and network policy before reconnecting clients.
+Keep `FREECAD_ALLOW_UNSAFE_CODE` and `FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS`
+disabled unless you need those capabilities. They control tool registration
+and local review of supported file operations, respectively. Neither
+restricts what Python running in FreeCAD can access. See the
+[security guide](../guide/security.md).
 
 ## Connection modes
 

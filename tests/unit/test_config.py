@@ -1,9 +1,13 @@
 """Tests for configuration module."""
 
 import os
+import subprocess
+import sys
+from typing import Any
 from unittest import mock
 
 import pytest
+from pydantic import ValidationError
 
 from freecad_mcp.config import FreecadMode, ServerConfig, TransportType, get_config
 
@@ -20,7 +24,6 @@ class TestServerConfig:
         assert config.socket_host == "localhost"
         assert config.socket_port == 9876
         assert config.timeout_ms == 30000
-        assert config.max_output_size == 1_000_000
         assert config.transport == TransportType.STDIO
         assert config.http_host == "127.0.0.1"
         assert config.http_port == 8000
@@ -35,7 +38,78 @@ class TestServerConfig:
             "http://[::1]:*",
         ]
         assert config.log_level == "INFO"
-        assert config.enable_sandbox is True
+        assert config.allow_unsafe_code is False
+        assert config.allow_unreviewed_file_operations is False
+
+    @pytest.mark.parametrize(
+        "field,old_default",
+        [
+            ("enable_sandbox", True),
+            ("allow_file_access", True),
+            ("allow_network_access", False),
+            ("max_output_size", 1_000_000),
+        ],
+    )
+    def test_retired_controls_require_removal(
+        self, field: str, old_default: bool | int
+    ) -> None:
+        """Reject old defaults in either source and omit obsolete schema fields."""
+        variable = f"FREECAD_{field.upper()}"
+        with mock.patch.dict(os.environ, {variable: str(old_default)}, clear=True):
+            with pytest.raises(ValidationError, match=variable):
+                get_config()
+            del os.environ[variable]
+            legacy_kwargs: dict[str, Any] = {field: old_default}
+            with pytest.raises(ValidationError, match=field):
+                ServerConfig(**legacy_kwargs)
+            assert field not in ServerConfig.model_json_schema()["properties"]
+            assert field not in get_config().model_dump()
+
+    def test_migrate_retired_settings(self) -> None:
+        """Report all obsolete names together and preserve independent controls."""
+        env = {
+            "FREECAD_TIMEOUT_MS": "5000",
+            "FREECAD_ALLOW_UNSAFE_CODE": "true",
+            "FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS": "true",
+            "FREECAD_UNRELATED": "ignored",
+        }
+        retired = {
+            "FreeCAD_Allow_File_Access": "false",
+            "freecad_max_output_size": "",
+        }
+        with mock.patch.dict(os.environ, env | retired, clear=True):
+            with pytest.raises(ValidationError) as exc:
+                get_config()
+            assert "FREECAD_ALLOW_FILE_ACCESS, FREECAD_MAX_OUTPUT_SIZE" in str(
+                exc.value
+            )
+        with mock.patch.dict(os.environ, env, clear=True):
+            config = get_config()
+        assert config.timeout_ms == 5000
+        assert config.allow_unsafe_code and config.allow_unreviewed_file_operations
+
+    def test_retired_setting_stops_startup_without_exposing_secrets(self) -> None:
+        """Fail before MCP startup with a diagnostic confined to stderr."""
+        marker = "private-config-test-value"
+        result = subprocess.run(
+            [sys.executable, "-m", "freecad_mcp.server"],
+            env={
+                **os.environ,
+                "FREECAD_BRIDGE_SECRET": marker,
+                "FREECAD_HTTP_API_KEY": marker,
+                "FREECAD_ALLOW_NETWORK_ACCESS": "true",
+            },
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert not result.stdout
+        assert "Remove retired settings:" in result.stderr
+        assert "FREECAD_ALLOW_NETWORK_ACCESS" in result.stderr
+        assert marker not in result.stderr
 
     def test_socket_mode_from_env(self):
         """Configuration should read mode from environment."""
