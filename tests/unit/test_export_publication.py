@@ -2,6 +2,7 @@
 
 import importlib
 import os
+import stat
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,10 +27,19 @@ def model(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     child.isNull.return_value = False
     child.exportStep.side_effect = lambda path: Path(path).write_bytes(b"child")
     tip = SimpleNamespace(
-        Name="Tip", TypeId="PartDesign::Feature", Shape=child, State=[]
+        Name="Tip",
+        TypeId="PartDesign::Feature",
+        Shape=child,
+        State=[],
+        OutListRecursive=[],
     )
     body = SimpleNamespace(
-        Name="Body", TypeId="PartDesign::Body", Shape=shape, State=[], Group=[tip]
+        Name="Body",
+        TypeId="PartDesign::Body",
+        Shape=shape,
+        State=[],
+        Group=[tip],
+        OutListRecursive=[tip],
     )
     doc = MagicMock(Objects=[body, tip])
     doc.getObject.side_effect = {"Body": body, "Tip": tip}.get
@@ -53,7 +63,7 @@ def test_failed_publication(
     target.write_bytes(b"old")
 
     def write(path: str) -> bool | None:
-        assert Path(path).parent == tmp_path and path != str(target)
+        assert Path(path).parent.parent == tmp_path and path != str(target)
         assert target.read_bytes() == b"old"
         if fault == "silent":
             return None
@@ -125,7 +135,12 @@ def test_bad_selection(model: SimpleNamespace, tmp_path: Path, fault: str) -> No
     elif fault == "none":
         names = []
     else:
-        doc.recompute.return_value = False
+
+        def fail_tip() -> int:
+            doc.Objects[1].State = ["Invalid"]
+            return 1
+
+        doc.recompute.side_effect = fail_tip
     with pytest.raises(ValueError):
         _run(model, tmp_path / "part.step", names)
     model.shape.exportStep.assert_not_called()
@@ -170,7 +185,7 @@ def test_large_export_result(
 
     def inspect_file(path: str, **kwargs: Any) -> Any:
         info = original(path, **kwargs)
-        if os.path.basename(path).startswith(".mcp-"):
+        if os.path.basename(path) == "output.step":
             return SimpleNamespace(st_mode=info.st_mode, st_size=size)
         return info
 
@@ -181,3 +196,20 @@ def test_large_export_result(
     server._validate_result(ns["_result_"])
     assert _export_result(ns["_result_"], str(target))["size_bytes"] == size
     assert target.read_bytes() == b"fresh"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file permissions")
+@pytest.mark.parametrize("existing", [True, False])
+def test_export_permissions(
+    model: SimpleNamespace, tmp_path: Path, existing: bool
+) -> None:
+    """Preserve existing access or use the writer's normal creation mode."""
+    target = tmp_path / "model.step"
+    probe = tmp_path / "probe"
+    probe.write_bytes(b"")
+    if existing:
+        target.write_bytes(b"prior")
+        target.chmod(0o664)
+    _run(model, target)
+    expected = 0o664 if existing else stat.S_IMODE(probe.stat().st_mode)
+    assert stat.S_IMODE(target.stat().st_mode) == expected

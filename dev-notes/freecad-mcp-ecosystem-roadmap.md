@@ -3,7 +3,7 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2026-12-30 UTC · [main at 40a2aaa](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/40a2aaad9a16d0da81e9cf2220da30eb4030c21e)**
+**Single working backlog · 2026-12-30 UTC · [main at 40a2aaa](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/40a2aaaaa4fc0d0905dcff4c87dd9aab4607a64d)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)

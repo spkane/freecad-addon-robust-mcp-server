@@ -126,3 +126,25 @@ _result_ = Path({path!r}).write_bytes(b'prior')
         == "prior"
     )
     assert await run(f"import os\n_result_ = os.listdir({folder!r})") == ["prior.step"]
+
+
+async def test_failed_tip_preserves_export(model: Model) -> None:
+    """A failed child must block publishing a cached Body shape."""
+    doc, folder, tools, run = model
+    path = f"{folder}/part.step"
+    await run(f"""
+from pathlib import Path
+fillet = d.Body.newObject("PartDesign::Fillet", "Round")
+fillet.Base = (d.BaseSolid, ["Edge1"])
+fillet.Radius = 1
+d.recompute()
+assert fillet.Shape.isValid()
+fillet.Radius = 40
+_result_ = Path({path!r}).write_bytes(b"prior")
+""")
+    with pytest.raises(ToolFailure, match="recompute failed"):
+        await tools["export_step"](path, ["Body"], doc)
+    assert (
+        await run(f"from pathlib import Path\n_result_ = Path({path!r}).read_text()")
+        == "prior"
+    )

@@ -516,6 +516,10 @@ class TestFreecadResources:
             tool["name"]: tool["description"]
             for tool in data["tools"]["objects"]["tools"]
         }
+        for entry in data["tools"]["export_import"]["tools"]:
+            if entry["name"].startswith("export_"):
+                assert "size_bytes" in entry["description"]
+                assert "nonempty output" in entry["description"]
         for tool in ("boolean_operation", "fuse_all", "common_all"):
             assert "solid_count" in objects[tool]
         for tool in ("fillet_edges", "chamfer_edges"):

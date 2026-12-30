@@ -30,14 +30,16 @@ def _destination():
     except FileNotFoundError:
         if os.path.lexists(_path):
             raise ValueError("Dangling export target")
-        identity = None
+        identity = mode = None
     else:
         if not stat.S_ISREG(info.st_mode):
             raise ValueError("Export requires a regular file")
         if not info.st_mode & 0o222 or not os.access(_path, os.W_OK):
             raise PermissionError("Export destination is not writable")
-        identity = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-    return path, parent.st_dev, parent.st_ino, identity
+        mode = info.st_mode & 0o777
+        identity = (info.st_dev, info.st_ino, info.st_size,
+                    info.st_mtime_ns, info.st_ctime_ns)
+    return path, (parent.st_dev, parent.st_ino), identity, mode
 
 def _select():
     if _names is None:
@@ -57,9 +59,13 @@ def _select():
     if not objects:
         raise ValueError("No exportable objects found")
     for obj in objects:
+        # A Body can retain a valid cached shape after its Tip failed.
+        for source in [obj, *obj.OutListRecursive]:
+            if {"Invalid", "Error", "Touched"} & set(source.State):
+                raise ValueError("Export recompute failed for " + source.Name)
         shape = obj.Shape
-        if ({"Invalid", "Error", "Touched"} & set(obj.State) or shape.isNull()
-                or not shape.isValid() or not (shape.Vertexes or shape.Edges or shape.Faces)):
+        if (shape.isNull() or not shape.isValid()
+                or not (shape.Vertexes or shape.Edges or shape.Faces)):
             raise ValueError("Empty or invalid export geometry: " + obj.Name)
     return objects
 
@@ -83,28 +89,26 @@ def _write(objects, path):
 if os.path.basename(_path) in ("", ".", ".."):
     raise ValueError("Expected a file name")
 target = _destination()
+destination, _, _, mode = target
 if doc is None:
     raise ValueError("No document found")
-if doc.recompute() is False:
-    raise ValueError("Export recompute failed")
+doc.recompute()
 objects = _select()
-fd, staged = tempfile.mkstemp(dir=os.path.dirname(target[0]), prefix=".mcp-", suffix="." + _format)
-try:
-    os.close(fd)
+# A private directory lets the writer use normal creation permissions
+# without exposing partial geometry or changing FreeCAD's process umask.
+with tempfile.TemporaryDirectory(dir=os.path.dirname(destination), prefix=".mcp-",
+                                 ignore_cleanup_errors=True) as scratch:
+    staged = os.path.join(scratch, "output." + _format)
     if _write(objects, staged) is False:
         raise ValueError("Export writer reported failure")
     info = os.lstat(staged)
     if not stat.S_ISREG(info.st_mode) or not info.st_size:
         raise ValueError("No fresh export data")
+    if mode is not None and os.name == "posix":
+        os.chmod(staged, mode)
     if _destination() != target:
         raise ValueError("Export destination changed during export")
-    os.replace(staged, target[0])
-except BaseException:
-    try:
-        os.unlink(staged)
-    except FileNotFoundError:
-        pass
-    raise
+    os.replace(staged, destination)
 # Both transports enforce the XML-RPC signed 32-bit integer limit.
 _result_ = {"success": True, "object_count": len(objects), "size_bytes": str(info.st_size)}
 """

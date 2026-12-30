@@ -1654,27 +1654,27 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                     "tools": [
                         {
                             "name": "export_step",
-                            "description": "Export to STEP format",
+                            "description": "Verify STEP geometry and nonempty output before replacement. Return object_count and size_bytes.",
                             "key_params": ["object_names", "file_path"],
                         },
                         {
                             "name": "export_stl",
-                            "description": "Export to STL format (3D printing)",
+                            "description": "Verify STL geometry and nonempty output before replacement. Return object_count and size_bytes.",
                             "key_params": ["object_names", "file_path"],
                         },
                         {
                             "name": "export_3mf",
-                            "description": "Export to 3MF format",
+                            "description": "Verify 3MF geometry and nonempty output before replacement. Return object_count and size_bytes.",
                             "key_params": ["object_names", "file_path"],
                         },
                         {
                             "name": "export_obj",
-                            "description": "Export to OBJ format",
+                            "description": "Verify OBJ geometry and nonempty output before replacement. Return object_count and size_bytes.",
                             "key_params": ["object_names", "file_path"],
                         },
                         {
                             "name": "export_iges",
-                            "description": "Export to IGES format",
+                            "description": "Verify IGES geometry and nonempty output before replacement. Return object_count and size_bytes.",
                             "key_params": ["object_names", "file_path"],
                         },
                         {

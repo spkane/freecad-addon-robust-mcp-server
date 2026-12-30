@@ -793,8 +793,10 @@ Choose a name from `list_workbenches`, such as `PartWorkbench`,
 ### Verified exports
 
 STEP, IGES, STL, OBJ and 3MF exports recompute the document and reject
-missing, empty or invalid selections. Mesh formats require triangles for
-each selected object and a finite positive `mesh_tolerance`.
+missing, empty or invalid selections. They check dependency states too.
+A failed fillet can leave a Body with a valid but stale shape.
+Mesh formats require triangles for each selected object and a finite
+positive `mesh_tolerance`.
 
 Use internal names in `object_names`. The GUI defaults to visible shapes.
 Headless sessions include hidden shapes too. Automatic selection skips
@@ -805,11 +807,13 @@ to exclude unrelated shapes or intermediate Part operations.
 
 The destination is on the FreeCAD host. Review the intended path and
 document. The directory must exist and allow creation and replacement.
-The tool writes a temporary file in the destination directory, checks
+The tool writes in a private subdirectory of the destination directory, checks
 for fresh nonempty output and replaces the destination atomically. A
 failed writer leaves the previous file in place. An existing symlink
-continues to point to the resolved file. Replacement creates a new file
-and can change permissions or break hard links. Avoid concurrent writers.
+continues to point to the resolved file. New files use the writer's normal
+creation permissions. On POSIX, replacements retain the existing read,
+write and execute bits. Replacement can change ownership and ACLs or
+break hard links. Avoid concurrent writers.
 The tool checks for changes before replacement but cannot lock out
 another process.
 
