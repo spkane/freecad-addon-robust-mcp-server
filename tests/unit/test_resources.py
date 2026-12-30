@@ -494,6 +494,14 @@ class TestFreecadResources:
         assert "execution" in data["tools"]
         assert "documents" in data["tools"]
 
+        design = {
+            tool["name"]: tool["description"]
+            for tool in data["tools"]["partdesign"]["tools"]
+        }
+        for tool in ("create_sketch", "create_datum_plane"):
+            assert "world origin and normal" in design[tool]
+            assert "unique across the document" in design[tool]
+        assert "attached_to" in design["create_sketch"]
         sheets = {
             tool["name"]: tool["description"]
             for tool in data["tools"]["spreadsheet"]["tools"]

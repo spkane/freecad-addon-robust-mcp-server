@@ -105,8 +105,9 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 ```
 1. ALWAYS create Body first: create_partdesign_body(name="Body")
 2. Create sketches ON the body: create_sketch(body_name="Body", plane="XY_Plane")
-3. Extrude with: pad_sketch(sketch_name="...", length=...)
-4. VALIDATE after each feature: validate_object(object_name="...")
+3. Check `attached_to`, world `origin` and `normal` before drawing the profile.
+4. Extrude with: pad_sketch(sketch_name="...", length=...)
+5. VALIDATE after each feature: validate_object(object_name="...")
 ```
 
 ### Spreadsheet parameters
@@ -128,6 +129,7 @@ null. Treat lookup failures as errors.
 |------|---------|
 | Create parametric part | `create_partdesign_body` → `create_sketch` → `pad_sketch` |
 | Verify spreadsheet parameters | `spreadsheet_get_aliases` → `spreadsheet_get_cell` |
+| Sketch on an offset plane | `create_datum_plane` → `create_sketch` with the returned plane name |
 | Simple primitive | `create_box`, `create_cylinder`, `create_sphere` |
 | Combine shapes | `boolean_operation(operation="cut", object1_name="Box", object2_name="Cylinder")` or `fuse_all` |
 | Add sketch constraints | `constrain_horizontal`, `constrain_distance`, etc. |
@@ -220,7 +222,7 @@ Or read the full `freecad://best-practices` resource for comprehensive documenta
 ## Critical Rules
 1. **Always create a Body first** - PartDesign features MUST be inside a Body
 2. **Use body.newObject()** - Don't use doc.addObject() for PartDesign objects
-3. **Attach sketches to planes** - XY_Plane, XZ_Plane, YZ_Plane, or existing faces
+3. **Attach sketches to planes** - use an origin role, datum plane or planar tip face
 
 ## Correct Workflow
 ```
@@ -256,7 +258,7 @@ Use constraints to fully define sketches:
 
 ## Common Mistakes
 - Creating sketch without a body (will fail on pad)
-- Using wrong plane name (must be exact: "XY_Plane" not "XY")
+- Guessing numbered plane names. Both create_sketch and create_datum_plane accept XY, XZ and YZ as aliases for XY_Plane, XZ_Plane and YZ_Plane.
 - Not closing sketch contour (pad requires closed profile)
 - Not constraining sketches (use get_sketch_info to check degrees of freedom)""",
             "sketching": f"""# Sketch Creation Guidance
@@ -606,7 +608,7 @@ Report dimensions in **{units}**. Numeric length inputs use millimeters.
 
         Args:
             shape_type: Type of shape (rectangle, circle, polygon).
-            plane: Sketch plane (XY, XZ, YZ).
+            plane: Standard plane, origin or datum reference, or planar FaceN.
 
         Returns:
             Sketch creation guidance.
@@ -629,6 +631,12 @@ Report dimensions in **{units}**. Numeric length inputs use millimeters.
 ### Step 1: Create Sketch
 Create or reuse a PartDesign Body. Use its internal name in
 `create_sketch(body_name="Body", plane="{plane}")`.
+
+Use XY, XZ or YZ for the selected body's own origin planes, even when numbered.
+Choose a datum in the same body. Use its internal name or a label unique across the document.
+For a planar face use `FaceN` on the current body tip. Check `attached_to`
+and `map_mode` after creation. Verify the world `origin` in mm and the
+`normal` before adding geometry.
 
 ### Step 2: Add Geometry
 Pass the returned name as `sketch_name`.

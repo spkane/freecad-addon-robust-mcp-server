@@ -346,7 +346,7 @@ def register_resources(mcp: Any, get_bridge: Any) -> None:
                     "pattern": """For parametric modeling (recommended for most parts):
 1. Create a PartDesign::Body - this is the container for all features
 2. Create sketches INSIDE the body using body.newObject() not doc.addObject()
-3. Attach sketches to planes (XY_Plane, XZ_Plane, YZ_Plane) or existing faces
+3. Attach sketches to body origin planes, datum planes or planar tip faces
 4. Use Pad/Pocket/Revolution to create features from sketches
 5. Features must be inside a body - standalone features won't work
 
@@ -937,7 +937,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "create_sketch",
-                            "description": "Create sketch on plane or face",
+                            "description": "Verify sketch support by body plane role, internal name or label unique across the document, or planar tip FaceN. Check attached_to, world origin and normal",
                             "key_params": ["body_name", "plane"],
                         },
                         {
@@ -1101,7 +1101,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "create_datum_plane",
-                            "description": "Create reference plane for sketches",
+                            "description": "Offset a body plane by role, internal name or label unique across the document. Verify its world origin and normal",
                             "key_params": ["body_name", "offset", "base_plane", "name"],
                         },
                         {

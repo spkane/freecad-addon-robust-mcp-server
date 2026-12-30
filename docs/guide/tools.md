@@ -454,9 +454,41 @@ uses circular edges. In [FreeCAD 1.1.4](https://github.com/FreeCAD/FreeCAD/blob/
 the feature's `BaseProfileType` controls whether points, circles or arcs
 are used. The tool leaves that setting to FreeCAD. Verify the result.
 
-For a principal support plane, use `XY_Plane`, `XZ_Plane` or `YZ_Plane`.
 Revolution and groove axes include `Base_X`, `Base_Y`, `Base_Z`, `Sketch_H`
 and `Sketch_V`.
+
+### Sketch support and orientation
+
+Use `create_sketch(body_name="Body001", plane="XZ_Plane")` to sketch on
+that body's front plane. Standard roles `XY_Plane`, `XZ_Plane` and
+`YZ_Plane` (also `XY`, `XZ`, `YZ`) follow the selected body even when
+FreeCAD numbers its origin planes. Without a body, these choices place a
+standalone sketch on the corresponding world plane without a support link.
+
+- To use a datum or origin plane, pass its internal name or a unique
+  document label. Internal names take precedence over labels. Choose a
+  plane in the same body, or a top-level plane for a standalone sketch.
+- For an offset, call `create_datum_plane` with the body name, base plane
+  and signed offset in mm. Pass the returned datum name to `create_sketch`.
+- For a planar face, pass the body name and a reference such as `Face6`.
+  The link targets the current tip feature. Recheck face numbering after
+  changes to the solid. Curved faces cannot support a flat sketch.
+
+Both tools check the attachment and placement after recompute before
+committing. Missing, ambiguous or incompatible references fail without
+leaving a new sketch. Inspect these fields before adding geometry.
+
+- `attached_to` identifies the support by name, label, type ID and
+  optional face in `sub_element`. Standalone standard planes return null.
+- `map_mode` is `FlatFace` for a linked sketch or datum and `Deactivated`
+  for a placement alone.
+- `origin` gives world coordinates `[x, y, z]` in mm. A face attachment
+  can start away from the face center.
+- `normal` is the world unit vector along the sketch's positive Z axis.
+
+For example, a body translated to `[10, 20, 30]` and rotated 90 degrees
+about Z has an XZ sketch origin of `[10, 20, 30]` and normal `[1, 0, 0]`.
+A 6 mm datum offset along that normal moves the origin to `[16, 20, 30]`.
 
 ### Verified Pad and Pocket results
 
