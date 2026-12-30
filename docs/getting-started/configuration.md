@@ -145,9 +145,11 @@ also remove the corresponding `ServerConfig` arguments.
 - `FREECAD_ENABLE_SANDBOX` (`enable_sandbox`) never isolated Python.
 - `FREECAD_ALLOW_FILE_ACCESS` (`allow_file_access`) never restricted file access.
 - `FREECAD_ALLOW_NETWORK_ACCESS` (`allow_network_access`) never blocked connections.
-- `FREECAD_MAX_OUTPUT_SIZE` (`max_output_size`) never changed the workbench
-  limits. The bridge bounds stdout and stderr separately at 1,000,000 UTF-8
-  bytes each and validates result size and nesting independently.
+- `FREECAD_MAX_OUTPUT_SIZE` (`max_output_size`) never changed output limits.
+  In socket and XML-RPC modes, the workbench caps stdout and stderr at
+  1,000,000 UTF-8 bytes each and checks result size and nesting separately.
+  Embedded mode captures output in memory without these limits and skips
+  the workbench's result checks.
 
 If you relied on these flags for isolation, restrict the FreeCAD process
 with OS permissions and network policy before reconnecting clients.
