@@ -371,7 +371,8 @@ Example sequence:
 3. undo_if_invalid() can undo the latest operation for an existing error.
 4. File writes and external effects cannot be reversed by a document undo.
 5. Finish open transactions in all documents before edit_object(), pad_sketch(),
-   pocket_sketch(), sketch edits, Draft ShapeString operations, XML-RPC object
+   pocket_sketch(), boolean_operation(), fuse_all(), common_all(), fillet_edges(),
+   chamfer_edges(), sketch edits, Draft ShapeString operations, XML-RPC object
    creation or transactional CAM commands in FreeCADCmd.
 6. Check returned properties. A failed write can clear target redo history.
 7. Check committed before using a Pad or Pocket name. A missed Pocket returns
@@ -379,6 +380,7 @@ Example sequence:
    describe the discarded candidate. Check placement and cut direction.
 8. Enable GUI undo recording. FreeCADCmd can record temporarily with empty
    history. If ownership or rollback is uncertain, inspect the document.
+9. A failed operation may already have rolled back. Inspect before undoing.
 
 Optional Python and macro tools require FREECAD_ALLOW_UNSAFE_CODE=true.
 Code review requires a socket connection to the FreeCAD GUI by default.
@@ -388,6 +390,11 @@ can attempt recovery. Check its result and inspect the document afterward.""",
                         "edit_object",
                         "pad_sketch",
                         "pocket_sketch",
+                        "boolean_operation",
+                        "fuse_all",
+                        "common_all",
+                        "fillet_edges",
+                        "chamfer_edges",
                         "safe_execute",
                         "undo",
                         "redo",
@@ -764,7 +771,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "boolean_operation",
-                            "description": "Union, cut, or intersection of two shapes",
+                            "description": "Verified union, cut or intersection. Reject empty results and missed solid cuts. Check solid_count and volume",
                             "key_params": [
                                 "operation",
                                 "object1_name",
@@ -774,12 +781,12 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "fuse_all",
-                            "description": "Fuse multiple objects together",
+                            "description": "Fuse multiple shapes and check solid_count and volume. Disjoint solids are allowed",
                             "key_params": ["object_names"],
                         },
                         {
                             "name": "common_all",
-                            "description": "Find intersection of multiple objects",
+                            "description": "Intersect multiple shapes. Reject empty results and report solid_count and volume",
                             "key_params": ["object_names"],
                         },
                         {
@@ -1077,12 +1084,12 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                         },
                         {
                             "name": "fillet_edges",
-                            "description": "Add fillets to edges",
+                            "description": "Fillet Part or current Body Tip edges. Verify solid_count and volume",
                             "key_params": ["object_name", "radius", "edges"],
                         },
                         {
                             "name": "chamfer_edges",
-                            "description": "Add chamfers to edges",
+                            "description": "Chamfer Part or current Body Tip edges. Verify solid_count and volume",
                             "key_params": ["object_name", "size", "edges"],
                         },
                         {

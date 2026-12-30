@@ -14,6 +14,7 @@ from typing import Any
 from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._extrusion import build_extrusion_code
+from freecad_mcp.tools._features import build_feature_code
 from freecad_mcp.tools._sketch import build_attachment_code
 
 
@@ -377,7 +378,7 @@ def _configure(pocket: Any, sketch: Any, check_owner: Callable) -> None:
         """Add fillet (rounded edges) to an object.
 
         Args:
-            object_name: Name of the object to fillet.
+            object_name: Part object or current PartDesign tip to fillet.
             radius: Fillet radius.
             edges: List of edge names to fillet (e.g., ["Edge1", "Edge2"]).
                    Fillets all edges if None.
@@ -389,63 +390,21 @@ def _configure(pocket: Any, sketch: Any, check_owner: Callable) -> None:
                 - name: Fillet name
                 - label: Fillet label
                 - type_id: Object type
+                - committed: True after verification. Invalid or empty results fail.
+                - solid_count: Number of result solids
+                - volume: Volume in cubic mm, or None for non-solid geometry
+                - volume_before, volume_after, volume_change: Solid measurements
         """
         bridge = await get_bridge()
 
-        # Use actual None or list, not string "None"
-        edges_param = edges if edges else None
-
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-obj = doc.getObject({object_name!r})
-if obj is None:
-    raise ValueError("Object not found: " + repr({object_name!r}))
-
-# Check if this is in a PartDesign Body
-body = None
-for parent in doc.Objects:
-    if parent.TypeId == "PartDesign::Body":
-        if hasattr(parent, "Group") and obj in parent.Group:
-            body = parent
-            break
-
-# Get selected edges (None means all edges)
-selected_edges = {edges_param!r}
-
-# Wrap in transaction for undo support
-doc.openTransaction("Fillet Edges")
-try:
-    fillet_name = {name!r} or "Fillet"
-
-    if body:
-        # PartDesign Fillet
-        fillet = body.newObject("PartDesign::Fillet", fillet_name)
-        fillet.Base = (obj, selected_edges if selected_edges else obj.Shape.Edges)
-        fillet.Radius = {radius}
-    else:
-        # Part Fillet
-        fillet = doc.addObject("Part::Fillet", fillet_name)
-        fillet.Base = obj
-
-        if selected_edges:
-            edge_list = [(int(e.replace("Edge", "")), {radius}, {radius}) for e in selected_edges]
-        else:
-            edge_list = [(i+1, {radius}, {radius}) for i in range(len(obj.Shape.Edges))]
-
-        fillet.Edges = edge_list
-
-    doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
-
-_result_ = {{
-    "name": fillet.Name,
-    "label": fillet.Label,
-    "type_id": fillet.TypeId,
-}}
-"""
+        code = build_feature_code(
+            "fillet",
+            [object_name],
+            name or "Fillet",
+            doc_name,
+            size=radius,
+            edges=edges,
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -462,7 +421,7 @@ _result_ = {{
         """Add chamfer (beveled edges) to an object.
 
         Args:
-            object_name: Name of the object to chamfer.
+            object_name: Part object or current PartDesign tip to chamfer.
             size: Chamfer size.
             edges: List of edge names to chamfer (e.g., ["Edge1", "Edge2"]).
                    Chamfers all edges if None.
@@ -474,63 +433,21 @@ _result_ = {{
                 - name: Chamfer name
                 - label: Chamfer label
                 - type_id: Object type
+                - committed: True after verification. Invalid or empty results fail.
+                - solid_count: Number of result solids
+                - volume: Volume in cubic mm, or None for non-solid geometry
+                - volume_before, volume_after, volume_change: Solid measurements
         """
         bridge = await get_bridge()
 
-        # Use actual None or list, not string "None"
-        edges_param = edges if edges else None
-
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-obj = doc.getObject({object_name!r})
-if obj is None:
-    raise ValueError("Object not found: " + repr({object_name!r}))
-
-# Check if this is in a PartDesign Body
-body = None
-for parent in doc.Objects:
-    if parent.TypeId == "PartDesign::Body":
-        if hasattr(parent, "Group") and obj in parent.Group:
-            body = parent
-            break
-
-# Get selected edges (None means all edges)
-selected_edges = {edges_param!r}
-
-# Wrap in transaction for undo support
-doc.openTransaction("Chamfer Edges")
-try:
-    chamfer_name = {name!r} or "Chamfer"
-
-    if body:
-        # PartDesign Chamfer
-        chamfer = body.newObject("PartDesign::Chamfer", chamfer_name)
-        chamfer.Base = (obj, selected_edges if selected_edges else obj.Shape.Edges)
-        chamfer.Size = {size}
-    else:
-        # Part Chamfer
-        chamfer = doc.addObject("Part::Chamfer", chamfer_name)
-        chamfer.Base = obj
-
-        if selected_edges:
-            edge_list = [(int(e.replace("Edge", "")), {size}, {size}) for e in selected_edges]
-        else:
-            edge_list = [(i+1, {size}, {size}) for i in range(len(obj.Shape.Edges))]
-
-        chamfer.Edges = edge_list
-
-    doc.recompute()
-    doc.commitTransaction()
-except Exception:
-    doc.abortTransaction()
-    raise
-
-_result_ = {{
-    "name": chamfer.Name,
-    "label": chamfer.Label,
-    "type_id": chamfer.TypeId,
-}}
-"""
+        code = build_feature_code(
+            "chamfer",
+            [object_name],
+            name or "Chamfer",
+            doc_name,
+            size=size,
+            edges=edges,
+        )
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
