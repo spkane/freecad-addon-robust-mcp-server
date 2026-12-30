@@ -126,6 +126,18 @@ checks the 1.0.2 Qt5/PySide2 boundary and latest stable Qt6/PySide6, plus a
 non-blocking weekly development build. Use trusted test fixtures and follow
 the [installation security guidance](../getting-started/installation.md).
 
+The weekly Qt6 canary selects the most recently published FreeCAD weekly.
+If its Linux x86-64 AppImage is missing, the job warns and checks earlier
+weeklies in publication order. A fallback must have been published within
+the last 14 days (inclusive, measured in UTC at resolution time). The job
+summary identifies the requested and selected tags and the GUI step result.
+A passing fallback covers only the selected build.
+
+The canary fails if no eligible build exists, a matching asset has invalid
+metadata or a missing SHA-256 digest, the downloaded checksum differs, or
+the tests fail. It never retries those failures against an older build.
+Both stable jobs remain required and use their requested release directly.
+
 Use `ubuntu-latest`, `macos-latest` and `windows-latest` for GitHub-hosted
 runners. Pin an older image only for an explicit OS compatibility test
 and explain the reason in the workflow. Check the
