@@ -4,11 +4,13 @@ This module handles all configuration settings for the Robust MCP Server,
 including FreeCAD connection settings, execution limits, and logging.
 """
 
+import os
+from collections.abc import Mapping
 from enum import Enum
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +23,13 @@ class FreecadMode(str, Enum):
 
 
 DEFAULT_FREECAD_MODE = FreecadMode.SOCKET
+
+_RETIRED_SETTINGS = {
+    "enable_sandbox",
+    "allow_file_access",
+    "allow_network_access",
+    "max_output_size",
+}
 
 
 class TransportType(str, Enum):
@@ -45,19 +54,38 @@ class ServerConfig(BaseSettings):
         bridge_client_id: Identifier of an explicitly configured bridge client.
         bridge_secret: Shared bridge credential, redacted from configuration output.
         timeout_ms: Default execution timeout in milliseconds.
-        max_output_size: Maximum output size in bytes.
         transport: MCP transport type.
         http_host: Bind address for HTTP transport.
         http_port: Port for HTTP transport.
         http_allowed_hosts: Accepted HTTP Host header values.
         http_allowed_origins: Accepted browser Origin header values.
         log_level: Logging level.
+        allow_unsafe_code: Register Python and macro tools.
+        allow_unreviewed_file_operations: Bypass local review of supported file tools.
     """
 
     model_config = SettingsConfigDict(
         env_prefix="FREECAD_",
         case_sensitive=False,
+        hide_input_in_errors=True,
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_retired_settings(cls, data: object) -> object:
+        """Reject ineffective controls even when set to their former defaults."""
+        # BaseSettings silently drops environment keys without a matching field.
+        retired = {f"FREECAD_{name.upper()}" for name in _RETIRED_SETTINGS}
+        found = retired.intersection(key.upper() for key in os.environ)
+        if isinstance(data, Mapping):
+            found.update(_RETIRED_SETTINGS.intersection(data))
+        if found:
+            names = ", ".join(sorted(found))
+            raise ValueError(
+                f"Remove retired settings: {names}. They never enforced isolation "
+                "or changed FreeCAD bridge output limits."
+            )
+        return data
 
     # FreeCAD connection settings
     mode: FreecadMode = DEFAULT_FREECAD_MODE
@@ -90,10 +118,6 @@ class ServerConfig(BaseSettings):
         int,
         Field(ge=1000, le=600000, description="Execution timeout in ms"),
     ] = 30000
-    max_output_size: Annotated[
-        int,
-        Field(ge=1000, description="Maximum output size in bytes"),
-    ] = 1_000_000
 
     # MCP transport settings
     transport: TransportType = TransportType.STDIO
@@ -123,9 +147,6 @@ class ServerConfig(BaseSettings):
     log_level: str = "INFO"
 
     # Security settings
-    enable_sandbox: bool = True
-    allow_file_access: bool = True
-    allow_network_access: bool = False
     allow_unsafe_code: bool = False
     allow_unreviewed_file_operations: bool = False
 

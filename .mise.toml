@@ -42,7 +42,6 @@ FREECAD_XMLRPC_PORT = "9875"
 
 # Execution limits
 FREECAD_TIMEOUT_MS = "30000"
-FREECAD_MAX_OUTPUT_SIZE = "1000000"
 
 [settings]
 experimental = true
