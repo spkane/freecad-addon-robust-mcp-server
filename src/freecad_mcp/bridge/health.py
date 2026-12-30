@@ -26,6 +26,7 @@ class _Health(BaseModel):
     """Allowlist diagnostics so payloads and raw listener errors stay local."""
 
     instance_id: UUID
+    operation_results: bool = Field(default=False, strict=True)
     operation_recovery: bool = Field(default=False, strict=True)
     operation_tracking: bool = Field(default=False, strict=True)
     listeners: _Listeners

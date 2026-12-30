@@ -3279,3 +3279,77 @@ def test_history_pressure_protects_running_work(
     assert second.inspect(True) == "cancelled"
     assert plugin._admission_key(dispatch) == dispatch["key"]
     assert plugin._dispatches == {"a" * 64: first}
+
+
+def test_output_retention(server_mod: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only opted-in dispatches keep bounded, expiring output outside status."""
+    plugin = server_mod.FreecadMCPPlugin()
+    dispatch = {"instance_id": plugin.instance_id, "key": "c" * 64}
+    assert plugin._allocate_output(dispatch) is None
+    dispatch["retain_result"] = True
+    monkeypatch.setattr(server_mod, "_OUTPUT_SLOTS", 1)
+    monkeypatch.setattr(server_mod, "_RESULT_LIMIT", 10)
+    progress = server_mod.Dispatch(1000)
+    progress.output = plugin._allocate_output(dispatch)
+    plugin._dispatches[dispatch["key"]] = progress
+    assert progress.start()
+    with pytest.raises(server_mod.queue.Full):
+        plugin._allocate_output(dispatch)
+    progress.output.append("stderr", "private")
+    assert plugin._read_dispatch(dispatch, "stderr", 0, 2)["data"] == "pr"
+    assert "private" not in repr(plugin._health_ping())
+    for stream, offset, limit in [
+        ("other", 0, 1),
+        ("stdout", -1, 1),
+        ("result", 0, 8193),
+    ]:
+        with pytest.raises(ValueError):
+            plugin._read_dispatch(dispatch, stream, offset, limit)
+    progress.finish({"success": True, "result": "x" * 20})
+    page = plugin._read_dispatch(dispatch, "result", 0, 20)
+    assert page["truncated"] and page["complete"] and len(page["data"]) == 10
+    progress.finished_at -= 301
+    assert plugin._read_dispatch(dispatch, "stderr", 0, 1) == {}
+    assert not plugin._dispatches
+
+
+def test_output_idle_cleanup(server_mod: Any) -> None:
+    """Release expired payloads on the worker tick and remaining ones on stop."""
+    plugin = server_mod.FreecadMCPPlugin()
+    for key in ("old", "new"):
+        progress = server_mod.Dispatch(1000)
+        progress.output = server_mod.DispatchOutput()
+        assert progress.start()
+        progress.finish({"success": True, "result": 1})
+        plugin._dispatches[key] = progress
+    plugin._dispatches["old"].finished_at -= 301
+    plugin._next_prune = 0
+    plugin._process_queue()
+    assert list(plugin._dispatches) == ["new"]
+    plugin._stop_dispatch()
+    assert not plugin._dispatches
+
+
+def test_output_thread_and_eviction(
+    server_mod: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A process-wide redirect must not page writes from another worker."""
+    plugin = server_mod.FreecadMCPPlugin()
+    monkeypatch.setattr(server_mod, "_OUTPUT_SLOTS", 1)
+    progress = server_mod.Dispatch(1000)
+    progress.output = server_mod.DispatchOutput()
+    plugin._dispatches["old"] = progress
+    assert progress.start()
+    capture = server_mod._BoundedCapture()
+    capture.output = progress.output
+    background = threading.Thread(target=capture.write, args=("foreign",))
+    background.start()
+    background.join()
+    capture.write("mine")
+    progress.finish({"success": False, "error_traceback": "private"})
+    capture.write("late")
+    assert progress.output.page("stdout", 0, 20)["data"] == "mine"
+    assert progress.output.page("result", 0, 20)["data"] == ""
+    assert plugin._allocate_output({"retain_result": True}) is not None
+    assert progress.output is None
+    assert progress.inspect() == "failed"

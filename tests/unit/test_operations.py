@@ -243,3 +243,104 @@ async def test_expired_recovery_forgets_key() -> None:
     assert (await ledger.inspect(op))["state"] == "expired"
     assert op.recovery is None
     assert bridge.inspect_dispatch.await_count == 2
+
+
+@pytest.fixture
+def paging_ledger(monkeypatch: pytest.MonkeyPatch) -> operations.Operations:
+    """Provide a caller and a live bridge generation for result tests."""
+    ledger = operations.Operations(AsyncMock())
+    monkeypatch.setattr(ledger, "instance", AsyncMock(return_value="one"))
+    monkeypatch.setattr(
+        operations, "_owner", operations.ContextVar("caller", default=b"owner")
+    )
+    return ledger
+
+
+@pytest.mark.parametrize(
+    ("offset", "limit"),
+    [(-1, 10), (0, 0), (0, 8193), (True, 1), (0, False), (262145, 1)],
+)
+async def test_invalid_pages(
+    paging_ledger: operations.Operations, offset: int, limit: int
+) -> None:
+    """Reject invalid offsets and limits before probing or allocating."""
+    with pytest.raises(ToolFailure):
+        await paging_ledger.page("unknown", "result", offset, limit)
+
+
+async def test_logical_result_lifecycle(
+    paging_ledger: operations.Operations, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bound public results, never save private metadata and expire without replay."""
+    ledger = paging_ledger
+    monkeypatch.setattr(operations, "_RESULT_SLOTS", 1)
+    monkeypatch.setattr(operations, "_RESULT_LIMIT", 12)
+    op = ledger.reserve(b"owner", "one", "foo")
+    reply = {"structuredContent": {"a": "1234567890"}, "_meta": {"ticket": "private"}}
+    op.finish("succeeded")
+    ledger._save_result(op, reply)
+    assert op.result_text is None
+    op.retain_result = True
+    ledger._save_result(op, reply)
+    first = await ledger.page(op.operation_id, "result", 0, 5)
+    assert first["truncated"] and first["retained_chars"] == 12
+    assert first == await ledger.page(op.operation_id, "result", 0, 5)
+    tail = await ledger.page(op.operation_id, "result", first["next_offset"], 10)
+    assert first["data"] + tail["data"] == '{"a":"123456'
+    assert (await ledger.page(op.operation_id, "result", 12, 1))["data"] == ""
+    with pytest.raises(ToolFailure):
+        await ledger.page(op.operation_id, "result", 13, 1)
+    assert not (await ledger.page(op.operation_id, "stdout", 0, 1))["available"]
+    other = ledger.reserve(b"owner", "one", "foo")
+    other.retain_result = True
+    other.finish("succeeded")
+    ledger._save_result(other, reply)
+    assert op.result_text is None
+    other.updated -= 301
+    assert not (await ledger.page(other.operation_id, "result", 0, 1))["available"]
+    assert other.result_text is None and other.state == "expired"
+
+
+async def test_private_result_probe(
+    paging_ledger: operations.Operations, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Never use a dispatch capability for a foreign caller or a replacement bridge."""
+    ledger = paging_ledger
+    bridge = SimpleNamespace(read_dispatch=AsyncMock())
+    ledger.get_bridge = AsyncMock(return_value=bridge)
+    op = ledger.reserve(b"owner", "one", "execute_python")
+    op.retain_result = True
+    op.begin_dispatch()
+    op.finish("unknown")
+    key = op.operation_id
+    token = operations._owner.set(b"other")
+    try:
+        assert not (await ledger.page(key, "result", 0, 1))["available"]
+    finally:
+        operations._owner.reset(token)
+    monkeypatch.setattr(ledger, "instance", AsyncMock(return_value="two"))
+    assert not (await ledger.page(key, "result", 0, 1))["available"]
+    bridge.read_dispatch.assert_not_called()
+    monkeypatch.setattr(ledger, "instance", AsyncMock(return_value="one"))
+
+    async def expire(*_args: object) -> dict[str, object]:
+        op.updated -= 301
+        return {"data": "x", "retained_chars": 1, "complete": True, "truncated": False}
+
+    bridge.read_dispatch.side_effect = expire
+    assert not (await ledger.page(key, "result", 0, 1))["available"]
+    assert op.page_dispatch is None
+
+
+async def test_idle_result_cleanup(paging_ledger: operations.Operations) -> None:
+    """The scheduled sweep forgets expired data without another caller."""
+    ledger = paging_ledger
+    op = ledger.reserve(b"owner", "one", "get_freecad_version")
+    op.retain_result = True
+    op.finish("succeeded")
+    ledger._save_result(op, {"structuredContent": {"version": "1"}})
+    assert ledger._cleanup is not None
+    ledger._cleanup.cancel()
+    op.updated -= 301
+    ledger._cleanup_results()
+    assert ledger._cleanup is None and op.result_text is None

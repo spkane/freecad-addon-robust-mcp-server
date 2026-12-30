@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from .file_review import FileReviewSnapshot
-    from .server import Dispatch
+    from .server import Dispatch, DispatchOutput
 
 
 class ApprovalState(str, Enum):
@@ -683,6 +683,12 @@ class LeasedReviewBroker:
                 return None
             self._running.add(request_id)
             return request_id, payload
+
+    def output(self, request_id: str) -> DispatchOutput | None:
+        """Return the live capture for an already claimed reviewed dispatch."""
+        with self._lock:
+            record = self._tracked.get(request_id)
+            return record.output if record is not None else None
 
     def finish(self, request_id: str, result: dict[str, object]) -> bool:
         """Store one completed result for its owner for a bounded time."""

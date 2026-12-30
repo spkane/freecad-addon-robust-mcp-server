@@ -7,14 +7,14 @@ instructions, see [resources and prompts](resources.md).
 
 ## Tool categories
 
-The server registers **175 tools by default** and **180 with unsafe tools
+The server registers **176 tools by default** and **181 with unsafe tools
 enabled**. A client can query `tools/list` for the exact schema of the
 running installation. Availability also depends on the connected workbench,
 FreeCAD version and session type.
 
 | Category                                            | Default | Additional | Use                                            |
 | --------------------------------------------------- | ------: | ---------: | ---------------------------------------------- |
-| [Execution tools](#execution-tools)                 | 8       | 1          | Check runtime, view logs and run Python        |
+| [Execution tools](#execution-tools)                 | 9       | 1          | Check runtime, view logs and run Python        |
 | [Document tools](#document-tools)                   | 8       | 0          | Open, save and recompute                       |
 | [Object tools](#object-tools)                       | 13      | 0          | Inspect, edit, transform and select            |
 | [Primitive tools](#primitive-tools)                 | 12      | 0          | Create solids, faces and curves                |
@@ -30,7 +30,7 @@ FreeCAD version and session type.
 | [CAM tools](#cam-tools)                             | 23      | 0          | Build, inspect, simulate and post-process jobs |
 | [Macro tools](#macro-tools)                         | 3       | 3          | Inspect, create and review macros              |
 | [Utility tools](#utility-tools)                     | 5       | 0          | Inspect undo history and use the parts library |
-| **Total**                                           | **175** | **5**      |                                                |
+| **Total**                                           | **176** | **5**      |                                                |
 
 ### Reading the tables
 
@@ -56,17 +56,18 @@ FreeCAD version and session type.
 
 ## Execution tools
 
-| Tool                         | Arguments                                                                      | Flags    | Purpose                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------ |
-| `get_freecad_version`        | —                                                                              | —        | Get FreeCAD version and build information.                                     |
-| `prepare_operation`          | `tool_name: string`, `queue_timeout_ms?: integer`, `wait_timeout_ms?: integer` | —        | Reserve an operation ID before submission.                                     |
-| `get_operation_status`       | `operation_id?: string`                                                        | —        | Inspect one operation or the ten most recent operations.                       |
-| `cancel_operation`           | `operation_id: string`                                                         | —        | Cancel queued work before execution starts.                                    |
-| `get_connection_status`      | —                                                                              | —        | Check connection, mode, version, GUI, latency and [health](#bridge-health).    |
-| `get_mcp_server_environment` | —                                                                              | —        | Identify the server process, OS, Python, environment and connection.           |
-| `get_console_output`         | `lines: integer=100`                                                           | —        | Read the latest lines, oldest first.                                           |
-| `get_console_log`            | `lines: integer=50`                                                            | —        | Return messages plus lines containing “warning” or “error”.                    |
-| `execute_python`             | `code: string`, `timeout_ms?: integer`                                         | Optional | Run supplied Python after local review. Assign the return value to `_result_`. |
+| Tool                         | Arguments                                                                                                      | Flags    | Purpose                                                                        |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------ |
+| `get_freecad_version`        | —                                                                                                              | —        | Get FreeCAD version and build information.                                     |
+| `prepare_operation`          | `tool_name: string`, `queue_timeout_ms?: integer`, `wait_timeout_ms?: integer`, `retain_result: boolean=false` | —        | Reserve an operation ID before submission.                                     |
+| `get_operation_status`       | `operation_id?: string`                                                                                        | —        | Inspect one operation or the ten most recent operations.                       |
+| `get_operation_result`       | `operation_id: string`, `stream: string="result"`, `offset: integer=0`, `limit: integer=4096`                  | —        | Read one [retained page](#reading-operation-results) without executing again.  |
+| `cancel_operation`           | `operation_id: string`                                                                                         | —        | Cancel queued work before execution starts.                                    |
+| `get_connection_status`      | —                                                                                                              | —        | Check connection, mode, version, GUI, latency and [health](#bridge-health).    |
+| `get_mcp_server_environment` | —                                                                                                              | —        | Identify the server process, OS, Python, environment and connection.           |
+| `get_console_output`         | `lines: integer=100`                                                                                           | —        | Read the latest lines, oldest first.                                           |
+| `get_console_log`            | `lines: integer=50`                                                                                            | —        | Return messages plus lines containing “warning” or “error”.                    |
+| `execute_python`             | `code: string`, `timeout_ms?: integer`                                                                         | Optional | Run supplied Python after local review. Assign the return value to `_result_`. |
 
 Console tools accept 1–1,000 lines. They use Report view in GUI sessions.
 Headless sessions need console history support. Embedded mode does not
@@ -124,13 +125,59 @@ a valid operation key run without tracking.
   `cancelled` confirms cancellation. A call already `running`, including a
   multi-step tool past its first dispatch, cannot be interrupted.
 - `succeeded`, `failed` and `denied` summarize the tool outcome. Failure
-  does not guarantee rollback. No output or review tickets are replayed.
+  does not guarantee rollback. Status never returns output or review tickets.
 - Reservations and final outcomes expire after five minutes. An `expired`
   marker lasts up to five more minutes. The server holds up to 512 entries
   in memory and can evict completed records earlier under pressure.
 - `unknown` includes foreign IDs, restarts, lost replies and unavailable
   evidence. Inspect the document before retrying. A new ID can repeat a
   change that already took effect.
+
+### Reading operation results
+
+When `health.operation_results` is true, opt in **before** submitting a
+tool. Ordinary calls keep their synchronous response and do not retain
+pages. For example, reserve with the following arguments.
+
+```json
+{"tool_name":"get_freecad_version","retain_result":true}
+```
+
+Submit once with the [operation ID](#operation-identity-and-outcome).
+Call `get_operation_result` with the same caller key and arguments like these.
+
+```json
+{"operation_id":"<operation_id>","stream":"result","offset":0,"limit":4096}
+```
+
+- `result` contains JSON for the completed tool's structured response,
+  falling back to its public content blocks. Intermediate bridge values
+  are excluded. With `execute_python` and `run_macro`, the workbench
+  instead retains the successful JSON `_result_` and separate `stdout`
+  and `stderr` streams. Normal review and permission requirements apply.
+- For those two tools, poll either text stream during execution, including
+  after a client timeout. Only writes on the execution thread are captured
+  for paging. A failed execution can have output without a result.
+  Use `get_operation_status` to determine the outcome.
+- Append `data` and pass `next_offset` as the next zero-based character
+  offset. Each reader has its own position. Request 1–8,192 characters.
+  At `retained_chars`, wait before polling again if `complete` is false.
+  Offsets beyond the retained prefix fail. When `complete` is true and
+  the offset reaches `retained_chars`, stop. Parse the joined JSON only
+  if it is nonempty and `truncated` is false.
+- Each text stream retains the first 65,536 characters. JSON retains
+  262,144 characters. Larger output sets `truncated`. The existing
+  execution and serialization limits still apply.
+- Pages may contain sensitive model data. Access expires five minutes
+  after completion or earlier on eviction. Page reads do not extend
+  retention. The server and workbench each keep up to 16 results in
+  memory. A full set of active captures blocks new retained executions.
+  The server periodically clears expired data. FreeCAD also checks expiry
+  on reads and admissions, but a busy execution thread can delay its
+  background cleanup. Neither side writes pages to disk.
+- `available: false` can indicate pending approval, missing output, another
+  caller, expiry, eviction, a failed probe or restart. Poll status before
+  deciding what to do. Reading pages never resubmits a call.
 
 ### Recovering after a timeout
 
@@ -156,8 +203,9 @@ the ordinary execution budget starts at that point.
 - After reconciliation, `dispatch_state` reports one FreeCAD dispatch.
   A successful preliminary lookup does not prove an entire file operation
   succeeded. For multi-dispatch tools and potentially preliminary file
-  operations the overall `state` can remain `unknown`. Results, validation
-  details and console output cannot be recovered this way.
+  operations the overall `state` can remain `unknown`. Status cannot recover the response.
+  [Opted-in execution output](#reading-operation-results) can still be
+  available after a timeout.
 - The workbench retains up to 512 dispatch records, with completed evidence
   expiring after five minutes or earlier under pressure. The MCP server
   expires unresolved lookups after five minutes without fresh evidence.

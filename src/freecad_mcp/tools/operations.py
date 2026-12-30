@@ -2,17 +2,19 @@
 
 import asyncio
 import hashlib
+import json
 import re
 import secrets
 import time
 from collections.abc import Awaitable, Callable
-from contextvars import ContextVar
-from typing import Any
+from contextvars import Context, ContextVar
+from typing import Any, Literal
 
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
+from pydantic import StrictBool, StrictInt
 
 from freecad_mcp.bridge.base import resolve_execution_timeout_ms
-from freecad_mcp.bridge.operations import Operation, current_operation
+from freecad_mcp.bridge.operations import CODE_TOOLS, Operation, current_operation
 from freecad_mcp.config import TransportType, get_config
 from freecad_mcp.errors import ToolFailure
 from freecad_mcp.tools._registration import _FILE_TARGETS
@@ -22,12 +24,15 @@ _CONTROL = {
     "prepare_operation",
     "get_operation_status",
     "cancel_operation",
+    "get_operation_result",
     "get_connection_status",
     "get_mcp_server_environment",
 }
 _ACTIVE = {"queued", "running", "awaiting_approval"}
 _RETENTION = 300
 _CAPACITY = 512
+_RESULT_LIMIT = 262144
+_RESULT_SLOTS = 16
 _owner: ContextVar[bytes | None] = ContextVar("operation_owner", default=None)
 
 
@@ -55,13 +60,30 @@ def _outcome(reply: Any) -> str:
 
 
 class Operations:
-    """Bounded, event-loop-local index. Never retain arguments, results or reviews."""
+    """Bounded, event-loop-local index. Retain only explicitly requested output."""
 
     def __init__(self, get_bridge: Callable[[], Awaitable[Any]]) -> None:
         self.get_bridge = get_bridge
         self.entries: dict[str, Operation] = {}
         self.enabled: set[str] | None = None
         self.stdio_owner = secrets.token_bytes(32)
+        self._cleanup: asyncio.TimerHandle | None = None
+
+    def _schedule_cleanup(self) -> None:
+        """Use one timer for all retained payloads, including idle servers."""
+        if self._cleanup is None:
+            self._cleanup = asyncio.get_running_loop().call_later(
+                5, self._cleanup_results, context=Context()
+            )
+
+    def _cleanup_results(self) -> None:
+        self._cleanup = None
+        self._prune()
+        if any(
+            op.result_text is not None or op.page_dispatch is not None
+            for op in self.entries.values()
+        ):
+            self._schedule_cleanup()
 
     def _prune(self) -> None:
         now = time.monotonic()
@@ -72,6 +94,7 @@ class Operations:
             if age >= 2 * _RETENTION:
                 del self.entries[key]
             elif age >= _RETENTION:
+                op.result_text = op.page_dispatch = None
                 op.recovery = None
                 op.recovered = None
                 op.state = "expired"
@@ -90,7 +113,9 @@ class Operations:
         self.entries[op.operation_id] = op
         return op
 
-    async def instance(self, *, require_recovery: bool = False) -> str | None:
+    async def instance(
+        self, *, require_recovery: bool = False, require_results: bool = False
+    ) -> str | None:
         """Require an authenticated probe of the current bridge generation."""
         bridge = await self.get_bridge()
         if not hasattr(bridge, "inspect_dispatch"):
@@ -98,6 +123,10 @@ class Operations:
         status = await bridge.get_status()
         if not status.connected:
             raise ToolFailure("Bridge unavailable. Check its status before retrying.")
+        if require_results and not (
+            status.health and status.health.get("operation_results")
+        ):
+            raise ToolFailure("Result paging requires an updated FreeCAD workbench")
         if require_recovery and not (
             status.health and status.health.get("operation_recovery")
         ):
@@ -254,15 +283,117 @@ class Operations:
         op.state = "running"
         return op
 
-    @staticmethod
+    def _save_result(self, op: Operation, reply: dict[str, Any]) -> None:
+        """Cache only a public logical result, never intermediate bridge values."""
+        if (
+            not op.retain_result
+            or op.tool in CODE_TOOLS
+            or op.state in {"unknown", "denied", "cancelled"}
+        ):
+            return
+        value = reply.get("structuredContent")
+        if value is None:
+            value = reply.get("content")
+        try:
+            text = json.dumps(value, separators=(",", ":"), allow_nan=False)
+        except (ValueError, TypeError, RecursionError):
+            return
+        retained = [
+            item for item in self.entries.values() if item.result_text is not None
+        ]
+        if len(retained) >= _RESULT_SLOTS:
+            min(retained, key=lambda item: item.updated).result_text = None
+        op.result_text = text[:_RESULT_LIMIT]
+        op.truncated = len(text) > _RESULT_LIMIT
+        self._schedule_cleanup()
+
+    async def page(
+        self, operation_id: str, stream: str, offset: int, limit: int
+    ) -> dict[str, Any]:
+        """Check caller and generation on every independent, non-consuming read."""
+        if (
+            stream not in ("result", "stdout", "stderr")
+            or type(offset) is not int
+            or not 0 <= offset <= _RESULT_LIMIT
+            or type(limit) is not int
+            or not 1 <= limit <= 8192
+        ):
+            raise ToolFailure("Invalid operation page")
+        unavailable = {"available": False}
+        owner = _owner.get()
+        if owner is None:
+            raise ToolFailure(
+                "Operation tracking requires a private caller key over HTTP"
+            )
+        try:
+            instance = await self.instance()
+        except ToolFailure:
+            return unavailable
+        self._prune()
+        op = self.entries.get(operation_id)
+        if (
+            op is None
+            or op.owner != owner
+            or op.instance_id != instance
+            or not op.retain_result
+            or op.state in {"expired", "cancelled", "denied"}
+        ):
+            return unavailable
+        if op.page_dispatch is not None:
+            try:
+                async with asyncio.timeout(2):
+                    bridge = await self.get_bridge()
+                    page = await bridge.read_dispatch(
+                        op.page_dispatch, stream, offset, limit
+                    )
+            except Exception:
+                return unavailable
+            self._prune()
+            if (
+                not isinstance(page, dict)
+                or self.entries.get(operation_id) is not op
+                or op.page_dispatch is None
+                or op.state in {"denied", "cancelled"}
+                or not isinstance(page.get("data"), str)
+                or type(page.get("retained_chars")) is not int
+                or not 0 <= page["retained_chars"] <= _RESULT_LIMIT
+                or type(page.get("complete")) is not bool
+                or type(page.get("truncated")) is not bool
+                or len(page["data"])
+                != min(limit, max(0, page["retained_chars"] - offset))
+            ):
+                return unavailable
+        elif stream == "result" and op.result_text is not None:
+            page = {
+                "data": op.result_text[offset : offset + limit],
+                "retained_chars": len(op.result_text),
+                "truncated": op.truncated,
+                "complete": True,
+            }
+        else:
+            return unavailable
+        if offset > page["retained_chars"]:
+            raise ToolFailure("Offset exceeds retained output")
+        return {
+            "available": True,
+            "stream": stream,
+            "offset": offset,
+            "next_offset": offset + len(page["data"]),
+            "data": page["data"],
+            "retained_chars": page["retained_chars"],
+            "complete": page["complete"],
+            "truncated": page["truncated"],
+        }
+
     async def _invoke(
-        ctx: ServerRequestContext[Any], call_next: CallNext, op: Operation
+        self, ctx: ServerRequestContext[Any], call_next: CallNext, op: Operation
     ) -> HandlerResult:
         token = current_operation.set(op)
         try:
             reply = await call_next(ctx)
             op.finish(_outcome(reply))
             if isinstance(reply, dict):
+                self._save_result(op, reply)
                 reply["_meta"] = {
                     **(reply.get("_meta") or {}),
                     OPERATION_META: op.operation_id,
@@ -273,6 +404,8 @@ class Operations:
             raise
         finally:
             current_operation.reset(token)
+            if op.page_dispatch is not None:
+                self._schedule_cleanup()
 
 
 def register_operation_tools(
@@ -296,11 +429,13 @@ def register_operation_tools(
         tool_name: str,
         queue_timeout_ms: int | None = None,
         wait_timeout_ms: int | None = None,
+        retain_result: StrictBool = False,
     ) -> dict[str, Any]:
         """Reserve an ID for one tools/call using _meta["freecad-mcp.org/operationId"].
 
         Optional queue and client response budgets are 1000-600000 milliseconds.
         A short wait does not stop running work. Poll the original ID after timeout.
+        Set retain_result=true for bounded pages via get_operation_result.
         This never executes a tool or grants approval.
         """
         owner = _owner.get()
@@ -317,10 +452,13 @@ def register_operation_tools(
                     resolve_execution_timeout_ms(value, value)
         except ValueError as exc:
             raise ToolFailure("Timeouts must be between 1000 and 600000 ms") from exc
-        instance = await operations.instance(require_recovery=custom)
+        instance = await operations.instance(
+            require_recovery=custom, require_results=retain_result
+        )
         if not instance:
             raise ToolFailure("Operation tracking requires an updated network bridge")
         op = operations.reserve(owner, instance, tool_name)
+        op.retain_result = retain_result
         op.queue_timeout_ms = queue_timeout_ms
         op.wait_timeout_ms = wait_timeout_ms
         return await operations.inspect(op)
@@ -333,6 +471,22 @@ def register_operation_tools(
         one dispatch only. Inspect the model if state stays unknown. No replay.
         """
         return await operations.lookup(operation_id)
+
+    @mcp.tool()
+    async def get_operation_result(
+        operation_id: str,
+        stream: Literal["result", "stdout", "stderr"] = "result",
+        offset: StrictInt = 0,
+        limit: StrictInt = 4096,
+    ) -> dict[str, Any]:
+        """Read retained characters after prepare_operation(retain_result=true).
+
+        Request 1-8192 characters. Continue at next_offset until complete and
+        next_offset equals retained_chars. A truncated JSON prefix is incomplete.
+        Python and macros expose live stdout/stderr and the final JSON _result_.
+        Other tools expose the public JSON result after completion.
+        """
+        return await operations.page(operation_id, stream, offset, limit)
 
     @mcp.tool()
     async def cancel_operation(operation_id: str) -> dict[str, Any]:

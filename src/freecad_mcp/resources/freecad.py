@@ -615,12 +615,18 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
                                 "tool_name",
                                 "queue_timeout_ms",
                                 "wait_timeout_ms",
+                                "retain_result",
                             ],
                         },
                         {
                             "name": "get_operation_status",
                             "description": "Poll the original ID after timeout or inspect recent outcomes.",
                             "key_params": ["operation_id"],
+                        },
+                        {
+                            "name": "get_operation_result",
+                            "description": "Read caller-bound JSON or live execution output after opting in with retain_result. Check truncated and complete.",
+                            "key_params": ["operation_id", "stream", "offset", "limit"],
                         },
                         {
                             "name": "cancel_operation",

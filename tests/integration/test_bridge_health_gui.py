@@ -167,11 +167,16 @@ async def _pending_dialog(
     approve: bool = False,
 ) -> None:
     """Exercise denial or a slow approved call on our disposable bridge."""
-    key = await _reserve(clients[0], "execute_python", wait_timeout_ms=1000)
+    key = await _reserve(
+        clients[0], "execute_python", wait_timeout_ms=1000, retain_result=True
+    )
+    args = {"operation_id": key}
+
     code = "_result_ = 'private_probe'"
     if approve:
         code = (
-            f"import time\ntime.sleep(3.5)\np=getattr(FreeCAD, {name!r})\np.calls=getattr(p,'calls',0)+1\n"
+            "import sys, time\nprint('first')\nprint('warning', file=sys.stderr)\n"
+            f"time.sleep(4.5)\nprint('last')\np=getattr(FreeCAD, {name!r})\np.calls=getattr(p,'calls',0)+1\n"
             + code
         )
     dialog = f"dialog = getattr(FreeCAD, {name!r})._review_controller._dialog\n"
@@ -205,15 +210,38 @@ async def _pending_dialog(
     if approve:
         assert result and not result["success"]
         assert await _operation(clients[0], key) in ("running", "succeeded")
+        out, err, foreign = await asyncio.gather(
+            clients[0].call_tool("get_operation_result", {**args, "stream": "stdout"}),
+            clients[0].call_tool("get_operation_result", {**args, "stream": "stderr"}),
+            clients[1].call_tool("get_operation_result", {**args, "stream": "stdout"}),
+        )
+        assert out.structured_content["data"] == "first\n"
+        assert not out.structured_content["complete"]
+        assert err.structured_content["data"] == "warning\n"
+        assert foreign.structured_content == {"available": False}
         check = await control.execute_python(
             f"_result_ = getattr(FreeCAD, {name!r}).calls"
         )
         assert check.success and check.result == 1
         assert await _operation(clients[0], key) == "succeeded"
+        tail = await clients[0].call_tool(
+            "get_operation_result",
+            {
+                **args,
+                "stream": "stdout",
+                "offset": out.structured_content["next_offset"],
+            },
+        )
+        assert tail.structured_content["data"] == "last\n"
+        assert tail.structured_content["complete"]
+        page = await clients[0].call_tool("get_operation_result", args)
+        assert json.loads(page.structured_content["data"]) == "private_probe"
         return
     assert result and not result["success"] and "denied" in result["stderr"].lower()
     assert (await _status(clients[0]))["pending_review"] is False
     assert await _operation(clients[0], key) == "denied"
+    page = await clients[0].call_tool("get_operation_result", args)
+    assert page.structured_content == {"available": False}
 
 
 @pytest.mark.asyncio
@@ -276,6 +304,20 @@ _result_ = {{"socket":plugin._socket_server.sockets[0].getsockname()[1],
                     # Wait for the GUI thread before arming the next delay.
                     assert (await control.execute_python("_result_ = True")).success
                     assert await _operation(short, key) == "succeeded"
+            retained = await _reserve(
+                clients[0], "get_freecad_version", retain_result=True
+            )
+            version = await clients[0].call_tool(
+                "get_freecad_version",
+                meta=cast("RequestParamsMeta", {OPERATION_META: retained}),
+            )
+            page = await clients[0].call_tool(
+                "get_operation_result", {"operation_id": retained}
+            )
+            assert (
+                json.loads(page.structured_content["data"])
+                == version.structured_content
+            )
             reservations = [
                 await _reserve(client, "create_document") for client in clients
             ]
@@ -308,6 +350,10 @@ _result_ = plugin.instance_id
                 assert stale.is_error
                 fresh = await _reserve(client, "create_document")
                 assert await _operation(client, fresh) == "reserved"
+            stale_page = await clients[0].call_tool(
+                "get_operation_result", {"operation_id": retained}
+            )
+            assert stale_page.structured_content == {"available": False}
     finally:
         stopped = await control.execute_python(
             LOADED_BRIDGE

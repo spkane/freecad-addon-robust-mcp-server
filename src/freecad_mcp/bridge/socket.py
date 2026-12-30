@@ -512,11 +512,18 @@ class SocketBridge(FreecadBridge):
         """Check or cancel a queued dispatch without waiting for the ordinary call."""
         return await self._probe_health(2.0, dispatch, cancel)
 
+    async def read_dispatch(
+        self, dispatch: dict[str, Any], stream: str, offset: int, limit: int
+    ) -> dict[str, Any]:
+        """Read a page on an independent authenticated connection."""
+        return await self._probe_health(2.0, dispatch, page=(stream, offset, limit))
+
     async def _probe_health(
         self,
         budget: float,
         dispatch: dict[str, Any] | None = None,
         cancel: bool = False,
+        page: tuple[str, int, int] | None = None,
     ) -> Any:
         """Use a short-lived stream so a probe cannot consume an execution reply."""
         reader, writer = await asyncio.open_connection(
@@ -528,7 +535,18 @@ class SocketBridge(FreecadBridge):
                 "id": str(uuid.uuid4()),
                 "method": "ping",
             }
-            if dispatch is not None:
+            if page is not None:
+                stream, offset, limit = page
+                request.update(
+                    method="read_dispatch",
+                    params={
+                        "dispatch": dispatch,
+                        "stream": stream,
+                        "offset": offset,
+                        "limit": limit,
+                    },
+                )
+            elif dispatch is not None:
                 request.update(
                     method="inspect_dispatch",
                     params={"dispatch": dispatch, "cancel": cancel},

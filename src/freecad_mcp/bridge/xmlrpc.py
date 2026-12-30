@@ -366,11 +366,18 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
         """Check or cancel a queued dispatch without waiting for the ordinary call."""
         return await self._probe_health(2.0, dispatch, cancel)
 
+    async def read_dispatch(
+        self, dispatch: dict[str, Any], stream: str, offset: int, limit: int
+    ) -> dict[str, Any]:
+        """Read a page on an independent authenticated connection."""
+        return await self._probe_health(2.0, dispatch, page=(stream, offset, limit))
+
     async def _probe_health(
         self,
         budget: float,
         dispatch: dict[str, Any] | None = None,
         cancel: bool = False,
+        page: tuple[str, int, int] | None = None,
     ) -> Any:
         """Keep status off the single-worker execution proxy and its transport."""
         if self._client_id is None or self._signer is None:
@@ -381,6 +388,8 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
             with xmlrpc.client.ServerProxy(
                 self._server_url, transport=transport
             ) as proxy:
+                if page is not None:
+                    return proxy.read_dispatch(dispatch, *page)
                 if dispatch is not None:
                     return proxy.inspect_dispatch(dispatch, cancel)
                 return proxy.ping()

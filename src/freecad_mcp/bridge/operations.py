@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from freecad_mcp.bridge.base import DEFAULT_EXECUTION_TIMEOUT_MS, ExecutionResult
 
+CODE_TOOLS = {"execute_python", "run_macro"}
 _P = ParamSpec("_P")
 
 
@@ -31,6 +32,10 @@ class Operation:
     recovered: str | None = None
     dispatched: int = 0
     outcome: str | None = None
+    retain_result: bool = False
+    page_dispatch: dict[str, Any] | None = field(default=None, repr=False)
+    result_text: str | None = field(default=None, repr=False)
+    truncated: bool = False
 
     def response_wait(self, default: float) -> float:
         """A separate client wait never changes the worker execution deadline."""
@@ -48,6 +53,9 @@ class Operation:
             "key": secrets.token_hex(32),
             "queue_timeout_ms": self.queue_timeout_ms or execution_ms,
         }
+        if self.retain_result and self.tool in CODE_TOOLS:
+            self.dispatch["retain_result"] = True
+            self.page_dispatch = self.dispatch
         self.state = "queued" if self.dispatched == 1 else "running"
         return self.dispatch
 

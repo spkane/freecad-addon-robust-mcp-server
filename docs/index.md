@@ -21,7 +21,7 @@ bridge inside FreeCAD makes changes to the document.
 [Quick start](getting-started/installation.md){ .md-button .md-button--primary }
 [Explore the tools](guide/tools.md){ .md-button }
 
-<span class="landing-note">Open source · 175 default tools · GUI and headless modes</span>
+<span class="landing-note">Open source · 176 default tools · GUI and headless modes</span>
 
 </div>
 <div class="landing-hero__visual" markdown>
