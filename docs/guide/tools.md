@@ -790,10 +790,38 @@ Choose a name from `list_workbenches`, such as `PartWorkbench`,
 | `import_step` | `file_path: string`, `doc_name?: string`                                                          | File  | Import a STEP file into FreeCAD. |
 | `import_stl`  | `file_path: string`, `doc_name?: string`                                                          | File  | Import an STL file into FreeCAD. |
 
-Pass `object_names` to select shapes explicitly. By default exports use
-visible objects with shapes in GUI sessions and all objects with shapes
-in headless sessions. Specify the final body to avoid including intermediate
-geometry. File paths refer to the machine running FreeCAD.
+### Verified exports
+
+STEP, IGES, STL, OBJ and 3MF exports recompute the document and reject
+missing, empty or invalid selections. They check dependency states too.
+A failed fillet can leave a Body with a valid but stale shape.
+Mesh formats require triangles for each selected object and a finite
+positive `mesh_tolerance`.
+
+Use internal names in `object_names`. The GUI defaults to visible shapes.
+Headless sessions include hidden shapes too. Automatic selection skips
+reference axes, planes and points. A selected PartDesign Body takes
+precedence over its children, even if its Tip is visible. To export a
+child alone, name it without the Body. Select the final result explicitly
+to exclude unrelated shapes or intermediate Part operations.
+
+The destination is on the FreeCAD host. Review the intended path and
+document. The directory must exist and allow creation and replacement.
+The tool writes in a private subdirectory of the destination directory, checks
+for fresh nonempty output and replaces the destination atomically.
+It checks STEP and IGES end markers, binary STL length and facet count,
+OBJ face count and final newline, and the 3MF archive and checksums.
+A failed check leaves the previous file in place. An existing symlink
+continues to point to the resolved file. New files use the writer's normal
+creation permissions. On POSIX, replacements retain the existing read,
+write and execute bits. Replacement can change ownership and ACLs or
+break hard links. Avoid concurrent writers.
+The tool checks for changes before replacement but cannot lock out
+another process.
+
+Check `path`, `object_count` and `size_bytes` on success. A nonempty file
+does not establish geometric fidelity. For critical exchanges, reopen
+the file in the target application and verify the dimensions and solids.
 
 ## CAM tools
 

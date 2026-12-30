@@ -517,7 +517,10 @@ async def test_draft_text_binds_document_before_font_review(fail, has_previous) 
 @pytest.mark.parametrize(
     ("tool_name", "arguments", "action"),
     [
-        ("export_step", {"file_path": "/tmp/model.step"}, "write"),
+        *(
+            (f"export_{ext}", {"file_path": f"/tmp/model.{ext}"}, "write")
+            for ext in ("step", "iges", "stl", "obj", "3mf")
+        ),
         (
             "spreadsheet_import_csv",
             {"spreadsheet_name": "Sheet", "file_path": "/tmp/data.csv"},
@@ -544,7 +547,7 @@ async def test_document_file_tools_bind_active_document(
         seen.append((code, file_review_target.get()))
         return ExecutionResult(
             success=True,
-            result={"success": True},
+            result={"success": True, "size_bytes": "123"},
             stdout="",
             stderr="",
             execution_time_ms=1,
