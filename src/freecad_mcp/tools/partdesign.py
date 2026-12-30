@@ -14,6 +14,7 @@ from typing import Any
 from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._extrusion import build_extrusion_code
+from freecad_mcp.tools._sketch import build_attachment_code
 
 
 def register_partdesign_tools(
@@ -65,11 +66,9 @@ def register_partdesign_tools(
 
         Args:
             body_name: Name of PartDesign Body to attach to. Creates standalone if None.
-            plane: Plane to attach sketch to. Options:
-                - "XY_Plane" - Horizontal plane
-                - "XZ_Plane" - Front vertical plane
-                - "YZ_Plane" - Side vertical plane
-                - Face name like "Face1" to attach to body face
+            plane: XY_Plane, XZ_Plane or YZ_Plane (also XY, XZ, YZ), a plane
+                name or unique label in the same scope, or FaceN on the body
+                tip. Standalone standard planes set placement without a link.
             name: Sketch name. Auto-generated if None.
             doc_name: Target document. Uses active document if None.
 
@@ -78,71 +77,16 @@ def register_partdesign_tools(
                 - name: Sketch name
                 - label: Sketch label
                 - type_id: Object type
-                - support: What the sketch is attached to
+                - support: FreeCAD support text
+                - attached_to: Support name, label, type_id and sub_element,
+                  or None for a standalone standard plane
+                - map_mode: FlatFace or Deactivated
+                - origin: World coordinates in mm
+                - normal: World direction of the sketch's positive Z axis
         """
         bridge = await get_bridge()
 
-        code = (
-            TRANSACTION_PROGRAM
-            + f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    if _busy():
-        raise RuntimeError("Finish the active FreeCAD transaction before editing")
-    doc = FreeCAD.newDocument("Unnamed")
-
-# Wrap in transaction for undo support
-with _transaction(doc, "Create Sketch") as check_owner:
-    sketch_name = {name!r} or "Sketch"
-
-    if {body_name!r}:
-        body = doc.getObject({body_name!r})
-        if body is None:
-            raise ValueError("Body not found: " + repr({body_name!r}))
-
-        # Add sketch to body
-        sketch = body.newObject("Sketcher::SketchObject", sketch_name)
-
-        # Set support plane - FreeCAD 1.x uses AttachmentSupport, older versions use Support
-        # Check which property exists and use the appropriate one
-        plane = {plane!r}
-        if plane in ["XY_Plane", "XZ_Plane", "YZ_Plane"]:
-            plane_obj = body.Origin.getObject(plane)
-            if hasattr(sketch, "AttachmentSupport"):
-                sketch.AttachmentSupport = [(plane_obj, "")]
-            else:
-                sketch.Support = (plane_obj, [""])
-            sketch.MapMode = "FlatFace"
-        elif plane.startswith("Face"):
-            # Attach to face
-            if hasattr(sketch, "AttachmentSupport"):
-                sketch.AttachmentSupport = [(body, plane)]
-            else:
-                sketch.Support = (body, [plane])
-            sketch.MapMode = "FlatFace"
-    else:
-        # Standalone sketch
-        sketch = doc.addObject("Sketcher::SketchObject", sketch_name)
-
-        plane = {plane!r}
-        if plane == "XY_Plane":
-            sketch.Placement = FreeCAD.Placement(FreeCAD.Vector(0,0,0), FreeCAD.Rotation(0,0,0,1))
-        elif plane == "XZ_Plane":
-            sketch.Placement = FreeCAD.Placement(FreeCAD.Vector(0,0,0), FreeCAD.Rotation(FreeCAD.Vector(1,0,0), 90))
-        elif plane == "YZ_Plane":
-            sketch.Placement = FreeCAD.Placement(FreeCAD.Vector(0,0,0), FreeCAD.Rotation(FreeCAD.Vector(0,1,0), 90))
-
-    check_owner()
-    doc.recompute()
-
-_result_ = {{
-    "name": sketch.Name,
-    "label": sketch.Label,
-    "type_id": sketch.TypeId,
-    "support": str(sketch.AttachmentSupport) if hasattr(sketch, "AttachmentSupport") else (str(sketch.Support) if hasattr(sketch, "Support") else None),
-}}
-"""
-        )
+        code = build_attachment_code(doc_name, body_name, plane, name)
         result = await bridge.execute_python(code)
         if result.success:
             return result.result
@@ -1503,10 +1447,8 @@ _result_ = {{
         Args:
             body_name: Name of the PartDesign body.
             offset: Offset distance from base plane. Defaults to 0.
-            base_plane: Base plane to offset from. Options:
-                - "XY_Plane" - Horizontal plane
-                - "XZ_Plane" - Front vertical plane
-                - "YZ_Plane" - Side vertical plane
+            base_plane: Body origin role (XY_Plane, XZ_Plane or YZ_Plane),
+                or internal name or unique label of a plane in this body.
             name: Datum plane name. Auto-generated if None.
             doc_name: Document containing the body. Uses active document if None.
 
@@ -1515,48 +1457,14 @@ _result_ = {{
                 - name: Datum name
                 - label: Datum label
                 - type_id: Object type
+                - attached_to, support, map_mode: Verified attachment
+                - origin, normal: World position in mm and unit direction
         """
+        if not math.isfinite(offset):
+            raise ToolFailure("Datum offset must be finite")
         bridge = await get_bridge()
 
-        code = f"""
-doc = FreeCAD.ActiveDocument if {doc_name!r} is None else FreeCAD.getDocument({doc_name!r})
-if doc is None:
-    raise ValueError("No document found")
-
-body = doc.getObject({body_name!r})
-if body is None:
-    raise ValueError("Body not found: " + repr({body_name!r}))
-
-# Wrap in transaction for undo support
-doc.openTransaction("Create Datum Plane")
-try:
-    datum_name = {name!r} or "DatumPlane"
-    datum = body.newObject("PartDesign::Plane", datum_name)
-
-    # Set reference plane
-    plane = {base_plane!r}
-    plane_obj = body.Origin.getObject(plane)
-    datum.AttachmentSupport = [(plane_obj, "")]
-    datum.MapMode = "FlatFace"
-    datum.MapPathParameter = 0
-    datum.MapReversed = False
-    datum.AttachmentOffset = FreeCAD.Placement(
-        FreeCAD.Vector(0, 0, {offset}),
-        FreeCAD.Rotation(0, 0, 0, 1)
-    )
-
-    doc.recompute()
-    doc.commitTransaction()
-
-    _result_ = {{
-        "name": datum.Name,
-        "label": datum.Label,
-        "type_id": datum.TypeId,
-    }}
-except Exception:
-    doc.abortTransaction()
-    raise
-"""
+        code = build_attachment_code(doc_name, body_name, base_plane, name, offset)
         result = await bridge.execute_python(code)
         if result.success:
             return result.result

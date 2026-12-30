@@ -105,8 +105,9 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 ```
 1. ALWAYS create Body first: create_partdesign_body(name="Body")
 2. Create sketches ON the body: create_sketch(body_name="Body", plane="XY_Plane")
-3. Extrude with: pad_sketch(sketch_name="...", length=...)
-4. VALIDATE after each feature: validate_object(object_name="...")
+3. Check `attached_to`, world `origin` and `normal` before drawing the profile.
+4. Extrude with: pad_sketch(sketch_name="...", length=...)
+5. VALIDATE after each feature: validate_object(object_name="...")
 ```
 
 ### Spreadsheet parameters
@@ -128,6 +129,7 @@ null. Treat lookup failures as errors.
 |------|---------|
 | Create parametric part | `create_partdesign_body` → `create_sketch` → `pad_sketch` |
 | Verify spreadsheet parameters | `spreadsheet_get_aliases` → `spreadsheet_get_cell` |
+| Sketch on an offset plane | `create_datum_plane` → `create_sketch` with the returned plane name |
 | Simple primitive | `create_box`, `create_cylinder`, `create_sphere` |
 | Combine shapes | `boolean_operation(operation="cut", object1_name="Box", object2_name="Cylinder")` or `fuse_all` |
 | Add sketch constraints | `constrain_horizontal`, `constrain_distance`, etc. |
@@ -606,7 +608,7 @@ Report dimensions in **{units}**. Numeric length inputs use millimeters.
 
         Args:
             shape_type: Type of shape (rectangle, circle, polygon).
-            plane: Sketch plane (XY, XZ, YZ).
+            plane: Standard plane, origin or datum reference, or planar FaceN.
 
         Returns:
             Sketch creation guidance.
@@ -629,6 +631,12 @@ Report dimensions in **{units}**. Numeric length inputs use millimeters.
 ### Step 1: Create Sketch
 Create or reuse a PartDesign Body. Use its internal name in
 `create_sketch(body_name="Body", plane="{plane}")`.
+
+Use XY, XZ or YZ for the selected body's own origin planes, even when numbered.
+For a datum use its internal name or a unique label in the same body.
+For a planar face use `FaceN` on the current body tip. Check `attached_to`
+and `map_mode` after creation. Verify the world `origin` in mm and the
+`normal` before adding geometry.
 
 ### Step 2: Add Geometry
 Pass the returned name as `sketch_name`.
