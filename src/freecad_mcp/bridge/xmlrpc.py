@@ -21,6 +21,7 @@ Attribution:
 import asyncio
 import base64
 import http.client
+import json
 import time
 import xmlrpc.client
 from collections.abc import Callable
@@ -389,7 +390,10 @@ The FreeCAD Robust MCP Bridge server is not running. To fix this:
                 self._server_url, transport=transport
             ) as proxy:
                 if page is not None:
-                    return proxy.read_dispatch(dispatch, *page)
+                    encoded = proxy.read_dispatch(dispatch, *page)
+                    if not isinstance(encoded, str):
+                        raise ValueError("Invalid operation page encoding")
+                    return json.loads(encoded)
                 if dispatch is not None:
                     return proxy.inspect_dispatch(dispatch, cancel)
                 return proxy.ping()

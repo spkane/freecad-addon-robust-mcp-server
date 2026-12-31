@@ -339,20 +339,19 @@ class Operations:
             or op.state in {"expired", "cancelled", "denied"}
         ):
             return unavailable
-        if op.page_dispatch is not None:
+        dispatch = op.page_dispatch
+        if dispatch is not None:
             try:
                 async with asyncio.timeout(2):
                     bridge = await self.get_bridge()
-                    page = await bridge.read_dispatch(
-                        op.page_dispatch, stream, offset, limit
-                    )
+                    page = await bridge.read_dispatch(dispatch, stream, offset, limit)
             except Exception:
                 return unavailable
             self._prune()
             if (
                 not isinstance(page, dict)
                 or self.entries.get(operation_id) is not op
-                or op.page_dispatch is None
+                or op.page_dispatch is not dispatch
                 or op.state in {"denied", "cancelled"}
                 or not isinstance(page.get("data"), str)
                 or type(page.get("retained_chars")) is not int
@@ -374,6 +373,10 @@ class Operations:
             return unavailable
         if offset > page["retained_chars"]:
             raise ToolFailure("Offset exceeds retained output")
+        if dispatch is not None and op.recovery is dispatch and not page["complete"]:
+            # Like a running status probe, this confirms the timed-out worker
+            # is still active. Completed reads never renew its lifetime.
+            op.updated = time.monotonic()
         return {
             "available": True,
             "stream": stream,

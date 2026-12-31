@@ -344,3 +344,27 @@ async def test_idle_result_cleanup(paging_ledger: operations.Operations) -> None
     op.updated -= 301
     ledger._cleanup_results()
     assert ledger._cleanup is None and op.result_text is None
+
+
+async def test_only_live_pages_refresh_recovery(
+    paging_ledger: operations.Operations,
+) -> None:
+    """A caller polling pages alone keeps evidence while the worker runs."""
+    ledger = paging_ledger
+    page = {"data": "", "retained_chars": 0, "complete": False, "truncated": False}
+    ledger.get_bridge = AsyncMock(
+        return_value=SimpleNamespace(read_dispatch=AsyncMock(return_value=page))
+    )
+    op = ledger.reserve(b"owner", "one", "execute_python")
+    op.retain_result = True
+    op.begin_dispatch()
+    op.finish("unknown")
+    op.updated -= 299
+    assert (await ledger.page(op.operation_id, "stdout", 0, 1))["available"]
+    op.updated -= 2
+    page["complete"] = True
+    before = op.updated
+    assert (await ledger.page(op.operation_id, "stdout", 0, 1))["complete"]
+    assert op.updated == before
+    op.updated -= 299
+    assert not (await ledger.page(op.operation_id, "stdout", 0, 1))["available"]

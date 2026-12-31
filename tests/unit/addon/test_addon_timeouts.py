@@ -3340,11 +3340,12 @@ def test_output_thread_and_eviction(
     progress.output = server_mod.DispatchOutput()
     plugin._dispatches["old"] = progress
     assert progress.start()
-    capture = server_mod._BoundedCapture()
+    capture = server_mod._BoundedCapture(limit=5)
     capture.output = progress.output
     background = threading.Thread(target=capture.write, args=("foreign",))
     background.start()
     background.join()
+    assert capture.truncated
     capture.write("mine")
     progress.finish({"success": False, "error_traceback": "private"})
     capture.write("late")

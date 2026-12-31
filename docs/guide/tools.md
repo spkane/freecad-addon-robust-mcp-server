@@ -169,8 +169,10 @@ Call `get_operation_result` with the same caller key and arguments like these.
   262,144 characters. Larger output sets `truncated`. The existing
   execution and serialization limits still apply.
 - Pages may contain sensitive model data. Access expires five minutes
-  after completion or earlier on eviction. Page reads do not extend
-  retention. The server and workbench each keep up to 16 results in
+  after completion or earlier on eviction. After a timeout, poll at least
+  once every five minutes. An incomplete page confirms ongoing work.
+  Reading completed pages never extends retention.
+  The server and workbench each keep up to 16 results in
   memory. A full set of active captures blocks new retained executions.
   The server periodically clears expired data. FreeCAD also checks expiry
   on reads and admissions, but a busy execution thread can delay its

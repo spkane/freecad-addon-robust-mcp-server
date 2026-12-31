@@ -30,7 +30,7 @@ async def test_result_pages(adapter: type[SocketBridge | XmlRpcBridge]) -> None:
         token = current_operation.set(op)
         try:
             reply = await bridge.execute_python(
-                "import sys\nprint('Ω'*70000)\nprint('done',file=sys.stderr)\n_result_ = 'box'*4000"
+                "import sys\nprint('Ω'*70000)\nsys.stderr.write('a\\r\\nb\\rc')\n_result_ = 'box'*4000"
             )
         finally:
             current_operation.reset(token)
@@ -48,6 +48,6 @@ async def test_result_pages(adapter: type[SocketBridge | XmlRpcBridge]) -> None:
         assert (
             end["data"] == "Ω" and end["truncated"] and end["retained_chars"] == 65536
         )
-        assert err["data"] == "done\n" and not err["truncated"]
+        assert err["data"] == "a\r\nb\rc" and not err["truncated"]
     finally:
         await bridge.disconnect()

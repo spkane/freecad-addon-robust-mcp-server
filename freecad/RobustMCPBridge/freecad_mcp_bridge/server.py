@@ -271,6 +271,9 @@ class _BoundedCapture(io.TextIOBase):
         """Capture as much output as fits and report the original write length."""
         if not isinstance(text, str):
             raise TypeError("output must be text")
+        # Other threads can exhaust the process-wide synchronous redirect.
+        if self.output is not None and threading.get_ident() == self._writer:
+            self.output.append(self.stream, text)
         if self.truncated:
             return len(text)
         remaining = max(0, self._limit - self._size)
@@ -278,8 +281,6 @@ class _BoundedCapture(io.TextIOBase):
         data = sample.translate(_XML_TEXT_ESCAPES).encode("utf-8", errors="replace")
         accepted = data[:remaining].decode("utf-8", errors="ignore")
         if accepted:
-            if self.output is not None and threading.get_ident() == self._writer:
-                self.output.append(self.stream, accepted)
             self._buffer.write(accepted)
             self._size += len(accepted.encode("utf-8"))
         if len(sample) != len(text) or len(data) > remaining:
@@ -438,8 +439,10 @@ class DispatchOutput:
                 return
             buf = self._streams[stream]
             remaining = _STREAM_LIMIT - buf.tell()
-            buf.write(text[:remaining])
-            if len(text) > remaining:
+            sample = text[:remaining].translate(_XML_TEXT_ESCAPES)
+            accepted = sample.encode("utf-8", errors="replace").decode("utf-8")
+            buf.write(accepted[:remaining])
+            if len(text) > remaining or len(accepted) > remaining:
                 self._truncated.add(stream)
 
     def finish(self, reply: dict[str, Any]) -> None:
@@ -2981,7 +2984,7 @@ class FreecadMCPPlugin:
                 "execute_tracked",
             )
             self._xmlrpc_server.register_function(
-                self._read_dispatch,  # type: ignore[arg-type]
+                self._xmlrpc_read_dispatch,  # type: ignore[arg-type]
                 "read_dispatch",
             )
             self._xmlrpc_server.register_function(
@@ -3045,6 +3048,12 @@ class FreecadMCPPlugin:
             Dictionary containing the unique instance ID for this bridge.
         """
         return {"instance_id": self._instance_id}
+
+    def _xmlrpc_read_dispatch(
+        self, dispatch: dict[str, Any], stream: str, offset: int, limit: int
+    ) -> str:
+        """Escape page text before XML newline normalization can change offsets."""
+        return json.dumps(self._read_dispatch(dispatch, stream, offset, limit))
 
     def _execute_tracked(
         self, code: str, timeout_ms: int, dispatch: dict[str, Any]
