@@ -9,7 +9,7 @@ from typing import Any
 
 from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
-from freecad_mcp.tools._registration import file_tool
+from freecad_mcp.tools._registration import catalog_tool, file_tool
 
 
 def _sheet_code(name: str, doc_name: str | None) -> str:
@@ -82,7 +82,7 @@ def register_spreadsheet_tools(
             # Now spreadsheet_create, spreadsheet_set_cell, etc. are available
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_create(
         name: str | None = None,
         doc_name: str | None = None,
@@ -142,7 +142,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to create spreadsheet"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_set_cell(
         spreadsheet_name: str,
         cell: str,
@@ -210,7 +210,7 @@ with _transaction(doc, "Set Spreadsheet Cell") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to set cell"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_get_cell(
         spreadsheet_name: str,
         cell: str,
@@ -260,7 +260,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to get cell"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_set_alias(
         spreadsheet_name: str,
         cell: str,
@@ -332,7 +332,7 @@ with _transaction(doc, "Set Cell Alias") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to set alias"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_get_aliases(
         spreadsheet_name: str,
         doc_name: str | None = None,
@@ -381,7 +381,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to get aliases"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_clear_cell(
         spreadsheet_name: str,
         cell: str,
@@ -434,7 +434,7 @@ with _transaction(doc, "Clear Spreadsheet Cell") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to clear cell"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_bind_property(
         spreadsheet_name: str,
         alias: str,
@@ -521,7 +521,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to bind property"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def spreadsheet_get_cell_range(
         spreadsheet_name: str,
         start_cell: str,

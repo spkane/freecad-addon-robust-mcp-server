@@ -64,6 +64,40 @@ collide with other addons. Standalone scripts can start before the workbench.
 They register the bridge instance with FreeCAD so workbench commands can
 adopt it later. Reuse command and status modules only when loaded.
 
+### Shared tool metadata
+
+Each typed handler has one `ToolSpec` in
+[the catalog](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/catalog.py).
+The handler signature and docstring own the live schema and MCP description.
+The definition owns the resource summary, key parameters, guide section,
+purpose, aliases, candidate profiles, GUI needs and review classification.
+Resource categories remain stable for existing clients. The guide groups
+tools by task, so one resource category can span multiple sections.
+
+Use `catalog(allow_unsafe_code=...)` with the server's registration setting
+before consuming `search_terms` or `profiles`. Aliases are search vocabulary,
+never callable names. Profile tags do not filter registrations. The server
+still exposes 176 tools by default and five more with unsafe code enabled.
+Static requirements describe prerequisites. They cannot establish that a
+particular bridge is connected or that a request will receive approval.
+
+Use `catalog_tool` for ordinary handlers and `file_tool` for explicit file
+targets. Pass `allow_unsafe_code` only for optional handlers, including both
+macro creation tools. The decorator rejects unknown names and inconsistent
+classifications before exposing a handler. Creating a macro requires the
+unsafe setting and a reviewed file target. Running it uses code review.
+Closing a document can trigger review indirectly when saving.
+
+The capabilities resource lists every definition. Its examples and the
+best-practices workflow steps resolve tool placeholders against default
+registrations. A missing or optional reference fails the resource tests.
+Regenerate the guide from an in-process server without starting FreeCAD.
+
+```bash
+uv run python -m scripts.render_tool_reference
+uv run pytest tests/unit/test_documentation_catalog.py
+```
+
 ### Adding MCP tools
 
 1. Choose the matching domain in `src/freecad_mcp/tools/`. For a new domain
@@ -82,8 +116,8 @@ adopt it later. Reuse command and status modules only when loaded.
    tracebacks, streams or generated code as failure messages.
 4. Add tests for successful, empty, rejected and failed requests. Verify
    registration with unsafe tools disabled and enabled as appropriate.
-   Update the [tool reference](../guide/tools.md) and the capabilities
-   resource in `src/freecad_mcp/resources/freecad.py`. Update affected
+   Update the [shared definition](#shared-tool-metadata) and regenerate
+   the [tool reference](../guide/tools.md). Update affected
    prompts and [examples](../guide/workflows.md). Run
    `uv run pytest tests/unit/test_documentation_catalog.py` to check both
    tool profiles, resource URIs and prompt names against MCP discovery.

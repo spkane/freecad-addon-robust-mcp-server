@@ -1,4 +1,4 @@
-"""Helpers for registering tools that expose arbitrary code execution."""
+"""Bind typed handlers to catalog definitions and enforce registration boundaries."""
 
 from collections.abc import Awaitable, Callable
 from functools import wraps
@@ -15,77 +15,66 @@ from freecad_mcp.bridge.file_review import (
     release_document_reservation,
 )
 from freecad_mcp.errors import ToolFailure
+from freecad_mcp.tools.catalog import TOOLS
 
-# File targets are classified explicitly; a missing or ambiguous target must
-# never be inferred from arbitrary tool arguments.
 _FILE_TARGETS = {
-    "open_document": ("path", "read", "path"),
-    "save_document": ("path", "write", "path"),
-    "import_step": ("file_path", "read", "path"),
-    "import_stl": ("file_path", "read", "path"),
-    "export_step": ("file_path", "write", "path"),
-    "export_stl": ("file_path", "write", "path"),
-    "export_3mf": ("file_path", "write", "path"),
-    "export_obj": ("file_path", "write", "path"),
-    "export_iges": ("file_path", "write", "path"),
-    "spreadsheet_import_csv": ("file_path", "read", "path"),
-    "spreadsheet_export_csv": ("file_path", "write", "path"),
-    "insert_part_from_library": ("part_path", "read", "path"),
-    "draft_shapestring": ("font_path", "read", "path"),
-    "draft_text_on_surface": ("font_path", "read", "path"),
-    "cam_create_job": ("template", "read", "path"),
-    "cam_add_tool_controller": ("tool.bit_file", "read", "path"),
-    "cam_post_process": ("output_file", "write", "path"),
-    "cam_export_job_template": ("file_path", "write", "path"),
-    "cam_check_job": ("report_file", "write", "path"),
-    "cam_simulate": ("result_file", "write", "path"),
-    "cam_import_tool_library": ("file_path", "read", "path"),
-    "cam_export_tool_library": ("file_path", "write", "path"),
-    "read_macro": ("macro_name", "read", "macro"),
-    "delete_macro": ("macro_name", "delete", "macro"),
-    "create_macro": ("name", "write", "macro"),
-    "create_macro_from_template": ("name", "write", "macro"),
+    spec.name: spec.file_target for spec in TOOLS.values() if spec.file_target
 }
 
 
-def unsafe_tool(mcp: Any, enabled: bool) -> Callable[[Any], Any]:
-    """Register a code-execution tool only when the unsafe profile is enabled."""
-    if enabled:
-        register = mcp.tool(
-            annotations=ToolAnnotations(
-                read_only_hint=False,
-                destructive_hint=True,
-                idempotent_hint=False,
-                open_world_hint=True,
-            )
+def catalog_tool(
+    mcp: Any,
+    *,
+    allow_unsafe_code: bool | None = None,
+    file_access: bool = False,
+    get_bridge: Callable[[], Awaitable[Any]] | None = None,
+    allow_new_document: bool = False,
+    validate: Callable[[dict[str, Any]], None] | None = None,
+) -> Callable[[Any], Any]:
+    """Register the original typed handler only when its policy matches the catalog.
+
+    Require explicit opt-in at the handler as well as the definition. A missing
+    entry or a classification mistake must never expose an unreviewed handler.
+    """
+
+    def register(function: Any) -> Any:
+        spec = TOOLS[function.__name__]
+        if spec.unsafe != (allow_unsafe_code is not None):
+            raise ValueError(f"Unsafe registration mismatch for {spec.name}")
+        if file_access != bool(spec.file_target):
+            raise ValueError(f"File registration mismatch for {spec.name}")
+        if spec.unsafe and not allow_unsafe_code:
+            return function
+        if not (spec.file_target or spec.unsafe):
+            return mcp.tool()(function)
+        annotations = ToolAnnotations(
+            read_only_hint=spec.read_only_hint,
+            destructive_hint=not spec.read_only_hint,
+            idempotent_hint=spec.read_only_hint,
+            open_world_hint=True,
         )
-        return lambda function: register(_wrap_file_target(function))
-    return lambda function: function
+        handler = _wrap_file_target(function, get_bridge, allow_new_document, validate)
+        return mcp.tool(annotations=annotations)(handler)
+
+    return register
 
 
 def file_tool(
     mcp: Any,
     *,
-    read_only: bool = False,
     get_bridge: Callable[[], Awaitable[Any]] | None = None,
     allow_new_document: bool = False,
     validate: Callable[[dict[str, Any]], None] | None = None,
+    allow_unsafe_code: bool | None = None,
 ) -> Callable[[Any], Any]:
-    """Register file tools and identify explicit file targets for review.
-
-    Annotations do not enforce client approval or constrain filesystem access.
-    """
-    register = mcp.tool(
-        annotations=ToolAnnotations(
-            read_only_hint=read_only,
-            destructive_hint=not read_only,
-            idempotent_hint=read_only,
-            open_world_hint=True,
-        )
-    )
-
-    return lambda function: register(
-        _wrap_file_target(function, get_bridge, allow_new_document, validate)
+    """Require an explicit review target for every file handler."""
+    return catalog_tool(
+        mcp,
+        file_access=True,
+        get_bridge=get_bridge,
+        allow_new_document=allow_new_document,
+        validate=validate,
+        allow_unsafe_code=allow_unsafe_code,
     )
 
 

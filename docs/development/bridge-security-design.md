@@ -205,13 +205,13 @@ A paired client can directly access the FreeCAD bridge with the FreeCAD user's
 permissions; server-side tool registration does not sandbox that client.
 
 The [registration helpers](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/_registration.py)
-classify explicit targets in `_FILE_TARGETS`. A single tool can have two
+derive `_FILE_TARGETS` from the [shared definitions](contributing.md#shared-tool-metadata). A single tool can have two
 independent gates. For example, creating a macro requires enabling optional
 code tools and reviewing a write to the macro directory. Running a macro
 uses its own snapshot and approval path. A saved approval binds the path
 and digest, while arguments and imports can change.
 
-The `unsafe_tool` and `file_tool` decorators mark operations as open-world.
+The registration helpers mark unsafe and explicit file tools as open-world.
 By default they also mark them as potentially destructive, non-read-only
 and non-idempotent. Only `read_macro` gets the read-only, non-destructive
 and idempotent flags. It can still disclose file contents. CAM operations with optional targets can

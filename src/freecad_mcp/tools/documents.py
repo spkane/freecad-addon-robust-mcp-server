@@ -15,7 +15,7 @@ from freecad_mcp.bridge.file_review import (
 )
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._diagnostics import recompute_result
-from freecad_mcp.tools._registration import file_tool
+from freecad_mcp.tools._registration import catalog_tool, file_tool
 
 
 def _document_save_path(path: str) -> str:
@@ -33,7 +33,7 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
         get_bridge: Async function to get the active bridge.
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def list_documents() -> list[dict[str, Any]]:
         """List all open FreeCAD documents.
 
@@ -60,7 +60,7 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
             for doc in docs
         ]
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_active_document() -> dict[str, Any] | None:
         """Get the currently active FreeCAD document.
 
@@ -86,7 +86,7 @@ def register_document_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) 
             "active_object": doc.active_object,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_document(
         name: str = "Unnamed",
         label: str | None = None,
@@ -276,7 +276,7 @@ _result_ = save_path
         """
         return await _save_document(doc_name, path)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def close_document(
         doc_name: str | None = None,
         save_changes: bool = False,
@@ -310,7 +310,7 @@ _result_ = save_path
             "saved": saved,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def recompute_document(doc_name: str | None = None) -> dict[str, Any]:
         """Recompute a FreeCAD document to update all dependent objects.
 

@@ -9,6 +9,7 @@ from typing import Any
 
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._features import build_feature_code
+from freecad_mcp.tools._registration import catalog_tool
 
 
 def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
@@ -19,7 +20,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
         get_bridge: Async function to get the active bridge.
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def list_objects(doc_name: str | None = None) -> list[dict[str, Any]]:
         """List all objects in a FreeCAD document.
 
@@ -45,7 +46,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             for obj in objects
         ]
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def inspect_object(
         object_name: str,
         doc_name: str | None = None,
@@ -99,7 +100,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
 
         return result
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_object(
         type_id: str,
         name: str | None = None,
@@ -136,7 +137,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_box(
         length: float = 10.0,
         width: float = 10.0,
@@ -174,7 +175,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "volume": length * width * height,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_cylinder(
         radius: float = 5.0,
         height: float = 10.0,
@@ -210,7 +211,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_sphere(
         radius: float = 5.0,
         name: str | None = None,
@@ -242,7 +243,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_cone(
         radius1: float = 5.0,
         radius2: float = 0.0,
@@ -280,7 +281,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_torus(
         radius1: float = 10.0,
         radius2: float = 2.0,
@@ -326,7 +327,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_wedge(
         xmin: float = 0.0,
         ymin: float = 0.0,
@@ -389,7 +390,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_helix(
         pitch: float = 5.0,
         height: float = 20.0,
@@ -437,7 +438,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def edit_object(
         object_name: str,
         properties: dict[str, Any],
@@ -471,7 +472,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             "properties": obj.properties,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def delete_object(
         object_name: str,
         doc_name: str | None = None,
@@ -490,7 +491,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
         await bridge.delete_object(object_name, doc_name)
         return {"success": True}
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def boolean_operation(
         operation: str,
         object1_name: str,
@@ -534,7 +535,7 @@ def register_object_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) ->
             return result.result
         raise ToolFailure(failure_reason(result, "Boolean operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_placement(
         object_name: str,
         position: list[float] | None = None,
@@ -599,7 +600,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Set placement failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def scale_object(
         object_name: str,
         scale: float | list[float],
@@ -678,7 +679,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Scale operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def rotate_object(
         object_name: str,
         axis: list[float],
@@ -754,7 +755,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Rotate operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def copy_object(
         object_name: str,
         new_name: str | None = None,
@@ -829,7 +830,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Copy operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def mirror_object(
         object_name: str,
         plane: str = "XY",
@@ -911,7 +912,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Mirror operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_selection(doc_name: str | None = None) -> list[dict[str, Any]]:
         """Get the current selection in FreeCAD.
 
@@ -948,7 +949,7 @@ else:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to get selection"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_selection(
         object_names: list[str],
         clear_existing: bool = True,
@@ -995,7 +996,7 @@ else:
             return result.result
         raise ToolFailure(failure_reason(result, "Set selection failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def clear_selection() -> dict[str, Any]:
         """Clear the current selection in FreeCAD.
 
@@ -1023,7 +1024,7 @@ else:
     # Part Primitives - Additional shapes
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_line(
         point1: list[float],
         point2: list[float],
@@ -1083,7 +1084,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Create line failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_plane(
         length: float = 10.0,
         width: float = 10.0,
@@ -1117,7 +1118,7 @@ except Exception:
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_ellipse(
         major_radius: float = 10.0,
         minor_radius: float = 5.0,
@@ -1160,7 +1161,7 @@ except Exception:
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_prism(
         polygon_sides: int = 6,
         circumradius: float = 5.0,
@@ -1197,7 +1198,7 @@ except Exception:
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_regular_polygon(
         polygon_sides: int = 6,
         circumradius: float = 5.0,
@@ -1236,7 +1237,7 @@ except Exception:
     # Part Shape Operations
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def shell_object(
         object_name: str,
         thickness: float,
@@ -1324,7 +1325,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Shell operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def offset_3d(
         object_name: str,
         offset: float,
@@ -1389,7 +1390,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "3D offset failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def slice_shape(
         object_name: str,
         plane_point: list[float],
@@ -1467,7 +1468,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Slice operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def section_shape(
         object_name: str,
         plane: str = "XY",
@@ -1508,7 +1509,7 @@ except Exception:
     # Part Compound Operations
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def make_compound(
         object_names: list[str],
         result_name: str | None = None,
@@ -1576,7 +1577,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Make compound failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def explode_compound(
         object_name: str,
         doc_name: str | None = None,
@@ -1641,7 +1642,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Explode compound failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def fuse_all(
         object_names: list[str],
         result_name: str | None = None,
@@ -1676,7 +1677,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Fuse all failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def common_all(
         object_names: list[str],
         result_name: str | None = None,
@@ -1712,7 +1713,7 @@ except Exception:
     # Part Wire/Face Operations
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def make_wire(
         points: list[list[float]],
         closed: bool = False,
@@ -1785,7 +1786,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Make wire failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def make_face(
         object_name: str,
         result_name: str | None = None,
@@ -1853,7 +1854,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Make face failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def extrude_shape(
         object_name: str,
         direction: list[float],
@@ -1917,7 +1918,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Extrude shape failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def revolve_shape(
         object_name: str,
         axis_point: list[float],
@@ -1994,7 +1995,7 @@ except Exception:
     # Part Loft and Sweep
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def part_loft(
         profile_names: list[str],
         solid: bool = True,
@@ -2074,7 +2075,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Part loft failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def part_sweep(
         profile_name: str,
         spine_name: str,

@@ -1637,17 +1637,17 @@ optional tools. Check GUI support and review requirements before use.
 
 | File                                   | What to Update                                    |
 | -------------------------------------- | ------------------------------------------------- |
-| `src/freecad_mcp/resources/freecad.py` | `freecad://capabilities` resource (tool catalog)  |
+| `src/freecad_mcp/tools/catalog.py`     | Shared definitions for registration and guides    |
 | `src/freecad_mcp/prompts/freecad.py`   | AI guidance prompts (tool references, workflows)  |
 | `docs/guide/tools.md`                  | User-facing tool reference (categories, tables)   |
 | `AGENTS.md` (this file)                | Tools Reference section (if adding new category)  |
 
 **What to update in each file:**
 
-1. **`freecad://capabilities` resource** (`src/freecad_mcp/resources/freecad.py`):
-   - Add tool to the appropriate category in `resource_capabilities()`
-   - Include `name`, `description`, and `key_params` for each tool
-   - Add new categories if the tool doesn't fit existing ones
+1. **Shared metadata** (`src/freecad_mcp/tools/catalog.py`):
+   - Update the tool definition, including registration and review requirements.
+   - Use the matching registration decorator on the typed handler.
+   - Check workflow references in `src/freecad_mcp/resources/freecad.py`.
 
 2. **Prompts** (`src/freecad_mcp/prompts/freecad.py`):
    - Update relevant guidance sections (partdesign, sketching, validation, etc.)
@@ -1655,10 +1655,8 @@ optional tools. Check GUI support and review requirements before use.
    - Update quick reference tables in `freecad_startup` prompt
 
 3. **Tools documentation** (`docs/guide/tools.md`):
-   - Update the tool count in the header
-   - Add tool to appropriate category table
-   - Create new section if adding a new category
-   - Update the category summary table
+   - For a new section, add its heading, table and category summary row.
+   - Run `uv run python -m scripts.render_tool_reference` to refresh tables and counts.
 
 4. **AGENTS.md** (this file):
    - Only update if adding a completely new tool category

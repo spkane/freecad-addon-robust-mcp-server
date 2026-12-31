@@ -3,15 +3,16 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2026-12-31 UTC · [main at ed81b0e](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/ed81b0ee4396671eb94d16d24c3fc6f17def613a)**
+**Single working backlog · 2026-12-31 UTC · [main at a7bdf34](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/a7bdf3476b59a7cb4c1ec9ae54db71fafb3e8b41)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)
 and [client review and denial results](../docs/development/bridge-security-design.md#client-approval-verification).
 
-Start with shared tool metadata (V5b). Work through
-[V5b–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
+Start with descriptions and titles (V5c). Work through
+[V5c–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
 returning to stale references (M9) and parametric variants (V3).
+For V5b, see [shared tool metadata](../docs/development/contributing.md#shared-tool-metadata).
 For V5a, see [native tool discovery](../docs/development/contributing.md#native-tool-discovery).
 For V2, see [STEP round-trip verification](../docs/development/contributing.md#step-round-trip-verification).
 For V6, see the [current catalog task baseline](../docs/development/contributing.md#current-catalog-task-baseline).
@@ -51,39 +52,38 @@ proposed implementation order.
 
 | Rank | ID  | Work item                                          | Priority | Usefulness | Complexity | Depends on |
 | ---: | --- | -------------------------------------------------- | -------- | ---------- | ---------- | ---------- |
-| 1    | V5b | Unify metadata for registered tools                | P2       | Very high  | M          | —          |
-| 2    | V5c | Optimize tool descriptions and server instructions | P2       | Very high  | M          | V5b        |
-| 3    | V5d | Search capabilities available in this session      | P2       | Very high  | M          | V5c        |
-| 4    | V5e | Provide workflow guidance on demand                | P2       | Very high  | M          | V5d        |
-| 5    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
-| 6    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
-| 7    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
-| 8    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
-| 9    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
-| 10   | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
-| 11   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
-| 12   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
-| 13   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
-| 14   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
-| 15   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
-| 16   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
-| 17   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
-| 18   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
-| 19   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
-| 20   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
-| 21   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
-| 22   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
-| 23   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
-| 24   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
-| 25   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
-| 26   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
-| 27   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
-| 28   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
-| 29   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
-| 30   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
-| 31   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
-| 32   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
-| 33   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
+| 1    | V5c | Optimize tool descriptions and server instructions | P2       | Very high  | M          | —          |
+| 2    | V5d | Search capabilities available in this session      | P2       | Very high  | M          | V5c        |
+| 3    | V5e | Provide workflow guidance on demand                | P2       | Very high  | M          | V5d        |
+| 4    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
+| 5    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
+| 6    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
+| 7    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
+| 8    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
+| 9    | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
+| 10   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
+| 11   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
+| 12   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
+| 13   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
+| 14   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
+| 15   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
+| 16   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
+| 17   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
+| 18   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
+| 19   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
+| 20   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
+| 21   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
+| 22   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
+| 23   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
+| 24   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
+| 25   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
+| 26   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
+| 27   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
+| 28   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
+| 29   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
+| 30   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
+| 31   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
+| 32   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
 
 ## Acceptance checklist
 
@@ -94,10 +94,6 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P2 — Verification and workflow coverage
 
-- [ ] **V5b · Shared metadata.** Derive registration, documentation, search,
-  profiles and workflow references from one set of tool definitions. Include
-  categories, aliases, requirements and approval metadata. Test for drift
-  against live registrations with unsafe tools enabled and disabled.
 - [ ] **V5c · Descriptions and titles.** Shorten descriptions, add distinct
   titles and concise server instructions, and retain essential CAD terms,
   prerequisites and warnings. Compare token counts and selection accuracy
