@@ -1,6 +1,7 @@
 """Regression tests for the V5a measurement controls."""
 
 import json
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -216,3 +217,28 @@ def test_native_status_requires_connected_tool_output() -> None:
     assert not socket_result(
         {"type": "function_call_output", "output": json.dumps(payload)}
     )
+
+
+@pytest.mark.parametrize("code", [0, 2])
+def test_client_exits_before_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    """Report the client and exit code even when the relay never wrote a time."""
+    from tests.evaluation import native_clients
+
+    for name in (
+        "FREECAD_BRIDGE_CLIENT_ID",
+        "FREECAD_BRIDGE_SECRET",
+        "FREECAD_SOCKET_PORT",
+        "FREECAD_XMLRPC_PORT",
+    ):
+        monkeypatch.setenv(name, "test")
+    monkeypatch.setenv("FREECAD_SOCKET_HOST", "127.0.0.1")
+    monkeypatch.setattr(
+        native_clients.shutil, "which", Mock(return_value="/test/codex")
+    )
+    monkeypatch.setattr(
+        native_clients.subprocess, "run", Mock(return_value=Mock(returncode=code))
+    )
+    with pytest.raises(RuntimeError, match=f"codex exited {code} with 0 status calls"):
+        native_clients.run_client("codex", tmp_path, "http://127.0.0.1:12345")

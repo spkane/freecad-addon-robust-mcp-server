@@ -316,13 +316,13 @@ approval_mode = "approve"
         check=False,
         timeout=65,
     )
-    times = [
-        round(float(t) - start, 3) for t in (home / "times").read_text().splitlines()
-    ]
-
-    if out.returncode or len(times) != 1:
-        raise RuntimeError(f"{label} failed or did not make exactly one status call")
-    return times[0], round(time.monotonic() - start, 3)
+    stamp = home / "times"
+    lines = stamp.read_text().splitlines() if stamp.exists() else []
+    if out.returncode or len(lines) != 1:
+        raise RuntimeError(
+            f"{label} exited {out.returncode} with {len(lines)} status calls"
+        )
+    return round(float(lines[0]) - start, 3), round(time.monotonic() - start, 3)
 
 
 def main() -> None:
