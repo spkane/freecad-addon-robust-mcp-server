@@ -206,7 +206,7 @@ async def trial(
             event, text = await dispatch(client, fn["name"], fn["arguments"], path)
             events.append(event)
             messages.append({"role": "tool", "tool_name": fn["name"], "content": text})
-        if len(events) >= 16:
+        if len(events) > 16:
             break
     return {
         "events": events,

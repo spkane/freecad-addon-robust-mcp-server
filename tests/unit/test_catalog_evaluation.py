@@ -157,22 +157,34 @@ def test_repeat_artifacts_are_independent_of_completion() -> None:
         )
 
 
-async def test_excess_requests_are_counted_without_dispatch() -> None:
-    """Include calls after the sixteenth in a batch in the requested cost."""
+@pytest.mark.parametrize("count", [15, 16, 17, 18])
+async def test_final_reply_at_dispatch_limit(count: int) -> None:
+    """Allow an answer at the limit and record excess requests without dispatch."""
     client = AsyncMock()
     client.call_tool.return_value = SimpleNamespace(
         is_error=False, structured_content={}
     )
     call = {"function": {"name": "list_objects", "arguments": {}}}
     http = AsyncMock()
-    http.post.return_value = SimpleNamespace(
-        raise_for_status=lambda: None,
-        json=lambda: {
-            "message": {"tool_calls": [call] * 18},
-            "prompt_eval_count": 10,
-            "eval_count": 20,
-        },
-    )
+
+    def response(message: dict[str, Any]) -> Any:
+        return SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {
+                "message": message,
+                "prompt_eval_count": 10,
+                "eval_count": 20,
+            },
+        )
+
+    http.post.side_effect = [
+        response({"tool_calls": [call] * count}),
+        response({"content": "Batch-abc"}),
+    ]
     row = await trial(client, http, [], "large", "/bench.step")
-    assert row["events"] == ["list_objects"] * 16 + ["blocked:call-limit"] * 2
-    assert client.call_tool.await_count == 16
+    allowed = min(count, 16)
+    assert row["events"] == ["list_objects"] * allowed + ["blocked:call-limit"] * (
+        count - allowed
+    )
+    assert client.call_tool.await_count == allowed
+    assert row["answer"] == ("Batch-abc" if count <= 16 else "")
