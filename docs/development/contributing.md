@@ -119,6 +119,38 @@ installation or upgrades, follow [Addon Manager testing](addon-manager-testing.m
 When changing a recipe under `just/`, update the matching test in
 `tests/just_commands/` and run `just testing::just-syntax`.
 
+### Independent plate geometry fixture
+
+Run the fixture against a disposable FreeCAD instance with both listeners
+enabled and the test client paired.
+
+```bash
+uv run pytest tests/integration/test_plate_geometry.py -v
+```
+
+The registered box, cylinder, placement and Boolean tools build a translated
+100 × 50 × 6 mm plate over both socket and XML-RPC. The target is one valid
+solid with two 8 mm through-holes at (15, 25) and (85, 25) mm from the
+lower-left corner. Each dimension and center coordinate has an absolute
+tolerance of 0.05 mm.
+
+[The measurement helper](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/plate_geometry.py)
+takes only the final shape in FreeCAD. It measures the bounding box and
+cylindrical surfaces, subtracts the box minimum from the centers and sorts
+the holes by X. Each vertical wall must share a circular edge with an inner
+wire on each end face. This catches a blind hole even when its remaining
+floor is thinner than the dimensional tolerance.
+
+The tests accept a 0.04 mm shift and reject a 0.06 mm shift. Moving one
+hole by 2 mm preserves both validity and volume but fails the center check.
+Other controls cover a missing hole, a 0.01 mm blind floor, a 7.92 mm
+diameter and an incorrect plate width. Each control must produce a valid
+solid and fail for the expected reason.
+
+This fixture assumes an axis-aligned plate with one cylindrical wall and
+two complete circular rims per bore. Split faces, arbitrary rotations and
+STEP round trips need separate verification.
+
 ### FreeCAD compatibility and security
 
 Support FreeCAD 1.0.2 and newer. The [GUI workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/test-gui.yaml)
