@@ -164,3 +164,55 @@ async def test_successful_dispatch(
     assert row["events"] == (["search", name] if deferred else [name])
     assert row["first_s"] is not None
     assert row["discovery"] and row["execution"] and row["reply"]
+
+
+def test_relay_only_accepts_empty_status_call() -> None:
+    """Reject extra arguments, non-status tools and unrecognized methods."""
+    from tests.evaluation.status_relay import is_status
+
+    assert not is_status({"method": "tools/list"})
+    assert is_status({"method": "tools/call", "params": {"name": STATUS}})
+    for message in (
+        {"method": "tools/call", "params": {"name": EXPORT}},
+        {"method": "tools/call", "params": {"name": STATUS, "arguments": {"extra": 1}}},
+        {"method": "other"},
+    ):
+        with pytest.raises(ValueError):
+            is_status(message)
+
+
+@pytest.mark.parametrize("label", ["codex", "claude"])
+def test_scripted_stream(label: str) -> None:
+    """Both native protocols request search, status and completion in order."""
+    from tests.evaluation.native_clients import stream
+
+    assert b"freecad connection status" in stream(label, 1, "test")
+    assert b"get_connection_status" in stream(label, 2, "test")
+    assert b"socket" in stream(label, 3, "test")
+    assert b"get_connection_status" in stream(label + "eager", 1, "test")
+
+
+def test_native_status_requires_connected_tool_output() -> None:
+    """Mentions in prompts, tool definitions and disconnected responses do not count."""
+    from tests.evaluation.native_clients import socket_result
+
+    payload = {"connected": True, "mode": "socket", "freecad_version": "27.1.0"}
+    assert not socket_result({"content": json.dumps(payload)})
+    assert socket_result(
+        {
+            "content": [
+                {
+                    "type": "tool_result",
+                    "content": json.dumps(payload)
+                    + "\n\n<system-reminder>test</system-reminder>",
+                }
+            ]
+        }
+    )
+    assert socket_result(
+        {"type": "function_call_output", "output": "Output:\n" + json.dumps(payload)}
+    )
+    payload["connected"] = False
+    assert not socket_result(
+        {"type": "function_call_output", "output": json.dumps(payload)}
+    )

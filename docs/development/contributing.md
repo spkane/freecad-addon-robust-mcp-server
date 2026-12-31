@@ -232,12 +232,12 @@ sent more than starting eager. Keep the full catalog usable without search.
 
 | Client and mode             | Initial schemas | First bytes | Total bytes | First call (s) | Elapsed (s) |
 | --------------------------- | --------------: | ----------: | ----------: | -------------: | ----------: |
-| Codex eager                 | 176             | 243,682     | 488,169     | 0.663          | 0.963       |
-| Codex deferred              | 0               | 40,076      | 129,721     | 0.677          | 0.816       |
-| Codex unknown model         | 176             | 235,879     | 472,560     | 0.684          | 0.816       |
-| Claude Code eager           | 176             | 346,381     | 693,538     | 0.847          | 0.958       |
-| Claude Code deferred        | 0               | 93,844      | 287,580     | 0.869          | 0.989       |
-| Claude Code rejected search | 0               | 93,844      | 987,467     | 0.773          | 0.880       |
+| Codex eager                 | 176             | 243,775     | 488,355     | 0.572          | 0.681       |
+| Codex deferred              | 0               | 40,169      | 130,001     | 0.568          | 0.680       |
+| Codex unknown model         | 176             | 235,972     | 472,749     | 0.577          | 0.679       |
+| Claude Code eager           | 176             | 346,466     | 693,705     | 1.200          | 1.302       |
+| Claude Code deferred        | 0               | 93,929      | 287,833     | 1.191          | 1.298       |
+| Claude Code rejected search | 0               | 93,929      | 987,893     | 1.202          | 1.300       |
 
 The installed CLIs performed discovery and executed one successful
 `get_connection_status` each. A scripted loopback provider determined
@@ -250,12 +250,22 @@ Timings start before process launch and end at the first status request
 on stdio and process exit respectively. They include startup and local
 routing. Do not use these differences to rank transports.
 
-To repeat the protocol, use fresh temporary homes and working directories,
-no account credentials and only the paired test server from the V6 setup.
-Launch `python -m freecad_mcp.server` over stdio as `freecad` with unsafe
-code disabled. Allow only the no-argument status call through a timed
-stdio relay. Use the V6 bridge prompt. Point both clients at a loopback
-streaming fixture with the following settings.
+To repeat all six cases, install both CLI versions on PATH and use the
+[paired disposable GUI setup](#reproducing-the-evaluation) with
+`FREECAD_SOCKET_HOST=127.0.0.1`. Ollama is unnecessary for this step.
+Run from the checkout with the paired test client variables and ports set.
+
+```bash
+uv run python -m tests.evaluation.native_clients > native-v1.jsonl
+```
+
+The runner uses fresh temporary homes and working directories, no hosted
+account credentials and the paired test bridge. It launches `python -m freecad_mcp.server` over stdio as `freecad` with unsafe
+code disabled. The timed
+`status_relay.py` forwards only one argument-free status call plus setup
+and catalog traffic. Both clients use the V6 bridge prompt and the
+loopback streaming fixture in `native_clients.py`. Request sizes can
+vary with temporary paths and client versions.
 
 - Codex CLI 0.172.0, `exec --skip-git-repo-check --sandbox read-only --ephemeral --json`,
   custom Responses provider and explicit status tool approval. Use the
