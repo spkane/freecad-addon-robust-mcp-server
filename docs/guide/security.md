@@ -97,6 +97,9 @@ a saved approval or timed bypass.
 
 ### File review
 
+See the [file approval inventory](../development/bridge-security-design.md#file-approval-coverage)
+for the action and destination of each supported tool.
+
 Supported tools that access an explicit file path also request local review by
 default. The dialog identifies the requested and resolved path, the operation,
 and whether a file already exists. It also shows the generated code. FreeCAD

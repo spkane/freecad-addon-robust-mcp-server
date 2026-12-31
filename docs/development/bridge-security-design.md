@@ -233,6 +233,74 @@ full catalog when new tools or path arguments are added. Annotations are
 conservative hints for client UX, not authorization, file access enforcement,
 proof of human approval, or protection from prompt injection.
 
+### File approval coverage
+
+The following inventory follows each explicit registration through the
+socket request for local review. The action describes file access. A read
+can still change the active model.
+
+- **Documents.** `open_document` reads `path`. `save_document` writes the
+  canonical `.FCStd` destination from `path` or the selected document's
+  filename. A save requested by `close_document` goes through the save
+  decision too. Denial stops the close.
+- **Geometry.** `import_step` and `import_stl` read `file_path`.
+  `export_step`, `export_stl`, `export_3mf`, `export_obj` and `export_iges`
+  write `file_path`. `insert_part_from_library` reads the source document
+  at `part_path`.
+- **Spreadsheets.** `spreadsheet_import_csv` reads `file_path` into the
+  selected sheet. `spreadsheet_export_csv` writes the sheet to `file_path`.
+- **Fonts.** `draft_shapestring` and `draft_text_on_surface` read an
+  explicit `font_path`. Automatic font selection has no explicit target.
+- **CAM inputs.** `cam_create_job` reads the supplied `template` or resolves
+  the configured default before review. `cam_add_tool_controller` reads
+  `tool.bit_file`. A library bit ID selects an installed asset. Legacy
+  shape lookup resolves the shape file before review.
+  `cam_import_tool_library` reads `file_path`.
+- **CAM outputs.** `cam_export_job_template` and `cam_export_tool_library`
+  write `file_path`. `cam_check_job` writes an optional HTML `report_file`
+  and `cam_simulate` an optional stock mesh at `result_file`.
+  `cam_post_process` reviews a single `output_file`. Job-defined output
+  and split output require the explicit automation override.
+- **Macros.** `read_macro` reads the file selected by `macro_name` in
+  search order. `delete_macro` deletes the user macro entry for
+  `macro_name`, including the link itself for a symlink.
+  `create_macro` and `create_macro_from_template` write the user macro
+  `name.FCMacro`. FreeCAD supplies the bound path to the generated code.
+  `run_macro` separately reviews a snapshot of the selected macro's bytes.
+
+The document reservation binds a particular open instance. Reopening a
+document under the same name cannot satisfy the reservation. A decision
+does not freeze edits to that instance or cover every dependency loaded by
+FreeCAD, a postprocessor or approved Python.
+
+#### Regression evidence
+
+Under [tests/unit](https://github.com/spkane/freecad-addon-robust-mcp-server/tree/main/tests/unit),
+use these checks when changing a boundary.
+
+- `test_file_tool_review.py` compares the inventory with registration,
+  captures each request at the socket review handoff and checks denial
+  and generated inputs. It also covers implicit saves and concurrent
+  requests. `test_tools_cam.py` covers indirect templates and shape lookup.
+- `addon/test_file_review.py` checks replacement of files, parent directories
+  and symlink targets. `addon/test_addon_timeouts.py` checks document
+  replacement before the dialog, macro lookup changes, captured bytes
+  and the separate commit required after approval.
+- `test_mcp_protocol.py` exercises the running HTTP listener. Missing
+  credentials return 401. With valid credentials, an unlisted Host returns
+  421 and an unlisted Origin returns 403. An allowed pair supports a tool
+  call. The bridge has separate loopback and request authentication tests
+  for socket and XML-RPC in `addon/test_addon_timeouts.py`.
+- `test_macro_bridge_escaping.py` checks macro names as data in generated
+  Python. The file dispatch cases parse quoted Unicode paths and CAM JSON.
+  `test_private_scratch.py` checks private directory permissions.
+  `addon/test_cam_scratch.py` and the XML-RPC screenshot test in
+  `addon/test_addon_timeouts.py` check cleanup.
+
+The dispatch matrix stops before execution. See
+[client approval verification](#client-approval-verification) for separate
+evidence about what users see.
+
 ### Local code-review protocol
 
 The socket client opens a dedicated authenticated connection for each reviewed

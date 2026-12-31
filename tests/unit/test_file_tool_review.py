@@ -1,6 +1,9 @@
 """Exercise routing of model-selected file paths to local review."""
 
+import ast
 import asyncio
+import json
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -13,6 +16,8 @@ from freecad_mcp.bridge.embedded import EmbeddedBridge
 from freecad_mcp.bridge.file_review import file_review_target
 from freecad_mcp.bridge.socket import SocketBridge
 from freecad_mcp.bridge.xmlrpc import XmlRpcBridge
+from freecad_mcp.tools import register_all_tools
+from freecad_mcp.tools._registration import _FILE_TARGETS
 from freecad_mcp.tools.documents import register_document_tools
 
 
@@ -21,6 +26,7 @@ class Tools:
 
     def __init__(self):
         self.functions = {}
+        self.middleware: list[Any] = []
 
     def tool(self, **_kwargs):
         def register(function):
@@ -28,6 +34,122 @@ class Tools:
             return function
 
         return register
+
+
+# Keep the expected policy independent of the production registration table.
+# Each case specifies the input, local decision, sample target and other arguments.
+_FILE_CASES: dict[str, tuple[str, str, str | None, dict[str, Any]]] = {
+    "open_document": ("path", "read", "FCStd", {}),
+    "save_document": ("path", "write", "FCStd", {}),
+    "import_step": ("file_path", "read", "step", {}),
+    "import_stl": ("file_path", "read", "stl", {}),
+    "export_step": ("file_path", "write", "step", {}),
+    "export_stl": ("file_path", "write", "stl", {}),
+    "export_3mf": ("file_path", "write", "3mf", {}),
+    "export_obj": ("file_path", "write", "obj", {}),
+    "export_iges": ("file_path", "write", "iges", {}),
+    "spreadsheet_import_csv": (
+        "file_path",
+        "read",
+        "csv",
+        {"spreadsheet_name": "Sheet"},
+    ),
+    "spreadsheet_export_csv": (
+        "file_path",
+        "write",
+        "csv",
+        {"spreadsheet_name": "Sheet"},
+    ),
+    "insert_part_from_library": ("part_path", "read", "FCStd", {}),
+    "draft_shapestring": ("font_path", "read", "ttf", {"text": "sample"}),
+    "draft_text_on_surface": (
+        "font_path",
+        "read",
+        "ttf",
+        {"text": "sample", "target_object": "Box", "target_face": "Face1"},
+    ),
+    "cam_create_job": ("template", "read", "json", {"model_objects": ["Box"]}),
+    "cam_add_tool_controller": ("tool.bit_file", "read", "fctb", {}),
+    "cam_post_process": ("output_file", "write", "nc", {"split_files": False}),
+    "cam_export_job_template": ("file_path", "write", "json", {}),
+    "cam_check_job": ("report_file", "write", "html", {}),
+    "cam_simulate": ("result_file", "write", "stl", {}),
+    "cam_import_tool_library": ("file_path", "read", "fctl", {}),
+    "cam_export_tool_library": ("file_path", "write", "fctl", {"library": "Library"}),
+    "read_macro": ("macro_name", "read", None, {}),
+    "delete_macro": ("macro_name", "delete", None, {}),
+    "create_macro": ("name", "write", None, {"code": "pass"}),
+    "create_macro_from_template": ("name", "write", None, {}),
+}
+
+
+def test_file_review_inventory() -> None:
+    """Require a dispatch case for every explicit file registration."""
+    assert set(_FILE_CASES) == set(_FILE_TARGETS)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("name", _FILE_CASES)
+async def test_registered_file_review_denial(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Match each reviewed target to the generated request without running it."""
+    monkeypatch.setenv("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", "false")
+    bridge: Any = SocketBridge()
+    bridge.capture_review_document = AsyncMock(
+        return_value={"name": "Model", "path": "", "token": "token"}
+    )
+    bridge.release_review_document = AsyncMock()
+    bridge._send_request = AsyncMock(side_effect=AssertionError("unexpected dispatch"))
+    review = AsyncMock(
+        return_value=ExecutionResult(
+            success=False,
+            result=None,
+            stdout="",
+            stderr="review stopped",
+            execution_time_ms=0,
+            error_type="ReviewDenied",
+        )
+    )
+    bridge._execute_reviewed_request = review
+    mcp = Tools()
+    register_all_tools(mcp, AsyncMock(return_value=bridge), allow_unsafe_code=True)
+
+    field, action, suffix, extra = _FILE_CASES[name]
+    target = str(tmp_path / f"job_O'Brien Ω.{suffix}") if suffix else "SampleMacro"
+    inputs = (
+        {"tool": {"bit_file": target}} if field == "tool.bit_file" else {field: target}
+    )
+    with pytest.raises(ToolError, match="ReviewDenied"):
+        await mcp.functions[name](**inputs, **extra)
+    review.assert_awaited_once()
+    assert review.await_args is not None
+    method, params, _ = review.await_args.args
+    assert method == "review_begin_file"
+    assert params["action"] == action
+    assert params["kind"] == ("path" if suffix else "macro")
+    assert params["path"] == target
+    bridge._send_request.assert_not_awaited()
+
+    nodes = list(ast.walk(ast.parse(params["code"])))
+    if name.startswith("cam_"):
+        (encoded,) = [
+            node.args[0]
+            for node in nodes
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "loads"
+        ]
+        assert isinstance(encoded, ast.Constant) and isinstance(encoded.value, str)
+        payload = json.loads(encoded.value)
+        for key in field.split("."):
+            payload = payload[key]
+        assert payload == target
+    else:
+        literals = [node.value for node in nodes if isinstance(node, ast.Constant)]
+        assert target in literals
+        if suffix is None:
+            assert "_robust_mcp_reviewed_file_path" in literals
 
 
 @pytest.mark.asyncio

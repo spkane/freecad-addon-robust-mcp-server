@@ -287,6 +287,13 @@ async def test_streamable_http_first_tool_call_completes() -> None:
                 url = f"http://127.0.0.1:{http_port}/mcp"
                 assert (await http.post(url)).status_code == 401
                 http.headers["Authorization"] = f"Bearer {HTTP_TEST_KEY}"
+                for headers, status in (
+                    ({"Host": "example.invalid"}, 421),
+                    ({"Origin": "https://example.invalid"}, 403),
+                ):
+                    response = await http.post(url, headers=headers, json={})
+                    assert response.status_code == status
+                http.headers["Origin"] = f"http://127.0.0.1:{http_port}"
                 async with streamable_http_client(url, http_client=http) as streams:
                     async with ClientSession(*streams[:2]) as session:
                         initialize_result = await session.initialize()
