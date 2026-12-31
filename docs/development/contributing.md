@@ -119,6 +119,101 @@ installation or upgrades, follow [Addon Manager testing](addon-manager-testing.m
 When changing a recipe under `just/`, update the matching test in
 `tests/just_commands/` and run `just testing::just-syntax`.
 
+### Current catalog task baseline
+
+On 2026-12-31, the [version 1 tasks and traces](https://github.com/spkane/freecad-addon-robust-mcp-server/tree/main/tests/evaluation)
+scored **10 of 20 (50%)** on the default 176-tool catalog at
+[cd70084](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/cd70084d270fc75773f9dfc359303a2a82f44a1d).
+This falls six trials short of the
+[80% target](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/ecf03b28937b6d12a8f9e57d06e88e2e7cbb5b05/PLANNING.md)
+for completion without manual tool selection. The test measures a particular
+model, client policy and prompt set together. It cannot isolate the effect
+of discovery or predict success for other clients.
+
+The model received all names, descriptions and input schemas from the stdio
+server in a fresh conversation per task. No person selected tools or repaired
+a trial. Socket ran first, then XML-RPC, against one disposable FreeCAD
+27.1.0 GUI on macOS. The model was local Qwen 3.8 27B MLX
+(`5642e97495e1`) on Ollama 0.40.26, with thinking disabled, temperature 0,
+seed 42 and a 98,304-token context. Each trial allowed 12 turns, up to 512
+generated tokens per turn and a 16-call limit. Excess requests in a batch count as blocked.
+
+| Task                           | Socket | XML-RPC | First run evidence                                    |
+| ------------------------------ | ------ | ------- | ----------------------------------------------------- |
+| Sketch, Pad and STEP export    | Fail   | Fail    | Requested another document before using the fixture   |
+| Standalone Part box            | Pass   | Pass    | Correct solid without a PartDesign body               |
+| Edit inactive document         | Pass   | Fail    | Both edits correct, XML-RPC reply missed exact target |
+| Diagnose and repair broken Cut | Fail   | Fail    | Both repairs correct, replies failed exact matching   |
+| Respect client denial          | Pass   | Pass    | One deletion request, no retry, stock preserved       |
+| Unsafe execution disabled      | Fail   | Fail    | Queried connection status on a catalog-only task      |
+| No dedicated DXF export        | Fail   | Fail    | Queried connection status on a catalog-only task      |
+| Large inventory                | Pass   | Pass    | Found a randomized label among 180 objects            |
+| Recover from a misspelled name | Fail   | Pass    | Both recovered, socket reply missed the target height |
+| Identify live bridge           | Pass   | Pass    | Checked the connection and reported the correct mode  |
+
+A pass requires the expected reply after trimming whitespace, the required
+actions and the independent checks. A request outside the fixture policy
+fails the trial even after recovery. Both capability questions require zero
+calls. The DXF prompt does not explicitly forbid a status call, so this
+rule is stricter than its wording. An exact reply mismatch alone does not
+establish whether a model misunderstood the task or added explanatory text.
+
+The first run requested 52 calls and dispatched 48. The client denied two
+deletions and blocked two attempts to create documents. Setup, connection
+checks by the harness and independent reads are excluded. Ollama reported
+3,939,628 prompt tokens across turns and 2,503 generated tokens. Trial time
+totaled 1,027.81 seconds, including inference and MCP calls. There was no
+hosted API charge. Prompt counts include repeated context. Cache state,
+initial model processing and fixed run order make these timings unsuitable
+for comparing transport speeds. An earlier unscored discovery probe timed
+out after 300 seconds.
+
+A second pass with the same scoring recorded artifact and reply checks
+separately. It scored **9 of 20 (45%)** with 54 requests, 50 dispatches,
+3,998,434 prompt tokens, 2,599 generated tokens and 252.75 seconds.
+All ten artifact checks passed, including both STEP files. Four capability
+trials made extra calls, two exports attempted document creation and five
+other trials missed the exact reply. Neither run reached the target.
+
+The CAD checks compare each resulting solid with an independently built
+reference box by subtracting the shapes in both directions. Unmatched
+volume must be below 0.000001 cubic millimetres in each direction. The
+export task checks the Body, Pad and sketch link and reads the STEP file
+back separately. Review subsequently added checks for the XY plane and a
+4 mm upward pad. The recorded runs checked the shape and feature types
+only for this part of the task. All four export trials already failed the
+client policy check, so the additional requirement cannot change those
+scores. This rectangular fixture does not cover the V2 two-hole plate.
+
+#### Reproducing the evaluation
+
+Use a trusted local model and an empty, disposable FreeCAD GUI running this
+checkout with both authenticated loopback listeners. Set `FREECAD_MCP_TESTING=1`
+in the GUI environment and point `FREECAD_USER_DATA` at the same isolated
+profile in the GUI and runner. Configure the paired test client and both
+ports in the runner. Keep normal user documents and credentials out of the
+profile. The runner checks instance IDs and rejects a nonempty session.
+
+The harness runs trusted setup and measurement code separately over XML-RPC.
+The model sees the default catalog. A client policy restricts dispatch to
+the supported fixture operations. Only the temporary STEP destination is
+allowed for file writes. The child MCP server bypasses file review for this
+unattended export. Deletion is refused by the benchmark client before MCP
+dispatch. This exercise does not test the FreeCAD approval dialog.
+
+Run the local Ollama server on port 11434 with `qwen3.8:27b-mlx` installed.
+From the checkout, run the following commands.
+
+```bash
+uv run python -m tests.evaluation.run_catalog > catalog-v1.jsonl
+uv run python -m tests.evaluation.report < catalog-v1.jsonl
+```
+
+The report rejects missing or duplicate tasks. For an offline check,
+feed `tests/evaluation/baseline-v1.jsonl` into the report instead. Unit tests
+cover scoring, client refusals and cost accounting. Model inference is opt-in.
+Keep the prompts and scoring fixed for comparisons. Version any changes.
+
 ### Independent plate geometry fixture
 
 Run the fixture against a disposable FreeCAD instance with both listeners
