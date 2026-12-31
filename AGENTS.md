@@ -1655,7 +1655,9 @@ optional tools. Check GUI support and review requirements before use.
    - Update quick reference tables in `freecad_startup` prompt
 
 3. **Tools documentation** (`docs/guide/tools.md`):
-   - For a new section, add its heading, table and category summary row.
+   - For a new section, map its exact heading to a profile in `SECTION_PROFILE`
+     in `src/freecad_mcp/tools/catalog.py`. Add the heading, table and category
+     summary row to the guide.
    - Run `uv run python -m scripts.render_tool_reference` to refresh tables and counts.
 
 4. **AGENTS.md** (this file):
