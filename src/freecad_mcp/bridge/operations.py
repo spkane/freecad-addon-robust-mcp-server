@@ -34,6 +34,7 @@ class Operation:
     outcome: str | None = None
     retain_result: bool = False
     page_dispatch: dict[str, Any] | None = field(default=None, repr=False)
+    page_complete: bool | None = None
     result_text: str | None = field(default=None, repr=False)
     truncated: bool = False
 

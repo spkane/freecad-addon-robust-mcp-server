@@ -104,6 +104,10 @@ class Operations:
         self._prune()
         if len(self.entries) >= _CAPACITY:
             for key, op in self.entries.items():
+                # An incomplete page proves queued or running work without
+                # distinguishing the two. Expiry clears the recovery key.
+                if op.recovery is not None and op.page_complete is False:
+                    continue
                 if op.state not in _ACTIVE and op.state != "reserved":
                     del self.entries[key]
                     break
@@ -373,10 +377,11 @@ class Operations:
             return unavailable
         if offset > page["retained_chars"]:
             raise ToolFailure("Offset exceeds retained output")
-        if dispatch is not None and op.recovery is dispatch and not page["complete"]:
-            # Like a running status probe, this confirms the timed-out worker
-            # is still active. Completed reads never renew its lifetime.
-            op.updated = time.monotonic()
+        if dispatch is not None and op.page_complete is not True:
+            # Concurrent reads can finish out of order. Completion is final.
+            op.page_complete = page["complete"]
+            if op.recovery is dispatch and not op.page_complete:
+                op.updated = time.monotonic()
         return {
             "available": True,
             "stream": stream,

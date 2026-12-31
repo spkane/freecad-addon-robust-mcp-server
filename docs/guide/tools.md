@@ -168,10 +168,16 @@ Call `get_operation_result` with the same caller key and arguments like these.
 - Each text stream retains the first 65,536 characters. JSON retains
   262,144 characters. Larger output sets `truncated`. The existing
   execution and serialization limits still apply.
-- Pages may contain sensitive model data. Access expires five minutes
-  after completion or earlier on eviction. After a timeout, poll at least
-  once every five minutes. An incomplete page confirms ongoing work.
-  Reading completed pages never extends retention.
+- After a timeout, poll `get_operation_status` well before five minutes
+  elapse, for example every 30 seconds. A queued or running status or
+  an incomplete page refreshes the server's five-minute window for an
+  unresolved dispatch. Fetch completed pages promptly and reconcile
+  status. Completed reads never extend access. Without reconciliation,
+  the server can lose access shortly after completion.
+- Pages may contain sensitive model data. The server expires completed
+  tool results after five minutes. The workbench separately expires
+  execution output five minutes after the dispatch finishes. Either
+  side can evict completed entries earlier.
   The server and workbench each keep up to 16 results in
   memory. A full set of active captures blocks new retained executions.
   The server periodically clears expired data. FreeCAD also checks expiry

@@ -368,3 +368,31 @@ async def test_only_live_pages_refresh_recovery(
     assert op.updated == before
     op.updated -= 299
     assert not (await ledger.page(op.operation_id, "stdout", 0, 1))["available"]
+
+
+async def test_incomplete_page_protects_capacity(
+    paging_ledger: operations.Operations, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep a live dispatch without inferring whether it has left the queue."""
+    ledger = paging_ledger
+    monkeypatch.setattr(operations, "_CAPACITY", 2)
+    page = {"data": "", "retained_chars": 0, "complete": False, "truncated": False}
+    ledger.get_bridge = AsyncMock(
+        return_value=SimpleNamespace(read_dispatch=AsyncMock(return_value=page))
+    )
+    op = ledger.reserve(b"owner", "one", "execute_python")
+    op.retain_result = True
+    op.begin_dispatch()
+    op.finish("unknown")
+    done = ledger.reserve(b"owner", "one", "undo")
+    done.finish("succeeded")
+    assert (await ledger.page(op.operation_id, "result", 0, 1))["available"]
+    assert op.state == "unknown"
+    ledger.reserve(b"owner", "one", "undo")
+    assert op.operation_id in ledger.entries and done.operation_id not in ledger.entries
+    with pytest.raises(ToolFailure, match="capacity"):
+        ledger.reserve(b"owner", "one", "undo")
+    page["complete"] = True
+    assert (await ledger.page(op.operation_id, "result", 0, 1))["complete"]
+    ledger.reserve(b"owner", "one", "undo")
+    assert op.operation_id not in ledger.entries
