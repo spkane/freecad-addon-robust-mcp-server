@@ -12,7 +12,7 @@ from typing import Any
 
 from freecad_mcp.errors import failure_reason
 from freecad_mcp.tools._diagnostics import build_diagnostics_code
-from freecad_mcp.tools._registration import unsafe_tool
+from freecad_mcp.tools._registration import catalog_tool
 
 
 def register_validation_tools(
@@ -29,7 +29,7 @@ def register_validation_tools(
         allow_unsafe_code: Whether to expose transactional Python execution.
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def validate_object(
         object_name: str,
         doc_name: str | None = None,
@@ -85,7 +85,7 @@ def register_validation_tools(
             "warnings": [],
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def validate_document(
         doc_name: str | None = None,
     ) -> dict[str, Any]:
@@ -139,7 +139,7 @@ def register_validation_tools(
             "summary": failure_reason(result, "Validation failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def undo_if_invalid(
         doc_name: str | None = None,
     ) -> dict[str, Any]:
@@ -283,7 +283,7 @@ else:
             "validation_after": None,
         }
 
-    @unsafe_tool(mcp, allow_unsafe_code)
+    @catalog_tool(mcp, allow_unsafe_code=allow_unsafe_code)
     async def safe_execute(
         code: str,
         doc_name: str | None = None,

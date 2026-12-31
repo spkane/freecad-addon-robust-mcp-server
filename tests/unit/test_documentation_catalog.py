@@ -3,17 +3,19 @@
 import json
 import re
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
 from mcp_types import TextResourceContents
+from scripts.render_tool_reference import render
 
 from freecad_mcp.prompts import register_prompts
 from freecad_mcp.resources import register_resources
 from freecad_mcp.tools import register_all_tools
-from freecad_mcp.tools._registration import _FILE_TARGETS
+from freecad_mcp.tools._registration import _FILE_TARGETS, catalog_tool, file_tool
+from freecad_mcp.tools.catalog import TOOLS, catalog, workflow_steps
 
 GUIDES = Path(__file__).resolve().parents[2] / "docs" / "guide"
 
@@ -43,12 +45,34 @@ async def test_tool_catalog(optional: bool) -> None:
     register_resources(server, bridge)
     async with Client(server) as client:
         tools = (await client.list_tools()).tools
+        if not optional:
+            for spec in TOOLS.values():
+                if spec.unsafe:
+                    denied = await client.call_tool(spec.name, {})
+                    assert denied.is_error
+                    assert (
+                        getattr(denied.content[0], "text", "")
+                        == f"Unknown tool: {spec.name}"
+                    )
         response = await client.read_resource("freecad://capabilities")
     content = response.contents[0]
     assert isinstance(content, TextResourceContents)
     capabilities = json.loads(content.text)
     rows = catalog_rows("tools.md")
     guide = (GUIDES / "tools.md").read_text(encoding="utf-8")
+    specs = catalog(allow_unsafe_code=optional)
+    registered = {tool.name: tool.input_schema for tool in tools}
+    assert len(registered) == len(tools) == len(specs)
+    assert registered.keys() == {spec.name for spec in specs}
+    if optional:
+        assert render(guide, registered) == guide
+    for spec in specs:
+        assert spec.name in spec.search_terms
+        assert spec.profiles
+        assert rows[spec.name][1:] == [spec.flags, spec.purpose]
+        if spec.file_target:
+            field = spec.file_target[0].split(".")[0]
+            assert field in registered[spec.name]["properties"]
     label = "with unsafe tools" if optional else "tools by default"
     assert f"**{len(tools)} {label}" in guide
     if not optional:
@@ -67,6 +91,12 @@ async def test_tool_catalog(optional: bool) -> None:
         for entry in category["tools"]
     ]
     assert len(entries) == len(rows)
+    for category, group in capabilities["tools"].items():
+        for entry in group["tools"]:
+            spec = TOOLS[entry["name"]]
+            assert spec.category == category
+            assert spec.description == entry["description"]
+            assert list(spec.key_params) == entry["key_params"]
     params = {entry["name"]: set(entry["key_params"]) for entry in entries}
     assert params.keys() == rows.keys()
     for tool in tools:
@@ -124,3 +154,64 @@ async def test_resource_and_prompt_catalog() -> None:
             arg.name for arg in arguments if arg.required
         }
     bridge.assert_not_awaited()
+
+
+def test_catalog_projections() -> None:
+    """Keep aliases, groupings and workflow references inside the selected mode."""
+    defaults = {spec.name for spec in catalog()}
+    assert set(TOOLS) - defaults == {
+        "execute_python",
+        "safe_execute",
+        "run_macro",
+        "create_macro",
+        "create_macro_from_template",
+    }
+    assert "stp" in TOOLS["export_step"].search_terms
+    assert "stp" not in TOOLS
+    assert "printing" in TOOLS["export_stl"].profiles
+    assert "parametric" in TOOLS["pad_sketch"].profiles
+    assert "gui" in TOOLS["get_selection"].requirements
+    assert TOOLS["create_macro"].requirements == (
+        "unsafe_enabled",
+        "gui_socket_for_review",
+    )
+    assert TOOLS["create_macro"].approval == "file"
+    assert TOOLS["run_macro"].approval == "code"
+    assert TOOLS["close_document"].approval == "save_if_requested"
+    assert TOOLS["get_connection_status"].approval == "none"
+    assert workflow_steps("{create_box} then {export_step}") == [
+        "create_box then export_step"
+    ]
+    for ref in ("{missing}", "{execute_python}", "{stp}"):
+        with pytest.raises(KeyError):
+            workflow_steps(ref)
+
+
+@pytest.mark.parametrize(
+    ("name", "file", "unsafe"),
+    [
+        ("execute_python", False, None),
+        ("export_step", False, None),
+        ("create_macro", True, None),
+        ("create_macro", False, True),
+        ("list_objects", True, None),
+        ("list_objects", False, True),
+    ],
+)
+def test_registration_rejects_policy_mismatch(
+    name: str, file: bool, unsafe: bool | None
+) -> None:
+    """A mismatched decorator must fail before SDK registration."""
+    server = Mock()
+    register = file_tool if file else catalog_tool
+    with pytest.raises(ValueError, match="registration mismatch"):
+        register(server, allow_unsafe_code=unsafe)(Mock(__name__=name))
+    server.tool.assert_not_called()
+
+
+def test_registration_rejects_missing_metadata() -> None:
+    """A new handler needs a shared definition before it can be exposed."""
+    server = Mock()
+    with pytest.raises(KeyError, match="unknown_tool"):
+        catalog_tool(server)(Mock(__name__="unknown_tool"))
+    server.tool.assert_not_called()

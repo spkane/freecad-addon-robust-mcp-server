@@ -14,7 +14,7 @@ from mcp_types import CallToolResult, ImageContent, TextContent
 from freecad_mcp.bridge.file_review import file_review_new_document
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._diagnostics import recompute_result
-from freecad_mcp.tools._registration import file_tool
+from freecad_mcp.tools._registration import catalog_tool, file_tool
 
 
 def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> None:
@@ -25,7 +25,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
         get_bridge: Async function to get the active bridge.
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_screenshot(
         view_angle: str = "Isometric",
         width: int = 800,
@@ -97,7 +97,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             "error": result.error,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_screenshot_image(
         view_angle: str = "Isometric",
         width: int = 800,
@@ -138,7 +138,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             structured_content=metadata,
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_view_angle(
         view_angle: str,
         doc_name: str | None = None,
@@ -184,7 +184,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
         await bridge.set_view(angle_map[view_angle], doc_name)
         return {"success": True}
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def list_workbenches() -> list[dict[str, Any]]:
         """List all available FreeCAD workbenches.
 
@@ -205,7 +205,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
             for wb in workbenches
         ]
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def activate_workbench(workbench_name: str) -> dict[str, Any]:
         """Activate a FreeCAD workbench.
 
@@ -227,7 +227,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
         await bridge.activate_workbench(workbench_name)
         return {"success": True}
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def fit_all(doc_name: str | None = None) -> dict[str, Any]:
         """Fit all objects in the current view.
 
@@ -246,7 +246,7 @@ def register_view_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> N
         await bridge.set_view(ViewAngle.FIT_ALL, doc_name)
         return {"success": True}
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_object_visibility(
         object_name: str,
         visible: bool,
@@ -291,7 +291,7 @@ else:
             "error": failure_reason(result, "Set visibility failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_display_mode(
         object_name: str,
         mode: str,
@@ -340,7 +340,7 @@ else:
             "error": failure_reason(result, "Set display mode failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_object_color(
         object_name: str,
         color: list[float],
@@ -392,7 +392,7 @@ else:
             "error": failure_reason(result, "Set color failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def zoom_in(
         factor: float = 1.5, doc_name: str | None = None
     ) -> dict[str, Any]:
@@ -438,7 +438,7 @@ else:
             "error": failure_reason(result, "Zoom in failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def zoom_out(
         factor: float = 1.5, doc_name: str | None = None
     ) -> dict[str, Any]:
@@ -484,7 +484,7 @@ else:
             "error": failure_reason(result, "Zoom out failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def set_camera_position(
         position: list[float],
         look_at: list[float] | None = None,
@@ -544,7 +544,7 @@ else:
             "error": failure_reason(result, "Set camera position failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def undo(doc_name: str | None = None) -> dict[str, Any]:
         """Undo the last operation.
 
@@ -577,7 +577,7 @@ else:
             "error": failure_reason(result, "Undo failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def redo(doc_name: str | None = None) -> dict[str, Any]:
         """Redo the last undone operation.
 
@@ -610,7 +610,7 @@ else:
             "error": failure_reason(result, "Redo failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_undo_redo_status(doc_name: str | None = None) -> dict[str, Any]:
         """Get the current undo/redo status.
 
@@ -646,7 +646,7 @@ else:
             "undo_names": [],
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def list_parts_library() -> list[dict[str, Any]]:
         """List available parts from the FreeCAD parts library.
 
@@ -800,7 +800,7 @@ except Exception:
             "error": failure_reason(result, "Insert part from library failed"),
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_console_log(lines: int = 50) -> dict[str, Any]:
         """Get recent console output from FreeCAD.
 
@@ -826,7 +826,7 @@ except Exception:
             "errors": [line for line in console_lines if "error" in line.lower()],
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def recompute(doc_name: str | None = None) -> dict[str, Any]:
         """Force recompute of all objects in a document.
 

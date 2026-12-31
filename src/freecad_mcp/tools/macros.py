@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.errors import ToolFailure, failure_reason, public_message
-from freecad_mcp.tools._registration import file_tool, unsafe_tool
+from freecad_mcp.tools._registration import catalog_tool, file_tool
 
 
 def _validate_macro_name(name: str) -> None:
@@ -34,7 +34,7 @@ def register_macro_tools(
         allow_unsafe_code: Whether to expose macro creation and execution.
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def list_macros() -> list[dict[str, Any]]:
         """List all available FreeCAD macros.
 
@@ -57,7 +57,7 @@ def register_macro_tools(
             for macro in macros
         ]
 
-    @unsafe_tool(mcp, allow_unsafe_code)
+    @catalog_tool(mcp, allow_unsafe_code=allow_unsafe_code)
     async def run_macro(
         macro_name: str,
         args: dict[str, Any] | None = None,
@@ -89,7 +89,7 @@ def register_macro_tools(
             "error_traceback": result.error_traceback,
         }
 
-    @unsafe_tool(mcp, allow_unsafe_code)
+    @file_tool(mcp, allow_unsafe_code=allow_unsafe_code)
     async def create_macro(
         name: str,
         code: str,
@@ -120,7 +120,7 @@ def register_macro_tools(
             "description": macro.description,
         }
 
-    @file_tool(mcp, read_only=True)
+    @file_tool(mcp)
     async def read_macro(macro_name: str) -> dict[str, Any]:
         """Read the contents of a FreeCAD macro.
 
@@ -210,7 +210,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Delete macro failed"))
 
-    @unsafe_tool(mcp, allow_unsafe_code)
+    @file_tool(mcp, allow_unsafe_code=allow_unsafe_code)
     async def create_macro_from_template(
         name: str,
         template: str = "basic",

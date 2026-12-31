@@ -17,7 +17,8 @@ from freecad_mcp.bridge.base import resolve_execution_timeout_ms
 from freecad_mcp.bridge.operations import CODE_TOOLS, Operation, current_operation
 from freecad_mcp.config import TransportType, get_config
 from freecad_mcp.errors import ToolFailure
-from freecad_mcp.tools._registration import _FILE_TARGETS
+from freecad_mcp.tools._registration import catalog_tool
+from freecad_mcp.tools.catalog import TOOLS
 
 OPERATION_META = "freecad-mcp.org/operationId"
 _CONTROL = {
@@ -159,7 +160,8 @@ class Operations:
                 # lookup. A successful lookup does not prove a later edit ran.
                 partial = op.dispatched != 1 or (
                     live == "succeeded"
-                    and (op.tool in _FILE_TARGETS or op.tool == "close_document")
+                    and op.tool in TOOLS
+                    and TOOLS[op.tool].approval in {"file", "save_if_requested"}
                 )
                 op.outcome = "unknown" if partial else live
                 op.finish(op.outcome)
@@ -432,7 +434,7 @@ def register_operation_tools(
 
     mcp.middleware.append(track)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def prepare_operation(
         tool_name: str,
         queue_timeout_ms: int | None = None,
@@ -471,7 +473,7 @@ def register_operation_tools(
         op.wait_timeout_ms = wait_timeout_ms
         return await operations.inspect(op)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_operation_status(operation_id: str | None = None) -> dict[str, Any]:
         """Get one outcome or the ten most recent operations for this caller and bridge.
 
@@ -480,7 +482,7 @@ def register_operation_tools(
         """
         return await operations.lookup(operation_id)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_operation_result(
         operation_id: str,
         stream: Literal["result", "stdout", "stderr"] = "result",
@@ -496,7 +498,7 @@ def register_operation_tools(
         """
         return await operations.page(operation_id, stream, offset, limit)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cancel_operation(operation_id: str) -> dict[str, Any]:
         """Cancel only an unclaimed first dispatch. Require state cancelled as proof."""
         return await operations.lookup(operation_id, cancel=True)

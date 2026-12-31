@@ -10,7 +10,7 @@ from typing import Any
 from freecad_mcp.bridge.file_review import file_review_new_document
 from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
-from freecad_mcp.tools._registration import file_tool
+from freecad_mcp.tools._registration import catalog_tool, file_tool
 
 
 def _validate_vector(
@@ -243,7 +243,7 @@ with _restore_selection(), _transaction(doc, "Create ShapeString") as check_owne
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to create ShapeString"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def draft_list_fonts() -> dict[str, Any]:
         """List available font files on the system.
 
@@ -325,7 +325,7 @@ _result_ = {
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to list fonts"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def draft_shapestring_to_sketch(
         shapestring_name: str,
         body_name: str | None = None,
@@ -483,7 +483,7 @@ with _transaction(doc, "Convert ShapeString to Sketch") as check_owner:
             failure_reason(result, "Failed to convert ShapeString to sketch")
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def draft_shapestring_to_face(
         shapestring_name: str,
         name: str | None = None,
@@ -836,7 +836,7 @@ with _transaction(doc, "Text on Surface") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Failed to create text on surface"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def draft_extrude_shapestring(
         shapestring_name: str,
         height: float = 10.0,

@@ -15,6 +15,7 @@ from freecad_mcp.bridge.transactions import TRANSACTION_PROGRAM
 from freecad_mcp.errors import ToolFailure, failure_reason
 from freecad_mcp.tools._extrusion import build_extrusion_code
 from freecad_mcp.tools._features import build_feature_code
+from freecad_mcp.tools._registration import catalog_tool
 from freecad_mcp.tools._sketch import build_attachment_code
 
 
@@ -28,7 +29,7 @@ def register_partdesign_tools(
         get_bridge: Async function to get the active bridge.
     """
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_partdesign_body(
         name: str | None = None,
         doc_name: str | None = None,
@@ -56,7 +57,7 @@ def register_partdesign_tools(
             "type_id": obj.type_id,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_sketch(
         body_name: str | None = None,
         plane: str = "XY_Plane",
@@ -95,7 +96,7 @@ def register_partdesign_tools(
             return result.result
         raise ToolFailure(failure_reason(result, "Create sketch failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_rectangle(
         sketch_name: str,
         x: float,
@@ -172,7 +173,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Add rectangle failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_circle(
         sketch_name: str,
         center_x: float,
@@ -223,7 +224,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Add circle failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def pad_sketch(
         sketch_name: str,
         length: float,
@@ -284,7 +285,7 @@ def _configure(pad: Any, sketch: Any, check_owner: Callable) -> None:
             return result.result
         raise ToolFailure(failure_reason(result, "Pad failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def pocket_sketch(
         sketch_name: str,
         length: float,
@@ -367,7 +368,7 @@ def _configure(pocket: Any, sketch: Any, check_owner: Callable) -> None:
             return result.result
         raise ToolFailure(failure_reason(result, "Pocket failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def fillet_edges(
         object_name: str,
         radius: float,
@@ -410,7 +411,7 @@ def _configure(pocket: Any, sketch: Any, check_owner: Callable) -> None:
             return result.result
         raise ToolFailure(failure_reason(result, "Fillet failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def chamfer_edges(
         object_name: str,
         size: float,
@@ -453,7 +454,7 @@ def _configure(pocket: Any, sketch: Any, check_owner: Callable) -> None:
             return result.result
         raise ToolFailure(failure_reason(result, "Chamfer failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def revolution_sketch(
         sketch_name: str,
         angle: float = 360.0,
@@ -564,7 +565,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Revolution failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def groove_sketch(
         sketch_name: str,
         angle: float = 360.0,
@@ -675,7 +676,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Groove failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_hole(
         sketch_name: str,
         diameter: float = 6.0,
@@ -774,7 +775,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Hole creation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def linear_pattern(
         feature_name: str,
         direction: str = "X",
@@ -850,7 +851,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Linear pattern failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def polar_pattern(
         feature_name: str,
         axis: str = "Z",
@@ -926,7 +927,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Polar pattern failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def mirrored_feature(
         feature_name: str,
         plane: str = "XY",
@@ -1004,7 +1005,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Mirrored feature failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_line(
         sketch_name: str,
         x1: float,
@@ -1065,7 +1066,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Add line failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_arc(
         sketch_name: str,
         center_x: float,
@@ -1130,7 +1131,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Add arc failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_point(
         sketch_name: str,
         x: float,
@@ -1182,7 +1183,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Add point failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def loft_sketches(
         sketch_names: list[str],
         ruled: bool = False,
@@ -1260,7 +1261,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Loft failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def sweep_sketch(
         profile_sketch: str,
         spine_sketch: str,
@@ -1351,7 +1352,7 @@ _result_ = {{
     # PartDesign Datum Features
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_datum_plane(
         body_name: str,
         offset: float = 0.0,
@@ -1390,7 +1391,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Create datum plane failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_datum_line(
         body_name: str,
         base_axis: str = "X_Axis",
@@ -1453,7 +1454,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Create datum line failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def create_datum_point(
         body_name: str,
         position: list[float] | None = None,
@@ -1525,7 +1526,7 @@ except Exception:
     # PartDesign Dress-up Features
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def draft_feature(
         object_name: str,
         angle: float,
@@ -1615,7 +1616,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Draft feature failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def thickness_feature(
         object_name: str,
         thickness: float,
@@ -1695,7 +1696,7 @@ except Exception:
     # PartDesign Subtractive Features
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def subtractive_loft(
         sketch_names: list[str],
         ruled: bool = False,
@@ -1773,7 +1774,7 @@ except Exception:
             return result.result
         raise ToolFailure(failure_reason(result, "Subtractive loft failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def subtractive_pipe(
         profile_sketch: str,
         spine_sketch: str,
@@ -1864,7 +1865,7 @@ except Exception:
     # Sketcher Geometry - Additional shapes
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_ellipse(
         sketch_name: str,
         center_x: float,
@@ -1919,7 +1920,7 @@ with _transaction(doc, "Add Sketch Ellipse") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Add sketch ellipse failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_arc_ellipse(
         sketch_name: str,
         center_x: float,
@@ -1999,7 +2000,7 @@ with _transaction(doc, "Add Sketch Elliptical Arc") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Add sketch elliptical arc failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_polygon(
         sketch_name: str,
         center_x: float,
@@ -2078,7 +2079,7 @@ with _transaction(doc, "Add Sketch Polygon") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Add sketch polygon failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_slot(
         sketch_name: str,
         center1_x: float,
@@ -2186,7 +2187,7 @@ with _transaction(doc, "Add Sketch Slot") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Add sketch slot failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_bspline(
         sketch_name: str,
         points: list[list[float]],
@@ -2252,7 +2253,7 @@ with _transaction(doc, "Add Sketch BSpline") as check_owner:
     # Sketcher Constraints
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_sketch_constraint(
         sketch_name: str,
         constraint_type: str,
@@ -2361,7 +2362,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Add constraint failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_horizontal(
         sketch_name: str,
         geometry_index: int,
@@ -2382,7 +2383,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Horizontal", geometry_index, doc_name=doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_vertical(
         sketch_name: str,
         geometry_index: int,
@@ -2403,7 +2404,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Vertical", geometry_index, doc_name=doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_coincident(
         sketch_name: str,
         geometry1: int,
@@ -2436,7 +2437,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             doc_name=doc_name,
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_parallel(
         sketch_name: str,
         geometry1: int,
@@ -2459,7 +2460,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Parallel", geometry1, -1, geometry2, -1, doc_name=doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_perpendicular(
         sketch_name: str,
         geometry1: int,
@@ -2488,7 +2489,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             doc_name=doc_name,
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_tangent(
         sketch_name: str,
         geometry1: int,
@@ -2511,7 +2512,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Tangent", geometry1, -1, geometry2, -1, doc_name=doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_equal(
         sketch_name: str,
         geometry1: int,
@@ -2534,7 +2535,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Equal", geometry1, -1, geometry2, -1, doc_name=doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_distance(
         sketch_name: str,
         geometry1: int,
@@ -2575,7 +2576,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             doc_name,
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_distance_x(
         sketch_name: str,
         geometry: int,
@@ -2600,7 +2601,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "DistanceX", geometry, point, -2, -1, distance, doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_distance_y(
         sketch_name: str,
         geometry: int,
@@ -2625,7 +2626,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "DistanceY", geometry, point, -2, -1, distance, doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_radius(
         sketch_name: str,
         geometry_index: int,
@@ -2648,7 +2649,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Radius", geometry_index, -1, -2, -1, radius, doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_angle(
         sketch_name: str,
         geometry1: int,
@@ -2673,7 +2674,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
             sketch_name, "Angle", geometry1, -1, geometry2, -1, angle, doc_name
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def constrain_fix(
         sketch_name: str,
         geometry_index: int,
@@ -2701,7 +2702,7 @@ with _transaction(doc, "Add Sketch Constraint") as check_owner:
     # Sketcher Operations
     # =========================================================================
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def add_external_geometry(
         sketch_name: str,
         object_name: str,
@@ -2758,7 +2759,7 @@ with _transaction(doc, "Add External Geometry") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Add external geometry failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def delete_sketch_geometry(
         sketch_name: str,
         geometry_index: int,
@@ -2803,7 +2804,7 @@ with _transaction(doc, "Delete Sketch Geometry") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Delete sketch geometry failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def delete_sketch_constraint(
         sketch_name: str,
         constraint_index: int,
@@ -2848,7 +2849,7 @@ with _transaction(doc, "Delete Sketch Constraint") as check_owner:
             return result.result
         raise ToolFailure(failure_reason(result, "Delete sketch constraint failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_sketch_info(
         sketch_name: str,
         doc_name: str | None = None,
@@ -2901,7 +2902,7 @@ _result_ = {{
             return result.result
         raise ToolFailure(failure_reason(result, "Get sketch info failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def toggle_construction(
         sketch_name: str,
         geometry_index: int,

@@ -11,7 +11,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.server import get_instance_id
-from freecad_mcp.tools._registration import unsafe_tool
+from freecad_mcp.tools._registration import catalog_tool
 
 
 def register_execution_tools(
@@ -28,7 +28,7 @@ def register_execution_tools(
         allow_unsafe_code: Whether to expose arbitrary Python execution.
     """
 
-    @unsafe_tool(mcp, allow_unsafe_code)
+    @catalog_tool(mcp, allow_unsafe_code=allow_unsafe_code)
     async def execute_python(
         code: str,
         timeout_ms: int | None = None,
@@ -94,7 +94,7 @@ def register_execution_tools(
             "error_traceback": result.error_traceback,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_freecad_version() -> dict[str, Any]:
         """Get FreeCAD version and build information.
 
@@ -109,7 +109,7 @@ def register_execution_tools(
         bridge = await get_bridge()
         return await bridge.get_freecad_version()
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_connection_status() -> dict[str, Any]:
         """Get the current FreeCAD connection status.
 
@@ -136,7 +136,7 @@ def register_execution_tools(
             "health": status.health,
         }
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_console_output(lines: int = 100) -> list[str]:
         """Get recent FreeCAD console output.
 
@@ -153,7 +153,7 @@ def register_execution_tools(
         bridge = await get_bridge()
         return await bridge.get_console_output(lines)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def get_mcp_server_environment() -> dict[str, Any]:
         """Get environment info about the MCP Server and FreeCAD connection.
 

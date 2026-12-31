@@ -26,7 +26,7 @@ from freecad_mcp.bridge.file_review import (
     release_document_reservation,
 )
 from freecad_mcp.errors import ToolFailure, failure_reason, public_message
-from freecad_mcp.tools._registration import file_tool
+from freecad_mcp.tools._registration import catalog_tool, file_tool
 from freecad_mcp.tools.utils import wrap_with_transaction
 
 CAM_TIMEOUT_MS = 600_000
@@ -118,7 +118,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             return result.result
         raise ToolFailure(failure_reason(result, "CAM operation failed"))
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_get_capabilities() -> dict[str, Any]:
         """List what the CAM workbench offers in the connected FreeCAD.
 
@@ -140,7 +140,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         """
         return await run("capabilities", {})
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_list_tool_library(library: str | None = None) -> dict[str, Any]:
         """List FreeCAD's tool libraries, their tool bits and the tool shapes.
 
@@ -157,7 +157,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         """
         return await run("list_tools", {"library": library})
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_analyze_model(
         object_name: str,
         doc_name: str | None = None,
@@ -273,7 +273,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             if reservation is not None:
                 await release_document_reservation(bridge, reservation)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_set_stock(
         kind: str | None = None,
         job_name: str | None = None,
@@ -486,7 +486,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             if reservation is not None:
                 await release_document_reservation(bridge, reservation)
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_feeds_speeds(
         job_name: str | None = None,
         doc_name: str | None = None,
@@ -533,7 +533,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             "CAM Feeds and Speeds",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_remove_tool_controller(
         tool_controller: str,
         doc_name: str | None = None,
@@ -553,7 +553,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             "Remove Tool Controller",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_add_operation(
         op_type: str,
         job_name: str | None = None,
@@ -622,7 +622,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             f"Add {op_type} Operation",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_add_dressup(
         dressup_type: str,
         base_operation: str,
@@ -669,7 +669,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             f"Add {dressup_type} Dressup",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_describe_type(
         type_name: str,
         kind: str = "operation",
@@ -701,7 +701,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             },
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_get_properties(
         object_name: str,
         groups: list[str] | None = None,
@@ -733,7 +733,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             },
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_set_properties(
         object_name: str,
         values: dict[str, Any] | None = None,
@@ -771,7 +771,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             "Set CAM Properties",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_set_operation_order(
         order: list[str],
         job_name: str | None = None,
@@ -793,7 +793,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             "Reorder CAM Operations",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_inspect_job(
         job_name: str | None = None,
         doc_name: str | None = None,
@@ -814,7 +814,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
         """
         return await run("inspect_job", {"job_name": job_name, "doc_name": doc_name})
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_inspect_path(
         object_name: str,
         gcode_lines: int = 0,
@@ -1044,7 +1044,7 @@ def register_cam_tools(mcp: Any, get_bridge: Callable[[], Awaitable[Any]]) -> No
             "Simulate CAM Job",
         )
 
-    @mcp.tool()
+    @catalog_tool(mcp)
     async def cam_place_model(
         job_name: str | None = None,
         rotate: dict[str, Any] | None = None,
