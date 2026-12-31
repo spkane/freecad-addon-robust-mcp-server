@@ -126,3 +126,41 @@ def test_unreadable_export_fails_verification() -> None:
     proxy = Mock()
     proxy.execute.return_value = {"success": False, "stderr": "cannot read"}
     assert not verify_step(proxy, "missing.step")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("deferred", [False, True])
+@pytest.mark.parametrize(
+    ("task", "name", "answer"),
+    [("bridge", STATUS, "socket"), ("plate", EXPORT, "DONE")],
+)
+async def test_successful_dispatch(
+    task: str, name: str, answer: str, deferred: bool
+) -> None:
+    """Confirm the intended call reached MCP exactly once in each mode."""
+    path = "plate.step"
+    args = {"file_path": path} if task == "plate" else {}
+    calls = [{"function": {"name": name, "arguments": args}}]
+    if deferred:
+        calls.insert(
+            0, {"function": {"name": "search_tools", "arguments": {"query": name}}}
+        )
+    messages = [{"tool_calls": [call]} for call in calls] + [{"content": answer}]
+    http = AsyncMock()
+    http.post.side_effect = [
+        Mock(
+            json=Mock(
+                return_value={"message": msg, "prompt_eval_count": 10, "eval_count": 2}
+            )
+        )
+        for msg in messages
+    ]
+    client = AsyncMock()
+    client.call_tool.return_value = Mock(
+        is_error=False, structured_content={"success": True}
+    )
+    row = await measure(client, http, {name: {}}, task, path, deferred)
+    client.call_tool.assert_awaited_once_with(name, args)
+    assert row["events"] == (["search", name] if deferred else [name])
+    assert row["first_s"] is not None
+    assert row["discovery"] and row["execution"] and row["reply"]
