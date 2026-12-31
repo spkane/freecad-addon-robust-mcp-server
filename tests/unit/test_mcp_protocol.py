@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib
+import json
 import os
 import secrets
 import socket
@@ -319,7 +320,10 @@ async def test_http_operation_ownership() -> None:
                         ).is_error
                         key = secrets.token_hex(32)
                         http.headers["X-FreeCAD-Operation-Key"] = key
-                        params = {"tool_name": "get_freecad_version"}
+                        params = {
+                            "tool_name": "get_freecad_version",
+                            "retain_result": True,
+                        }
                         for invalid in (
                             {"queue_timeout_ms": 999},
                             {"wait_timeout_ms": 600001},
@@ -363,5 +367,26 @@ async def test_http_operation_ownership() -> None:
                         status = await session.call_tool("get_operation_status", args)
                         assert status.structured_content["state"] == "succeeded"
                         assert key not in repr(status)
+                        first = await session.call_tool(
+                            "get_operation_result", {**args, "limit": 8}
+                        )
+                        assert first.structured_content["next_offset"] == 8
+                        page = await session.call_tool(
+                            "get_operation_result", {**args, "offset": 8}
+                        )
+                        assert (
+                            page.structured_content["complete"]
+                            and not page.structured_content["truncated"]
+                        )
+                        assert (
+                            json.loads(
+                                first.structured_content["data"]
+                                + page.structured_content["data"]
+                            )
+                            == ok.structured_content
+                        )
+                        http.headers["X-FreeCAD-Operation-Key"] = secrets.token_hex(32)
+                        foreign = await session.call_tool("get_operation_result", args)
+                        assert foreign.structured_content == {"available": False}
         finally:
             await _stop_process(process)

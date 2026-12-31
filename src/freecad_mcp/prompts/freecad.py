@@ -14,6 +14,10 @@ still apply. Use `get_operation_status(operation_id=...)` from the same caller.
 After a timeout, poll the original ID without resubmitting. A late
 `dispatch_state` describes one dispatch. Check the overall `state` and
 inspect the document if it remains unknown.
+For sensitive output, leave retention off unless needed. Set `retain_result=true`
+at reservation to use `get_operation_result`. Follow `next_offset` until complete
+and fully read. Never parse truncated JSON. Python and macro output can be
+read during execution via `stdout` or `stderr`.
 Only the first queued dispatch can be cancelled with `cancel_operation`.
 Require `cancelled` as confirmation. Inspect the document before retrying
 an unknown or expired operation."""
@@ -138,6 +142,7 @@ null. Treat lookup failures as errors.
 | Add sketch constraints | `constrain_horizontal`, `constrain_distance`, etc. |
 | Check for errors | `validate_object` or `validate_document` |
 | Debug issues | `get_console_output(lines=50)` |
+| Read retained pages | `get_operation_result` after `prepare_operation(retain_result=true)` |
 | Track a change | `prepare_operation` → submit once → `get_operation_status` |
 | Cancel queued work | `cancel_operation` |
 | Check undo history | `get_undo_redo_status()` |

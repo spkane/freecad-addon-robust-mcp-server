@@ -258,6 +258,9 @@ class _BoundedCapture(io.TextIOBase):
         self._limit = limit
         self._size = 0
         self._buffer = io.StringIO()
+        self.output: DispatchOutput | None = None
+        self.stream = "stdout"
+        self._writer = threading.get_ident()
         self.truncated = False
 
     def writable(self) -> bool:
@@ -268,6 +271,9 @@ class _BoundedCapture(io.TextIOBase):
         """Capture as much output as fits and report the original write length."""
         if not isinstance(text, str):
             raise TypeError("output must be text")
+        # Other threads can exhaust the process-wide synchronous redirect.
+        if self.output is not None and threading.get_ident() == self._writer:
+            self.output.append(self.stream, text)
         if self.truncated:
             return len(text)
         remaining = max(0, self._limit - self._size)
@@ -411,10 +417,68 @@ _DISPATCH_LIMIT = 512
 _DISPATCH_RETENTION = 300
 
 
+_OUTPUT_SLOTS = 16
+_STREAM_LIMIT = 65536
+_RESULT_LIMIT = 262144
+
+
+class DispatchOutput:
+    """Append-only prefixes for one explicitly retained execution."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._streams = {"stdout": io.StringIO(), "stderr": io.StringIO()}
+        self._truncated: set[str] = set()
+        self._result = ""
+        self._complete = False
+
+    def append(self, stream: str, text: str) -> None:
+        """Keep a stable prefix, without inserting a moving truncation marker."""
+        with self._lock:
+            if self._complete:
+                return
+            buf = self._streams[stream]
+            remaining = _STREAM_LIMIT - buf.tell()
+            sample = text[:remaining].translate(_XML_TEXT_ESCAPES)
+            accepted = sample.encode("utf-8", errors="replace").decode("utf-8")
+            buf.write(accepted[:remaining])
+            if len(text) > remaining or len(accepted) > remaining:
+                self._truncated.add(stream)
+
+    def finish(self, reply: dict[str, Any]) -> None:
+        """Freeze validated user output, never the code, ticket or traceback."""
+        with self._lock:
+            if reply.get("success") is True:
+                try:
+                    text = json.dumps(
+                        reply.get("result"), separators=(",", ":"), allow_nan=False
+                    )
+                    self._result = text[:_RESULT_LIMIT]
+                    if len(text) > _RESULT_LIMIT:
+                        self._truncated.add("result")
+                except (ValueError, TypeError, RecursionError):
+                    self._truncated.add("result")
+            self._complete = True
+
+    def page(self, stream: str, offset: int, limit: int) -> dict[str, Any]:
+        """Read a consistent snapshot without consuming another reader's data."""
+        with self._lock:
+            text = (
+                self._result if stream == "result" else self._streams[stream].getvalue()
+            )
+            return {
+                "data": text[offset : offset + limit],
+                "retained_chars": len(text),
+                "truncated": stream in self._truncated,
+                "complete": self._complete,
+            }
+
+
 class Dispatch:
-    """Payload-free evidence shared by the queue worker and status probes."""
+    """Outcome evidence and optional bounded user output for a tracked dispatch."""
 
     def __init__(self, queue_ms: int) -> None:
+        self.output: DispatchOutput | None = None
         self.deadline = time.monotonic() + queue_ms / 1000
         self.started = threading.Event()
         self.completed = threading.Event()
@@ -444,11 +508,13 @@ class Dispatch:
             return True
 
     def finish(self, result: dict[str, Any]) -> None:
-        """Retain only the outcome, including model-level rejections."""
+        """Finalize optional pages and record model-level rejections."""
         with self._lock:
             if self._state == "queued":
                 self._end("cancelled")
             elif self._state == "running":
+                if self.output is not None:
+                    self.output.finish(result)
                 value = result.get("result")
                 rejected = isinstance(value, dict) and (
                     value.get("committed") is False or value.get("success") is False
@@ -561,6 +627,7 @@ class FreecadMCPPlugin:
         self._running = False
         self._listener_lock = threading.Lock()
         self._dispatches: dict[str, Dispatch] = {}
+        self._next_prune = time.monotonic() + 5
         self._listener_ready = {
             name: threading.Event() for name in ("socket", "xmlrpc")
         }
@@ -947,6 +1014,7 @@ class FreecadMCPPlugin:
         """Refuse late submissions and wake queued handlers before restart."""
         with self._listener_lock:
             self._running = False
+            self._dispatches.clear()
             while True:
                 try:
                     request = self._request_queue.get_nowait()
@@ -1507,8 +1575,13 @@ class FreecadMCPPlugin:
         This method is called periodically by a Qt timer to ensure
         GUI operations happen on the main thread.
         """
+        now = time.monotonic()
         if self._gui_available:
-            self._last_gui_tick = time.monotonic()
+            self._last_gui_tick = now
+        if now >= self._next_prune:
+            with self._listener_lock:
+                self._prune_dispatches(now)
+            self._next_prune = now + 5
         if self._review_controller is not None:
             self._review_controller.poll()
         self._process_reviewed_queue()
@@ -1519,7 +1592,12 @@ class FreecadMCPPlugin:
                     continue
                 self._work_started = time.monotonic()
                 try:
-                    result = self._execute_code_sync(request.code)
+                    if request.progress.output is None:
+                        result = self._execute_code_sync(request.code)
+                    else:
+                        result = self._execute_code_sync(
+                            request.code, output=request.progress.output
+                        )
                 finally:
                     self._work_started = None
                 request.finish(result)
@@ -1556,7 +1634,11 @@ class FreecadMCPPlugin:
         try:
             if payload.action == "execute_python":
                 code = payload.content.decode("utf-8", errors="strict")
-                result = self._execute_code_sync(code)
+                output = broker.output(request_id)
+                if output is None:
+                    result = self._execute_code_sync(code)
+                else:
+                    result = self._execute_code_sync(code, output=output)
             elif payload.action == "file_operation":
                 if (
                     payload.file_snapshot is None
@@ -1603,6 +1685,11 @@ class FreecadMCPPlugin:
                     filename=payload.macro_path,
                     initial_globals=args,
                     captured_source=True,
+                    **(
+                        {"output": output}
+                        if (output := broker.output(request_id))
+                        else {}
+                    ),
                 )
             else:
                 raise ValueError("Unsupported reviewed action")
@@ -1658,6 +1745,7 @@ class FreecadMCPPlugin:
                     return self._stopped_result()
                 if dispatch is not None:
                     key = self._admission_key(dispatch)
+                    request.progress.output = self._allocate_output(dispatch)
                 self._request_queue.put_nowait(request)
                 if dispatch is not None:
                     self._dispatches[key] = request.progress
@@ -1691,16 +1779,19 @@ class FreecadMCPPlugin:
             "error_message": "Cancelled before dispatch",
         }
 
-    def _admission_key(self, dispatch: dict[str, Any]) -> str:
-        """Prune bounded evidence under the listener lock, preserving live work."""
-        key = self._dispatch_key(dispatch)
-        now = time.monotonic()
+    def _prune_dispatches(self, now: float) -> None:
+        """Release expired pages even when no further calls arrive."""
         for old, record in list(self._dispatches.items()):
             if (
                 record.finished_at is not None
                 and now - record.finished_at >= _DISPATCH_RETENTION
             ):
                 del self._dispatches[old]
+
+    def _admission_key(self, dispatch: dict[str, Any]) -> str:
+        """Prune bounded evidence under the listener lock, preserving live work."""
+        key = self._dispatch_key(dispatch)
+        self._prune_dispatches(time.monotonic())
         if key in self._dispatches:
             raise ValueError("Duplicate dispatch")
         if len(self._dispatches) >= _DISPATCH_LIMIT:
@@ -1711,6 +1802,47 @@ class FreecadMCPPlugin:
             else:
                 raise queue.Full
         return key
+
+    def _allocate_output(self, dispatch: dict[str, Any]) -> DispatchOutput | None:
+        """Bound retained output independently of the status ledger under listener lock."""
+        if dispatch.get("retain_result") is not True:
+            return None
+        retained = [r for r in self._dispatches.values() if r.output is not None]
+        if len(retained) >= _OUTPUT_SLOTS:
+            for record in retained:
+                if record.completed.is_set():
+                    record.output = None
+                    break
+            else:
+                raise queue.Full
+        return DispatchOutput()
+
+    def _read_dispatch(
+        self, dispatch: dict[str, Any], stream: str, offset: int, limit: int
+    ) -> dict[str, Any]:
+        """Read by private dispatch capability, without executing or cancelling work."""
+        if (
+            stream not in ("stdout", "stderr", "result")
+            or type(offset) is not int
+            or not 0 <= offset <= _RESULT_LIMIT
+            or type(limit) is not int
+            or not 1 <= limit <= 8192
+        ):
+            raise ValueError("Invalid operation page")
+        with self._listener_lock:
+            key = self._dispatch_key(dispatch)
+            record = self._dispatches.get(key)
+            if record is None or record.output is None:
+                return {}
+            if (
+                record.finished_at is not None
+                and time.monotonic() - record.finished_at >= _DISPATCH_RETENTION
+            ):
+                del self._dispatches[key]
+                return {}
+            if record.inspect() == "cancelled":
+                return {}
+            return record.output.page(stream, offset, limit)
 
     def _dispatch_key(self, dispatch: Any) -> str:
         """Require this generation and a private key distinct from the public ID."""
@@ -1787,6 +1919,7 @@ class FreecadMCPPlugin:
         filename: str = "<mcp>",
         initial_globals: dict[str, Any] | None = None,
         captured_source: bool = False,
+        output: DispatchOutput | None = None,
     ) -> dict[str, Any]:
         """Execute Python code synchronously (call on main thread only).
 
@@ -1795,6 +1928,7 @@ class FreecadMCPPlugin:
             filename: Source name for the compiled code.
             initial_globals: Named values supplied to the execution environment.
             captured_source: Use the captured text for traceback source lines.
+            output: Optional operation-scoped live output.
 
         Returns:
             Execution result dictionary.
@@ -1802,6 +1936,8 @@ class FreecadMCPPlugin:
         start = time.perf_counter()
         stdout_capture = _BoundedCapture()
         stderr_capture = _BoundedCapture()
+        stdout_capture.output = stderr_capture.output = output
+        stderr_capture.stream = "stderr"
 
         exec_globals: dict[str, Any] = {
             "__builtins__": __builtins__,
@@ -2207,7 +2343,12 @@ class FreecadMCPPlugin:
                 "result": {"instance_id": self._instance_id},
             }
 
-        if method in ("execute_tracked", "inspect_dispatch", "review_commit_tracked"):
+        if method in (
+            "execute_tracked",
+            "inspect_dispatch",
+            "read_dispatch",
+            "review_commit_tracked",
+        ):
             return await self._dispatch_rpc(
                 request_id, method, params, authenticated_client
             )
@@ -2251,6 +2392,10 @@ class FreecadMCPPlugin:
             self._dispatch_key(dispatch)
             if method == "inspect_dispatch":
                 result: Any = self._inspect_dispatch(dispatch, params["cancel"])
+            elif method == "read_dispatch":
+                result = self._read_dispatch(
+                    dispatch, params["stream"], params["offset"], params["limit"]
+                )
             elif method == "execute_tracked":
                 result = await asyncio.to_thread(
                     self._execute_via_queue,
@@ -2271,6 +2416,7 @@ class FreecadMCPPlugin:
                             )
                         )
                     )
+                    progress.output = self._allocate_output(dispatch)
                     scheduled = broker.commit(
                         owner, params["review_id"], dispatch=progress
                     )
@@ -2838,6 +2984,10 @@ class FreecadMCPPlugin:
                 "execute_tracked",
             )
             self._xmlrpc_server.register_function(
+                self._xmlrpc_read_dispatch,  # type: ignore[arg-type]
+                "read_dispatch",
+            )
+            self._xmlrpc_server.register_function(
                 self._inspect_dispatch,  # type: ignore[arg-type]
                 "inspect_dispatch",
             )
@@ -2879,6 +3029,7 @@ class FreecadMCPPlugin:
             "pong": True,
             "operation_tracking": True,
             "operation_recovery": True,
+            "operation_results": True,
             "timestamp": time.time(),
             "freecad_version": self._version,
             "gui_available": self._gui_available,
@@ -2897,6 +3048,12 @@ class FreecadMCPPlugin:
             Dictionary containing the unique instance ID for this bridge.
         """
         return {"instance_id": self._instance_id}
+
+    def _xmlrpc_read_dispatch(
+        self, dispatch: dict[str, Any], stream: str, offset: int, limit: int
+    ) -> str:
+        """Escape page text before XML newline normalization can change offsets."""
+        return json.dumps(self._read_dispatch(dispatch, stream, offset, limit))
 
     def _execute_tracked(
         self, code: str, timeout_ms: int, dispatch: dict[str, Any]

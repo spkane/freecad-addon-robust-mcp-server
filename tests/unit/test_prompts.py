@@ -68,6 +68,7 @@ class TestFreecadPrompts:
             assert "prepare_operation" in guidance
             assert "freecad-mcp.org/operationId" in guidance
             assert "get_operation_status" in guidance
+            assert "get_operation_result" in guidance and "next_offset" in guidance
             assert "cancel_operation" in guidance
 
     @pytest.mark.asyncio
