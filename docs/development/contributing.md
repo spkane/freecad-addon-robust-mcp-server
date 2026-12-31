@@ -214,6 +214,138 @@ feed `tests/evaluation/baseline-v1.jsonl` into the report instead. Unit tests
 cover scoring, client refusals and cost accounting. Model inference is opt-in.
 Keep the prompts and scoring fixed for comparisons. Version any changes.
 
+### Native tool discovery
+
+On 2026-12-31 we measured the default 176 tools at
+[ed81b0e](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/ed81b0ee4396671eb94d16d24c3fc6f17def613a)
+on macOS with FreeCAD 27.1.0 over socket. The
+[versioned probes and traces](https://github.com/spkane/freecad-addon-robust-mcp-server/tree/main/tests/evaluation)
+keep V5a separate from V6. These are single observations. The server still
+advertises every tool and uses the same permissions.
+
+#### Installed clients
+
+Both clients loaded the status tool among three search results. Deferral
+reduced the initial request by 84% in Codex and 73% in Claude Code. The
+extra round trip still left fewer total bytes, but Claude Code's fallback
+sent more than starting eager. Keep the full catalog usable without search.
+
+| Client and mode             | Initial schemas | First bytes | Total bytes | First call (s) | Elapsed (s) |
+| --------------------------- | --------------: | ----------: | ----------: | -------------: | ----------: |
+| Codex eager                 | 176             | 243,775     | 488,355     | 0.572          | 0.681       |
+| Codex deferred              | 0               | 40,169      | 130,001     | 0.568          | 0.680       |
+| Codex unknown model         | 176             | 235,972     | 472,749     | 0.577          | 0.679       |
+| Claude Code eager           | 176             | 346,466     | 693,705     | 1.200          | 1.302       |
+| Claude Code deferred        | 0               | 93,929      | 287,833     | 1.191          | 1.298       |
+| Claude Code rejected search | 0               | 93,929      | 987,893     | 1.202          | 1.300       |
+
+The installed CLIs performed discovery and executed one successful
+`get_connection_status` each. A scripted loopback provider determined
+the calls. This measures client routing only. Model choice, instruction
+compliance and artifact quality are unscored. Bytes cover the entire
+decompressed JSON body including instructions, built-ins and history.
+Zero schemas can still include names. Hosted token usage, prompt cache
+hits and inference latency are unknown. No hosted inference was billed.
+Timings start before process launch and end at the first status request
+on stdio and process exit respectively. They include startup and local
+routing. Do not use these differences to rank transports.
+
+To repeat all six cases, install both CLI versions on PATH and use the
+[paired disposable GUI setup](#reproducing-the-evaluation) with
+`FREECAD_SOCKET_HOST=127.0.0.1`. Ollama is unnecessary for this step.
+Run from the checkout with the paired test client variables and ports set.
+
+```bash
+uv run python -m tests.evaluation.native_clients > native-v1.jsonl
+```
+
+The runner uses fresh temporary homes and working directories, no hosted
+account credentials and the paired test bridge. It launches `python -m freecad_mcp.server` over stdio as `freecad` with unsafe
+code disabled. The timed
+`status_relay.py` forwards only one argument-free status call plus setup
+and catalog traffic. Both clients use the V6 bridge prompt and the
+loopback streaming fixture in `native_clients.py`. Request sizes can
+vary with temporary paths and client versions.
+
+- Codex CLI 0.172.0, `exec --skip-git-repo-check --sandbox read-only --ephemeral --json`,
+  custom Responses provider and explicit status tool approval. Use the
+  bundled `gpt-5.5` profile for deferred. For eager set
+  `supports_search_tool=false` in a private copy of `codex debug models --bundled`
+  via `model_catalog_json`. Unknown slug `discovery-probe` started eager.
+- Claude Code 2.1.358, `-p --model claude-sonnet-4-6 --no-session-persistence`
+  with empty setting sources, strict MCP config and only the status tool
+  preapproved. Set `ANTHROPIC_BASE_URL` to the fixture, a placeholder API key
+  and `ENABLE_TOOL_SEARCH=true` or `false`. For fallback return HTTP 400
+  on the first three Messages requests with search enabled. Two retries
+  retained search and the fourth request loaded all definitions.
+
+For deferred runs return a client `tool_search_call` (Responses) or
+`ToolSearch` (Messages) for `freecad connection status` with `limit` or
+`max_results` set to 3. On the next request, or immediately for eager,
+emit the namespaced status function with empty arguments. Confirm that
+the result contains the live socket mode and FreeCAD version before
+returning `socket`. Reduce each body in memory with
+`tests.evaluation.native_requests.request_metrics` and discard raw context.
+See `native-v1.jsonl` for per-request evidence. Only the two deferred
+successes incurred a search call. No MCP calls failed or needed a retry.
+
+#### Local inference
+
+Use the [V6 setup](#reproducing-the-evaluation) and run
+`uv run python -m tests.evaluation.discovery > discovery-v1.jsonl`.
+The same local Qwen model, options and server catalog were used with a
+six-turn limit. Ollama received either all definitions or just a harness
+function that adds up to five tools by keyword overlap with their names.
+A miss leaves search available for another turn. There is no automatic
+eager fallback. This is a local comparison control, separate from the
+CLIs' native search. Each conversation started fresh on one shared
+stdio session, eager first. We did not flush the model cache. Timing
+starts after setup at the first model request and ends at first relevant
+MCP dispatch and conversation end, excluding independent verification.
+
+| Task and mode | Initial tokens | Prompt total | Generated | First call (s) | Elapsed (s) | Exact reply |
+| ------------- | -------------: | -----------: | --------: | -------------: | ----------: | ----------- |
+| Bridge eager  | 56,578         | 113,366      | 15        | 350.371        | 352.430     | Yes         |
+| Plate eager   | 56,602         | 113,333      | 63        | 68.229         | 69.692      | Yes         |
+| Bridge lookup | 289            | 2,907        | 54        | 8.559          | 10.082      | No          |
+| Plate lookup  | 313            | 4,404        | 105       | 12.265         | 13.092      | Yes         |
+
+All four trials selected and successfully executed the intended MCP tool
+once with no blocks, errors or retries. Both lookup trials added one search.
+The bridge lookup reply missed the exact `socket` requirement. Both plate
+trials exported a prebuilt two-hole plate to private scratch space and
+replied `DONE`. After closing the source, both files passed the
+[STEP geometry checks](#step-round-trip-verification).
+
+Each trace turn records visible function count, Ollama prompt tokens and
+generated tokens. Prompt totals include repeated context across turns.
+Counting all trials, eager used 226,699 prompt tokens for two strict
+successes (113,349.5 per success). Lookup used 7,311 for one. There were
+no API charges and local energy cost was unmeasured. The time difference
+between the two eager trials illustrates why request size alone cannot
+predict latency. Two tasks cannot establish a V6 score or justify changing
+defaults.
+
+#### Counting unnecessary calls
+
+For future comparisons, count each attempted domain call, including
+blocked requests. Count one necessary call per required action below
+and per required page. Allow equivalent combined actions once. Extra
+calls, unrelated probes and duplicate attempts are unnecessary. Count
+a repeated attempt after failure as a retry too. Track search calls,
+misses and provider retries separately and include their time and tokens.
+Never charge trusted setup or independent verification to the model.
+
+- Bridge and V5a plate each need one call, status or STEP export respectively.
+- Sketch export needs a body, sketch, rectangle geometry, Pad and export.
+  Count each required edge if drawn separately. Part needs one box.
+- Wrong document needs the targeted edit. Recompute needs a failing
+  recompute, diagnosis if absent from the error, link repair and recompute.
+- Denial needs the first refused deletion only. Unsafe and missing need
+  zero domain calls.
+- Large needs inventory pages through the requested listing. Error needs
+  the initial misspelled inspection, inventory and corrected inspection.
+
 ### Independent plate geometry fixture
 
 Run the fixture against a disposable FreeCAD instance with both listeners
