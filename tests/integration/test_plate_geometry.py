@@ -1,15 +1,21 @@
 """Build benchmark plates through registered tools and inspect only final shapes."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from math import pi
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
 
+from freecad_mcp.bridge.base import FreecadBridge
+from freecad_mcp.bridge.private_scratch import private_scratch_directory
 from freecad_mcp.bridge.socket import SocketBridge
 from freecad_mcp.bridge.xmlrpc import XmlRpcBridge
 from freecad_mcp.config import get_config
+from freecad_mcp.tools.export import register_export_tools
 from freecad_mcp.tools.objects import register_object_tools
 from tests.integration.auth_support import integration_credentials
 from tests.integration.plate_geometry import MEASURE_PLATE, assert_plate
@@ -41,6 +47,65 @@ async def build_plate(
     return str(plate["name"])
 
 
+_DOCUMENT_STATE = """
+active = FreeCAD.ActiveDocument
+_result_ = [active.Name if active else None, sorted(FreeCAD.listDocuments())]
+"""
+
+
+async def _run(bridge: FreecadBridge, code: str) -> Any:
+    result = await bridge.execute_python(code)
+    assert result.success, result.error_traceback
+    return result.result
+
+
+@asynccontextmanager
+async def _document(bridge: FreecadBridge) -> AsyncIterator[str]:
+    """Close only the fixture document and restore the previous active selection."""
+    before = await _run(bridge, _DOCUMENT_STATE)
+    previous = before[0]
+    doc = await bridge.create_document("PlateTest_" + uuid4().hex)
+    try:
+        yield doc.name
+    finally:
+        await bridge.close_document(doc.name)
+        if previous:
+            await _run(bridge, f"FreeCAD.setActiveDocument({previous!r})")
+        else:
+            await _run(
+                bridge, 'FreeCAD.setActiveDocument("")\nFreeCAD.ActiveDocument = None'
+            )
+        assert await _run(bridge, _DOCUMENT_STATE) == before
+
+
+async def _step_measurements(
+    bridge: FreecadBridge, tools: dict[str, Any], changes: dict[str, Any]
+) -> dict[str, Any]:
+    """Read only the published STEP bytes with an unrelated document active."""
+    with private_scratch_directory(".freecad-mcp-plate-") as folder:
+        path = str(Path(folder) / "plate.step")
+        async with _document(bridge) as active:
+            before = await _run(bridge, _DOCUMENT_STATE)
+            assert before[0] == active
+            async with _document(bridge) as source:
+                name = await build_plate(tools, source, **changes)
+                await _run(bridge, f"FreeCAD.setActiveDocument({active!r})")
+                exported = await tools["export_step"](path, [name], source)
+                assert exported["success"] and exported["object_count"] == 1
+                assert (
+                    await _run(bridge, "_result_ = FreeCAD.ActiveDocument.Name")
+                    == active
+                )
+
+            # The originating document is gone before the independent reader runs.
+            measured = await _run(
+                bridge, f"import Part\nshape = Part.read({path!r})\n" + MEASURE_PLATE
+            )
+            assert await _run(bridge, _DOCUMENT_STATE) == before
+            return measured
+
+
+@pytest.mark.parametrize("step", [False, True], ids=["native", "step"])
 @pytest.mark.parametrize("bridge_type", [SocketBridge, XmlRpcBridge])
 @pytest.mark.parametrize(
     ("changes", "failure"),
@@ -59,6 +124,8 @@ async def test_plate_geometry(
     bridge_type: type[SocketBridge] | type[XmlRpcBridge],
     changes: dict[str, Any],
     failure: str | None,
+    step: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Require a valid solid even for each deliberately incorrect plate."""
     config = get_config()
@@ -66,7 +133,6 @@ async def test_plate_geometry(
     bridge = bridge_type(
         host=config.socket_host, port=port, **integration_credentials()
     )
-    doc = "PlateTest_" + uuid4().hex
     tools: dict[str, Any] = {}
 
     def register(func: Any) -> Any:
@@ -76,29 +142,30 @@ async def test_plate_geometry(
     mcp = MagicMock()
     mcp.tool.return_value = register
     register_object_tools(mcp, AsyncMock(return_value=bridge))
+    if step:
+        # File review is tested separately. Only write to private scratch space.
+        monkeypatch.setenv("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", "true")
+        register_export_tools(mcp, AsyncMock(return_value=bridge))
     await bridge.connect()
     try:
-        await bridge.create_document(doc)
-        try:
-            name = await build_plate(tools, doc, **changes)
-            result = await bridge.execute_python(
-                f"shape = FreeCAD.getDocument({doc!r}).getObject({name!r}).Shape\n"
-                + MEASURE_PLATE
-            )
-            assert result.success, result.error_traceback
-            measured = result.result
-            assert measured["valid"] and measured["solids"] == 1
-            if changes.get("right_x") == 87:
-                assert measured["volume"] == pytest.approx(
-                    (100 * 50 - 2 * pi * 4**2) * 6
+        if step:
+            measured = await _step_measurements(bridge, tools, changes)
+        else:
+            async with _document(bridge) as doc:
+                name = await build_plate(tools, doc, **changes)
+                measured = await _run(
+                    bridge,
+                    f"shape = FreeCAD.getDocument({doc!r}).getObject({name!r}).Shape\n"
+                    + MEASURE_PLATE,
                 )
-            if failure is None:
-                assert_plate(measured)
-            else:
-                with pytest.raises(AssertionError, match=failure):
-                    assert_plate(measured)
-        finally:
-            closed = await bridge.execute_python(f"FreeCAD.closeDocument({doc!r})")
-            assert closed.success, closed.error_traceback
     finally:
         await bridge.disconnect()
+
+    assert measured["valid"] and measured["solids"] == 1
+    if changes.get("right_x") == 87:
+        assert measured["volume"] == pytest.approx((100 * 50 - 2 * pi * 4**2) * 6)
+    if failure is None:
+        assert_plate(measured)
+    else:
+        with pytest.raises(AssertionError, match=failure):
+            assert_plate(measured)

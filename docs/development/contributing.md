@@ -183,7 +183,7 @@ back separately. Review subsequently added checks for the XY plane and a
 4 mm upward pad. The recorded runs checked the shape and feature types
 only for this part of the task. All four export trials already failed the
 client policy check, so the additional requirement cannot change those
-scores. This rectangular fixture does not cover the V2 two-hole plate.
+scores. See the separate [two-hole STEP check](#step-round-trip-verification).
 
 #### Reproducing the evaluation
 
@@ -243,8 +243,33 @@ diameter and an incorrect plate width. Each control must produce a valid
 solid and fail for the expected reason.
 
 This fixture assumes an axis-aligned plate with one cylindrical wall and
-two complete circular rims per bore. Split faces, arbitrary rotations and
-STEP round trips need separate verification.
+two complete circular rims per bore. Split faces and arbitrary rotations
+are outside this fixture's scope.
+
+### STEP round-trip verification
+
+The [plate suite](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/integration/test_plate_geometry.py)
+runs the same eight cases on native and reopened shapes over both bridges.
+To run only the 16 STEP cases, use the following command.
+
+```bash
+uv run pytest tests/integration/test_plate_geometry.py -k step -v
+```
+
+Run pytest and FreeCAD as the same user with access to the same filesystem.
+The STEP cases temporarily enable unattended file operations in the test
+client. Each case exports only the final cut through `export_step` into a
+private scratch directory while a different document is active. The test
+closes the source document before loading the file with `Part.read`. It checks
+the active document and open document list, restores the original selection
+and removes the scratch directory on exit.
+
+The independent reader measures the file without using the source feature
+tree or the export response for dimensions. A plate with one hole shifted
+by 2 mm must reopen as a valid single solid with the nominal volume and
+still fail the hole center check. This is a regression test for FreeCAD's
+STEP writer and reader. It does not add automatic dimensional validation
+to user exports or establish compatibility with other CAD kernels.
 
 ### FreeCAD compatibility and security
 
