@@ -262,19 +262,19 @@ or instructions, so individual tools retain critical prerequisites and
 warnings. Full signatures remain available through MCP.
 
 Compared with [1d51d15](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/1d51d15135dc50ca1de2d6b620b23a28684cb03c),
-the 176 default tool descriptions shrank from 131,558 to 13,984 characters.
+the 176 default tool descriptions shrank from 131,558 to 14,287 characters.
 With the five optional tools included, the total fell from 137,795 to
-14,998. These counts exclude titles, schemas and server instructions.
+15,301. These counts exclude titles, schemas and server instructions.
 Both registrations retained identical names, order, schemas and annotations.
 
-On 2026-12-31, local Qwen used **45.3% fewer prompt tokens** across
+On 2026-12-31, local Qwen used **45.2% fewer prompt tokens** across
 18 first-call prompts. Correct choices fell from **17/18 to 16/18**.
 
 | Prompt set          | Prior hits | Compact hits | Prior tokens | Compact tokens |
 | ------------------- | ---------: | -----------: | -----------: | -------------: |
-| Original 12         | 11         | 10           | 679,035      | 371,355        |
-| Six more prompts    | 6          | 6            | 339,572      | 185,732        |
-| Total               | 17         | 16           | 1,018,607    | 557,087        |
+| Original 12         | 11         | 10           | 679,035      | 372,315        |
+| Six more prompts    | 6          | 6            | 339,572      | 186,212        |
+| Total               | 17         | 16           | 1,018,607    | 558,527        |
 
 The first eight prompts pair standalone Part operations with PartDesign
 Body features for extrusion, revolution, loft and sweep. The original
@@ -290,7 +290,7 @@ resolution details. The six additional prompts use different names and
 wording. They were added during development and also run on intermediate
 drafts, so treat them as diagnostics. The final comparison counts each
 prompt once per version. One model and one run per case cannot establish
-general accuracy. The full eager request still averages 30,949 tokens,
+general accuracy. The full eager request still averages 31,029 tokens,
 above the 10,000-token V5h target.
 
 #### Repeating the selection probe

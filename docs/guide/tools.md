@@ -956,6 +956,12 @@ job's stock material (`cam_set_stock(material=...)`, choices in
 and Speeds Wizard" does. `feeds_speeds="resolver"` also allows FreeCAD's
 fallback to the material's generic surface speed. `"none"` turns it off.
 
+Pass explicit units for `horiz_feed` and `vert_feed` in
+`cam_add_tool_controller`. A bare feed value means mm/s. For a value in
+millimetres per minute, include the unit, for example `"800 mm/min"`.
+`cam_inspect_path` returns raw path G-code in FreeCAD internal units
+(mm and mm/s) and a separate `feeds_mm_per_min` summary in mm/min.
+
 `cam_add_operation` also creates Comment, Stop, Copy, Array and SimpleCopy
 (`source_operations=[...]`). `cam_add_dressup` supports Boundary2, Mirror and
 PlungeMilling (FreeCAD 26.3+, GUI only). LeadInOut, RampEntry, Dragknife,

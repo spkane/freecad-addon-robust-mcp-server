@@ -1792,8 +1792,9 @@ _DEFINITIONS = (
         file_target=("tool.bit_file", "read", "path"),
         call_summary=(
             "Specify tool by library_bit, bit_file or shape and parameters. "
-            "Explicit feeds and speeds override stock-material presets. Verify "
-            "settings before machining."
+            "Explicit feeds and spindle_speed (rpm) override material presets. "
+            "Give horiz_feed and vert_feed units, e.g. '800 mm/min'. "
+            "Bare feed numbers mean mm/s. Verify settings before machining."
         ),
     ),
     ToolSpec(
@@ -1809,7 +1810,8 @@ _DEFINITIONS = (
         "Compare against presets and optionally apply them.",
         call_summary=(
             "FreeCAD 26.3+ lookup for stock material and tool presets. Set "
-            "apply=true to modify controllers. Verify settings before machining."
+            "apply=true to modify controllers. Suggested horizontal and vertical "
+            "feeds are in mm/min. Verify settings before machining."
         ),
     ),
     ToolSpec(
@@ -1877,8 +1879,9 @@ _DEFINITIONS = (
         ("object_name", "values", "expressions"),
         "Set properties of any CAM object, with validation.",
         call_summary=(
-            "Set validated properties with units or expressions. Plain values "
-            "replace expressions. Read-only properties are rejected."
+            "Set validated properties using explicit units (e.g. '800 mm/min') "
+            "or expressions. Plain values replace expressions. Read-only "
+            "properties are rejected."
         ),
     ),
     ToolSpec(
@@ -1909,7 +1912,8 @@ _DEFINITIONS = (
         "Summarize the toolpath of one operation or dressup.",
         call_summary=(
             "Check tool-center bounds in job coordinates. Review low XY rapid "
-            "and incomplete-analysis warnings before using bounds."
+            "and incomplete-analysis warnings before using bounds. Path G-code "
+            "uses mm and mm/s. The feeds_mm_per_min summary uses mm/min."
         ),
     ),
     ToolSpec(
@@ -1994,7 +1998,8 @@ _DEFINITIONS = (
         file_target=("file_path", "read", "path"),
         call_summary=(
             "Import FreeCAD .fctl or Camotics .json into the tool store. "
-            "LinuxCNC .tbl is export-only."
+            "LinuxCNC .tbl is export-only. Overwrite replaces matching library "
+            "and tool bit IDs."
         ),
     ),
     ToolSpec(
