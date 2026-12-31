@@ -227,6 +227,16 @@ async def lifespan(_server: MCPServer[Any]) -> AsyncIterator[None]:
 mcp = MCPServer(
     name="freecad-mcp",
     title="FreeCAD Robust MCP Server",
+    instructions=(
+        "Use supplied internal names directly when unambiguous. Look up missing "
+        "targets before edits. Pass doc_name if several documents are open. "
+        "Lengths in mm, angles in degrees unless specified. Use Part for "
+        "standalone shapes. In a PartDesign Body, Pad adds material and Pocket "
+        "removes it. Sketch point indices are 1=start, 2=end, 3=center. Prefer "
+        "typed tools. Respect local review and stop on denial. After timeout, poll "
+        "get_operation_status with the original ID. Do not replay uncertain edits. "
+        "Verify changes with inspect_object or validate_document."
+    ),
     description="Connect AI assistants to FreeCAD through a robust bridge.",
     version=get_package_version(),
     lifespan=lifespan,

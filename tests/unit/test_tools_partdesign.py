@@ -19,7 +19,7 @@ class TestPartDesignTools:
         mcp = MagicMock()
         mcp._registered_tools = {}
 
-        def tool_decorator():
+        def tool_decorator(**_kwargs: object):
             def wrapper(func):
                 mcp._registered_tools[func.__name__] = func
                 return func
@@ -1396,7 +1396,9 @@ class TestSymmetricExtrudeCompatibility:
         registered_tools: dict[str, Callable[..., Awaitable[dict[str, Any]]]] = {}
         mcp._registered_tools = registered_tools
 
-        def tool_decorator() -> Callable[
+        def tool_decorator(
+            **_kwargs: object,
+        ) -> Callable[
             [Callable[..., Awaitable[dict[str, Any]]]],
             Callable[..., Awaitable[dict[str, Any]]],
         ]:

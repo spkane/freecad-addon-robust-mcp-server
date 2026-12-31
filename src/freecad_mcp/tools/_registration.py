@@ -46,7 +46,9 @@ def catalog_tool(
         if spec.unsafe and not allow_unsafe_code:
             return function
         if not (spec.file_target or spec.unsafe):
-            return mcp.tool()(function)
+            return mcp.tool(title=spec.title, description=spec.tool_description)(
+                function
+            )
         annotations = ToolAnnotations(
             read_only_hint=spec.read_only_hint,
             destructive_hint=not spec.read_only_hint,
@@ -54,7 +56,9 @@ def catalog_tool(
             open_world_hint=True,
         )
         handler = _wrap_file_target(function, get_bridge, allow_new_document, validate)
-        return mcp.tool(annotations=annotations)(handler)
+        return mcp.tool(
+            title=spec.title, description=spec.tool_description, annotations=annotations
+        )(handler)
 
     return register
 

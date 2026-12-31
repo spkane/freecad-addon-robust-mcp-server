@@ -3,15 +3,17 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2026-12-31 UTC · [main at a7bdf34](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/a7bdf3476b59a7cb4c1ec9ae54db71fafb3e8b41)**
+**Single working backlog · 2026-12-31 UTC · [main at 1d51d15](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/1d51d15135dc50ca1de2d6b620b23a28684cb03c)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)
 and [client review and denial results](../docs/development/bridge-security-design.md#client-approval-verification).
 
-Start with descriptions and titles (V5c). Work through
-[V5c–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
-returning to stale references (M9) and parametric variants (V3).
+Start with runtime discovery (V5d). Work through
+[V5d–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
+starting [CAD previews in chat](mcp-apps-cad-previews.md) (V8). Then return
+to stale references (M9) and parametric variants (V3).
+For V5c, see [compact tool descriptions](../docs/development/contributing.md#compact-tool-descriptions).
 For V5b, see [shared tool metadata](../docs/development/contributing.md#shared-tool-metadata).
 For V5a, see [native tool discovery](../docs/development/contributing.md#native-tool-discovery).
 For V2, see [STEP round-trip verification](../docs/development/contributing.md#step-round-trip-verification).
@@ -52,12 +54,12 @@ proposed implementation order.
 
 | Rank | ID  | Work item                                          | Priority | Usefulness | Complexity | Depends on |
 | ---: | --- | -------------------------------------------------- | -------- | ---------- | ---------- | ---------- |
-| 1    | V5c | Optimize tool descriptions and server instructions | P2       | Very high  | M          | —          |
-| 2    | V5d | Search capabilities available in this session      | P2       | Very high  | M          | V5c        |
-| 3    | V5e | Provide workflow guidance on demand                | P2       | Very high  | M          | V5d        |
-| 4    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
-| 5    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
-| 6    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
+| 1    | V5d | Search capabilities available in this session      | P2       | Very high  | M          | —          |
+| 2    | V5e | Provide workflow guidance on demand                | P2       | Very high  | M          | V5d        |
+| 3    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
+| 4    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
+| 5    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
+| 6    | V8  | Show completed CAD changes in chat with MCP Apps   | P2       | Very high  | L          | V5h        |
 | 7    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
 | 8    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
 | 9    | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
@@ -94,10 +96,6 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P2 — Verification and workflow coverage
 
-- [ ] **V5c · Descriptions and titles.** Shorten descriptions, add distinct
-  titles and concise server instructions, and retain essential CAD terms,
-  prerequisites and warnings. Compare token counts and selection accuracy
-  before and after the changes, including Part versus PartDesign.
 - [ ] **V5d · Runtime discovery.** Provide a compact capability summary,
   bounded keyword and alias search, and full schemas on demand. Distinguish
   registered tools from operations usable with the current bridge, GUI
@@ -125,6 +123,12 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
   results against the [V5 targets](#v5-discovery-targets) by client and
   bridge. Publish recommended configurations and limitations. Decide
   whether evidence justifies changing defaults. Keep full mode available.
+- [ ] **V8 · CAD previews.** Follow the [preview proposal](mcp-apps-cad-previews.md).
+  After a verified edit, show a GUI image and demonstrate a read-only,
+  rotatable snapshot of one solid in a compatible host. Verify image and
+  text fallbacks, camera restoration, bounded geometry transfer outside
+  model context and session isolation. Record client and headless results.
+  Defer actions on live selections until M9.
 - [ ] **M9 · Revisions.** Extend [document reservations](../tests/integration/test_document_reservation_socket.py)
   to investigate changes within the same open document. Check undo, redo,
   recompute and topology changes. Return bounded changed-object summaries

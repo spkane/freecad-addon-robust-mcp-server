@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from mcp import Client
 from mcp.server.mcpserver import MCPServer
-from mcp_types import TextResourceContents
+from mcp_types import TextResourceContents, Tool
 from scripts.render_tool_reference import render
 
 from freecad_mcp.prompts import register_prompts
@@ -33,6 +33,26 @@ def catalog_rows(page: str) -> dict[str, list[str]]:
         assert name not in rows, f"Duplicate {name} in {page}"
         rows[name] = cells
     return rows
+
+
+def check_discovery_text(tools: list[Tool]) -> None:
+    """Verify the titles and review requirements actually sent to clients."""
+    titles = set()
+    for tool in tools:
+        spec = TOOLS[tool.name]
+        assert tool.title and tool.title == spec.title
+        titles.add(tool.title.casefold())
+        assert tool.description and tool.description == spec.tool_description
+        assert "Args:" not in tool.description
+        assert "Returns:" not in tool.description
+        if spec.gui:
+            assert "GUI" in tool.description
+        if spec.approval != "none":
+            assert "GUI/socket" in tool.description and "review" in tool.description
+        if spec.file_target:
+            field, action, _ = spec.file_target
+            assert f"{action}: {field}" in tool.description
+    assert len(titles) == len(tools)
 
 
 @pytest.mark.asyncio
@@ -60,6 +80,7 @@ async def test_tool_catalog(optional: bool) -> None:
     capabilities = json.loads(content.text)
     rows = catalog_rows("tools.md")
     guide = (GUIDES / "tools.md").read_text(encoding="utf-8")
+    check_discovery_text(tools)
     specs = catalog(allow_unsafe_code=optional)
     registered = {tool.name: tool.input_schema for tool in tools}
     assert len(registered) == len(tools) == len(specs)
@@ -215,3 +236,56 @@ def test_registration_rejects_missing_metadata() -> None:
     with pytest.raises(KeyError, match="unknown_tool"):
         catalog_tool(server)(Mock(__name__="unknown_tool"))
     server.tool.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("standalone", "body"),
+    [
+        ("extrude_shape", "pad_sketch"),
+        ("revolve_shape", "revolution_sketch"),
+        ("part_loft", "loft_sketches"),
+        ("part_sweep", "sweep_sketch"),
+    ],
+)
+def test_workbench_choices(standalone: str, body: str) -> None:
+    """Show users when the similar-looking Body operation applies."""
+    part = TOOLS[standalone]
+    design = TOOLS[body]
+    assert part.title.startswith("Part ")
+    assert "standalone" in part.tool_description
+    assert body in part.tool_description
+    assert design.title.startswith("PartDesign ")
+    assert "Body" in design.tool_description and "sketch" in design.tool_description
+
+
+@pytest.mark.parametrize(
+    ("name", "terms"),
+    [
+        ("execute_python", ("full permissions", "_result_", "ReviewExecutionUnknown")),
+        ("run_macro", ("full permissions", "dependencies")),
+        ("safe_execute", ("full permissions", "external effects")),
+        ("edit_object", ("replace_expression", "explicitly")),
+        ("close_document", ("unsaved", "save_changes")),
+        ("pad_sketch", ("PartDesign", "active document", "Body", "committed")),
+        (
+            "pocket_sketch",
+            ("PartDesign", "active document", "committed", "ThroughAll", "roll back"),
+        ),
+        (
+            "cam_add_tool_controller",
+            ("horiz_feed", "vert_feed", "800 mm/min", "mm/s", "rpm"),
+        ),
+        ("cam_inspect_path", ("mm/s", "feeds_mm_per_min", "mm/min")),
+        ("cam_feeds_speeds", ("mm/min", "apply=true")),
+        ("cam_set_properties", ("800 mm/min", "replace expressions")),
+        ("cam_import_tool_library", ("overwrite", "tool bit")),
+        ("cam_post_process", ("overwrite", "Simulate", "split_files=false")),
+        ("cam_simulate", ("collision", "holder", "miss narrow cuts")),
+        ("get_operation_result", ("retain_result", "truncated", "incomplete")),
+    ],
+)
+def test_compact_help_preserves_warnings(name: str, terms: tuple[str, ...]) -> None:
+    """Long docstrings stay local while essential safeguards travel with tools."""
+    text = TOOLS[name].tool_description.lower()
+    for term in terms:
+        assert term.lower() in text

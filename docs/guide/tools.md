@@ -10,7 +10,10 @@ instructions, see [resources and prompts](resources.md).
 The server registers **176 tools by default** and **181 with unsafe tools
 enabled**. A client can query `tools/list` for the exact schema of the
 running installation. Availability also depends on the connected workbench,
-FreeCAD version and session type.
+FreeCAD version and session type. Clients may show a short display title
+beside each tool. Call the exact name in the tables below. For example,
+use `part_loft` for standalone wires or faces and `loft_sketches` for
+an additive feature through sketches in a PartDesign Body.
 
 | Category                                            | Default | Additional | Use                                            |
 | --------------------------------------------------- | ------: | ---------: | ---------------------------------------------- |
@@ -952,6 +955,12 @@ job's stock material (`cam_set_stock(material=...)`, choices in
 `cam_get_capabilities` `stock_materials`), as the tool controller's "Feeds
 and Speeds Wizard" does. `feeds_speeds="resolver"` also allows FreeCAD's
 fallback to the material's generic surface speed. `"none"` turns it off.
+
+Pass explicit units for `horiz_feed` and `vert_feed` in
+`cam_add_tool_controller`. A bare feed value means mm/s. For a value in
+millimetres per minute, include the unit, for example `"800 mm/min"`.
+`cam_inspect_path` returns raw path G-code in FreeCAD internal units
+(mm and mm/s) and a separate `feeds_mm_per_min` summary in mm/min.
 
 `cam_add_operation` also creates Comment, Stop, Copy, Array and SimpleCopy
 (`source_operations=[...]`). `cam_add_dressup` supports Boundary2, Mirror and

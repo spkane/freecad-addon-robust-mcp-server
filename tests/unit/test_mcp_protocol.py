@@ -190,6 +190,12 @@ async def test_stdio_first_tool_call_completes(unsafe: bool) -> None:
 
         assert initialize_result.server_info.name == "freecad-mcp"
         assert initialize_result.server_info.version
+        instructions = initialize_result.instructions
+        assert instructions and len(instructions) < 650
+        assert "PartDesign" in instructions and "doc_name" in instructions
+        assert "stop on denial" in instructions
+        assert "get_operation_status" in instructions
+        assert "execute_python" not in instructions
         assert any(tool.name == "get_freecad_version" for tool in tools_result.tools)
         names = {tool.name for tool in tools_result.tools}
         file_tools = {
