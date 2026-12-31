@@ -3,15 +3,16 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2026-12-31 UTC · [main at 4ebe0e4](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/4ebe0e4cd6fbb811fc4469aaf040c43c9860d21c)**
+**Single working backlog · 2026-12-31 UTC · [main at ef21bab](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/ef21bab02043256249c65e5d49fbc21f73778e65)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)
 and [client review and denial results](../docs/development/bridge-security-design.md#client-approval-verification).
 
-Complete STEP round-trip verification (V2) first. Then work through
+Start with native discovery measurements (V5a). Work through
 [V5a–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
 returning to stale references (M9) and parametric variants (V3).
+For V2, see [STEP round-trip verification](../docs/development/contributing.md#step-round-trip-verification).
 For V6, see the [current catalog task baseline](../docs/development/contributing.md#current-catalog-task-baseline).
 For V1, see the [independent plate geometry fixture](../docs/development/contributing.md#independent-plate-geometry-fixture).
 For S2, see [file approval and listener coverage](../docs/development/bridge-security-design.md#file-approval-coverage).
@@ -49,41 +50,40 @@ proposed implementation order.
 
 | Rank | ID  | Work item                                          | Priority | Usefulness | Complexity | Depends on |
 | ---: | --- | -------------------------------------------------- | -------- | ---------- | ---------- | ---------- |
-| 1    | V2  | STEP round-trip verification                       | P2       | Very high  | M          | —          |
-| 2    | V5a | Measure native tool discovery in real clients      | P2       | Very high  | M          | V2         |
-| 3    | V5b | Unify metadata for registered tools                | P2       | Very high  | M          | V5a        |
-| 4    | V5c | Optimize tool descriptions and server instructions | P2       | Very high  | M          | V5b        |
-| 5    | V5d | Search capabilities available in this session      | P2       | Very high  | M          | V5c        |
-| 6    | V5e | Provide workflow guidance on demand                | P2       | Very high  | M          | V5d        |
-| 7    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
-| 8    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
-| 9    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
-| 10   | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
-| 11   | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
-| 12   | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
-| 13   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
-| 14   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
-| 15   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
-| 16   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
-| 17   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
-| 18   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
-| 19   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
-| 20   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
-| 21   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
-| 22   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
-| 23   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
-| 24   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
-| 25   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
-| 26   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
-| 27   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
-| 28   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
-| 29   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
-| 30   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
-| 31   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
-| 32   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
-| 33   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
-| 34   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
-| 35   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
+| 1    | V5a | Measure native tool discovery in real clients      | P2       | Very high  | M          | —          |
+| 2    | V5b | Unify metadata for registered tools                | P2       | Very high  | M          | V5a        |
+| 3    | V5c | Optimize tool descriptions and server instructions | P2       | Very high  | M          | V5b        |
+| 4    | V5d | Search capabilities available in this session      | P2       | Very high  | M          | V5c        |
+| 5    | V5e | Provide workflow guidance on demand                | P2       | Very high  | M          | V5d        |
+| 6    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
+| 7    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
+| 8    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
+| 9    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
+| 10   | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
+| 11   | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
+| 12   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
+| 13   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
+| 14   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
+| 15   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
+| 16   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
+| 17   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
+| 18   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
+| 19   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
+| 20   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
+| 21   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
+| 22   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
+| 23   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
+| 24   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
+| 25   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
+| 26   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
+| 27   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
+| 28   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
+| 29   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
+| 30   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
+| 31   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
+| 32   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
+| 33   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
+| 34   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
 
 ## Acceptance checklist
 
@@ -94,9 +94,6 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P2 — Verification and workflow coverage
 
-- [ ] **V2 · STEP round trip.** Export V1, reopen the artifact independently
-  and repeat its dimensional checks. Detect a readable but incorrect file.
-  Use isolated scratch space and preserve the active document.
 - [ ] **V5a · Native discovery.** Measure eager and deferred loading in
   real clients, including Codex, Claude Code and a local model harness.
   Record client and model versions, configuration, actual context use,
