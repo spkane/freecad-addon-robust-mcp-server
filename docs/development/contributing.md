@@ -68,7 +68,12 @@ adopt it later. Reuse command and status modules only when loaded.
 
 Each typed handler has one `ToolSpec` in
 [the catalog](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/src/freecad_mcp/tools/catalog.py).
-The handler signature and docstring own the live schema and MCP description.
+The handler signature supplies the live schema. Keep detailed parameter
+and result documentation in the handler docstring. Give each definition
+a distinct display title. Its MCP description uses the resource summary
+unless `call_summary` provides more specific guidance. Include prerequisites,
+units, side effects and failure conditions that affect tool choice.
+`tool_description` adds GUI and review requirements from the definition.
 The definition owns the resource summary, key parameters, guide section,
 purpose, aliases, candidate profiles, GUI needs and review classification.
 Resource categories remain stable for existing clients. The guide groups
@@ -101,9 +106,8 @@ uv run pytest tests/unit/test_documentation_catalog.py
 ### Adding MCP tools
 
 1. Choose the matching domain in `src/freecad_mcp/tools/`. For a new domain
-   wire its registration function into `register_all_tools`. Include types,
-   units, document selection, side effects and failure behavior in the tool
-   description.
+   wire its registration function into `register_all_tools`. Document argument
+   types, units, document selection and failure behavior in its docstring.
 2. Review `tools/_registration.py` and the [tool risk inventory](bridge-security-design.md#mcp-tool-risk-inventory-and-approval-boundaries).
    Classify explicit file targets and preserve optional registration and
    local review for operations that execute supplied code. Review generated
@@ -247,6 +251,78 @@ The report rejects missing or duplicate tasks. For an offline check,
 feed `tests/evaluation/baseline-v1.jsonl` into the report instead. Unit tests
 cover scoring, client refusals and cost accounting. Model inference is opt-in.
 Keep the prompts and scoring fixed for comparisons. Version any changes.
+
+### Compact tool descriptions
+
+V5c separates client discovery text from implementation docstrings.
+`tools/list` carries short descriptions and unique titles. Initialization
+instructions cover document targeting, units, Part versus PartDesign,
+review, timeout recovery and verification. Clients can omit either titles
+or instructions, so individual tools retain critical prerequisites and
+warnings. Full signatures remain available through MCP.
+
+Compared with [1d51d15](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/1d51d15135dc50ca1de2d6b620b23a28684cb03c),
+the 176 default tool descriptions shrank from 131,558 to 13,984 characters.
+With the five optional tools included, the total fell from 137,795 to
+14,998. These counts exclude titles, schemas and server instructions.
+Both registrations retained identical names, order, schemas and annotations.
+
+On 2026-12-31, local Qwen used **45.3% fewer prompt tokens** across
+18 first-call prompts. Correct choices fell from **17/18 to 16/18**.
+
+| Prompt set          | Prior hits | Compact hits | Prior tokens | Compact tokens |
+| ------------------- | ---------: | -----------: | -----------: | -------------: |
+| Original 12         | 11         | 10           | 679,035      | 371,355        |
+| Six more prompts    | 6          | 6            | 339,572      | 185,732        |
+| Total               | 17         | 16           | 1,018,607    | 557,087        |
+
+The first eight prompts pair standalone Part operations with PartDesign
+Body features for extrusion, revolution, loft and sweep. The original
+catalog scored 8/8 on these and compact scored 7/8. Qwen proposed
+`list_documents` before Pad and, on a separate Pocket case, `list_objects`.
+Both count as misses even if a later call could succeed. Compact corrected
+the prior STEP miss, where Qwen proposed creating another Body.
+
+The first compact draft also scored 10/12 (370,551 prompt tokens,
+`selection-initial-v1.jsonl`). Changing instructions alone did not resolve
+the two misses. We added explicit workbench, active-document and Body
+resolution details. The six additional prompts use different names and
+wording. They were added during development and also run on intermediate
+drafts, so treat them as diagnostics. The final comparison counts each
+prompt once per version. One model and one run per case cannot establish
+general accuracy. The full eager request still averages 30,949 tokens,
+above the 10,000-token V5h target.
+
+#### Repeating the selection probe
+
+Run the local Ollama model from the [V6 baseline](#current-catalog-task-baseline).
+Use the default catalog with unsafe tools disabled. The probe accesses
+the in-process server's registrations without starting FreeCAD. No
+proposal is executed. From the repository root, run the same probe
+against the old and new source trees.
+
+```bash
+base=$(mktemp -d)
+git archive 1d51d15135dc50ca1de2d6b620b23a28684cb03c src | tar -x -C "$base"
+PYTHONPATH="$base/src" uv run python -m tests.evaluation.selection > baseline.jsonl
+uv run python -m tests.evaluation.selection > compact.jsonl
+```
+
+Repeat both commands with `--holdout` after `tests.evaluation.selection`
+and separate output files for the six additional cases. Compare `selected`
+with `expected` per line. Sum `prompt` across all lines including misses.
+`generated` records output tokens separately.
+
+Each case starts a fresh conversation in the same order, using Qwen
+3.8 27B MLX (`5642e97495e1`) on Ollama 0.40.26 and the V6 options.
+The model receives the task, server instructions when present, and all
+function names, descriptions and input schemas. This Ollama projection
+omits MCP titles and output schemas. The comparison measures descriptions
+and instructions together. A hit requires exactly one proposed call to
+the expected tool. Missing, unknown or multiple proposals fail.
+See the [versioned probes and traces](https://github.com/spkane/freecad-addon-robust-mcp-server/tree/main/tests/evaluation).
+This measures selection only. It does not grade arguments, execution,
+geometry, final replies or V6 completion.
 
 ### Native tool discovery
 

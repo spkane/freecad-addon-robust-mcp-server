@@ -25,7 +25,9 @@ def _register_tools(
     mcp = MagicMock()
     registered_tools: dict[str, Callable[..., Awaitable[dict[str, Any]]]] = {}
 
-    def tool_decorator() -> Callable[
+    def tool_decorator(
+        **_kwargs: object,
+    ) -> Callable[
         [Callable[..., Awaitable[dict[str, Any]]]],
         Callable[..., Awaitable[dict[str, Any]]],
     ]:

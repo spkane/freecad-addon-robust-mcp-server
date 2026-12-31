@@ -16,7 +16,7 @@ class TestObjectTools:
         mcp = MagicMock()
         mcp._registered_tools = {}
 
-        def tool_decorator():
+        def tool_decorator(**_kwargs: object):
             def wrapper(func):
                 mcp._registered_tools[func.__name__] = func
                 return func

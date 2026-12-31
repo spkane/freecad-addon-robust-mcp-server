@@ -23,9 +23,9 @@ def _register_inspect_tool(
     mcp = MagicMock()
     registered: dict[str, Callable[..., Awaitable[Any]]] = {}
 
-    def tool() -> Callable[
-        [Callable[..., Awaitable[Any]]], Callable[..., Awaitable[Any]]
-    ]:
+    def tool(
+        **_kwargs: object,
+    ) -> Callable[[Callable[..., Awaitable[Any]]], Callable[..., Awaitable[Any]]]:
         def wrapper(
             func: Callable[..., Awaitable[Any]],
         ) -> Callable[..., Awaitable[Any]]:

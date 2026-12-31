@@ -1645,7 +1645,8 @@ optional tools. Check GUI support and review requirements before use.
 **What to update in each file:**
 
 1. **Shared metadata** (`src/freecad_mcp/tools/catalog.py`):
-   - Update the tool definition, including registration and review requirements.
+   - Update the tool definition, including its unique title, registration and review requirements.
+   - Keep selection guidance and warnings in the summary or `call_summary`, and full details in the handler docstring.
    - Use the matching registration decorator on the typed handler.
    - Check workflow references in `src/freecad_mcp/resources/freecad.py`.
 
