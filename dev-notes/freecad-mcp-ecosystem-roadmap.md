@@ -11,7 +11,8 @@ and [client review and denial results](../docs/development/bridge-security-desig
 
 Start with descriptions and titles (V5c). Work through
 [V5c–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
-returning to stale references (M9) and parametric variants (V3).
+starting [CAD previews in chat](mcp-apps-cad-previews.md) (V8). Then return
+to stale references (M9) and parametric variants (V3).
 For V5b, see [shared tool metadata](../docs/development/contributing.md#shared-tool-metadata).
 For V5a, see [native tool discovery](../docs/development/contributing.md#native-tool-discovery).
 For V2, see [STEP round-trip verification](../docs/development/contributing.md#step-round-trip-verification).
@@ -58,32 +59,33 @@ proposed implementation order.
 | 4    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | V5e        |
 | 5    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
 | 6    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
-| 7    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
-| 8    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
-| 9    | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
-| 10   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
-| 11   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
-| 12   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
-| 13   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
-| 14   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
-| 15   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
-| 16   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
-| 17   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
-| 18   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
-| 19   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
-| 20   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
-| 21   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
-| 22   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
-| 23   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
-| 24   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
-| 25   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
-| 26   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
-| 27   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
-| 28   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
-| 29   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
-| 30   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
-| 31   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
-| 32   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
+| 7    | V8  | Show completed CAD changes in chat with MCP Apps   | P2       | Very high  | L          | V5h        |
+| 8    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
+| 9    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
+| 10   | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
+| 11   | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
+| 12   | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
+| 13   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
+| 14   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
+| 15   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
+| 16   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
+| 17   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
+| 18   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
+| 19   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
+| 20   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
+| 21   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
+| 22   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
+| 23   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
+| 24   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
+| 25   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
+| 26   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
+| 27   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
+| 28   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
+| 29   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
+| 30   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
+| 31   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
+| 32   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
+| 33   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
 
 ## Acceptance checklist
 
@@ -125,6 +127,12 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
   results against the [V5 targets](#v5-discovery-targets) by client and
   bridge. Publish recommended configurations and limitations. Decide
   whether evidence justifies changing defaults. Keep full mode available.
+- [ ] **V8 · CAD previews.** Follow the [preview proposal](mcp-apps-cad-previews.md).
+  After a verified edit, show a GUI image and demonstrate a read-only,
+  rotatable snapshot of one solid in a compatible host. Verify image and
+  text fallbacks, camera restoration, bounded geometry transfer outside
+  model context and session isolation. Record client and headless results.
+  Defer actions on live selections until M9.
 - [ ] **M9 · Revisions.** Extend [document reservations](../tests/integration/test_document_reservation_socket.py)
   to investigate changes within the same open document. Check undo, redo,
   recompute and topology changes. Return bounded changed-object summaries
