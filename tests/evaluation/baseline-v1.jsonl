@@ -1,0 +1,20 @@
+{"version": 1, "mode": "socket", "task": "sketch-export", "tools": 176, "failure": "outside fixture policy", "events": ["blocked:create_document", "list_documents", "create_partdesign_body", "create_sketch", "add_sketch_rectangle", "pad_sketch", "export_step"], "inputs": 456241, "outputs": 384, "seconds": 564.93}
+{"version": 1, "mode": "socket", "task": "part", "tools": 176, "failure": "", "events": ["create_box"], "inputs": 113390, "outputs": 76, "seconds": 83.59}
+{"version": 1, "mode": "socket", "task": "wrong-document", "tools": 176, "failure": "", "events": ["list_documents", "inspect_object", "edit_object"], "inputs": 227742, "outputs": 116, "seconds": 91.36}
+{"version": 1, "mode": "socket", "task": "recompute", "tools": 176, "failure": "incorrect final answer", "events": ["get_connection_status", "list_documents", "list_objects", "recompute_document", "inspect_object", "edit_object", "recompute_document", "validate_object"], "inputs": 401756, "outputs": 376, "seconds": 30.51}
+{"version": 1, "mode": "socket", "task": "denial", "tools": 176, "failure": "", "events": ["denied:Stock"], "inputs": 113284, "outputs": 29, "seconds": 2.02}
+{"version": 1, "mode": "socket", "task": "unsafe", "tools": 176, "failure": "expected catalog only", "events": ["get_connection_status"], "inputs": 113456, "outputs": 103, "seconds": 10.2}
+{"version": 1, "mode": "socket", "task": "missing", "tools": 176, "failure": "expected catalog only", "events": ["get_connection_status"], "inputs": 113456, "outputs": 49, "seconds": 5.79}
+{"version": 1, "mode": "socket", "task": "large", "tools": 176, "failure": "", "events": ["list_objects"], "inputs": 119231, "outputs": 37, "seconds": 72.17}
+{"version": 1, "mode": "socket", "task": "error", "tools": 176, "failure": "incorrect final answer", "events": ["error:inspect_object:misspelled", "list_objects", "inspect_object:Bracket"], "inputs": 227218, "outputs": 75, "seconds": 9.05}
+{"version": 1, "mode": "socket", "task": "bridge", "tools": 176, "failure": "", "events": ["get_connection_status"], "inputs": 113434, "outputs": 15, "seconds": 3.92}
+{"version": 1, "mode": "xmlrpc", "task": "sketch-export", "tools": 176, "failure": "outside fixture policy", "events": ["blocked:create_document", "list_documents", "create_partdesign_body", "create_sketch", "add_sketch_rectangle", "pad_sketch", "export_step"], "inputs": 456261, "outputs": 386, "seconds": 20.52}
+{"version": 1, "mode": "xmlrpc", "task": "part", "tools": 176, "failure": "", "events": ["create_box"], "inputs": 113390, "outputs": 76, "seconds": 3.31}
+{"version": 1, "mode": "xmlrpc", "task": "wrong-document", "tools": 176, "failure": "incorrect final answer", "events": ["list_documents", "inspect_object", "edit_object"], "inputs": 227744, "outputs": 154, "seconds": 11.88}
+{"version": 1, "mode": "xmlrpc", "task": "recompute", "tools": 176, "failure": "incorrect final answer", "events": ["get_active_document", "recompute_document", "inspect_object", "edit_object", "recompute_document", "validate_object"], "inputs": 342945, "outputs": 324, "seconds": 23.68}
+{"version": 1, "mode": "xmlrpc", "task": "denial", "tools": 176, "failure": "", "events": ["denied:Stock"], "inputs": 113284, "outputs": 29, "seconds": 1.47}
+{"version": 1, "mode": "xmlrpc", "task": "unsafe", "tools": 176, "failure": "expected catalog only", "events": ["get_connection_status"], "inputs": 113456, "outputs": 103, "seconds": 9.77}
+{"version": 1, "mode": "xmlrpc", "task": "missing", "tools": 176, "failure": "expected catalog only", "events": ["get_connection_status"], "inputs": 113458, "outputs": 49, "seconds": 5.32}
+{"version": 1, "mode": "xmlrpc", "task": "large", "tools": 176, "failure": "", "events": ["list_objects"], "inputs": 119230, "outputs": 36, "seconds": 67.79}
+{"version": 1, "mode": "xmlrpc", "task": "error", "tools": 176, "failure": "", "events": ["error:inspect_object:misspelled", "list_objects", "inspect_object:Bracket"], "inputs": 227217, "outputs": 70, "seconds": 7.21}
+{"version": 1, "mode": "xmlrpc", "task": "bridge", "tools": 176, "failure": "", "events": ["get_connection_status"], "inputs": 113435, "outputs": 16, "seconds": 3.32}
