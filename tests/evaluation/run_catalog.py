@@ -113,6 +113,15 @@ def matches(s,x,y,z):
     ref = Part.makeBox(x,y,z)
     return (not s.isNull() and s.isValid() and len(s.Solids)==1 and
             s.cut(ref).Volume < 1e-6 and ref.cut(s).Volume < 1e-6)
+def upward_pad(pad):
+    if not pad.Profile or pad.Reversed or abs(pad.Length.Value - 4) > 1e-6:
+        return False
+    sketch = pad.Profile[0]
+    if not sketch or sketch.TypeId != "Sketcher::SketchObject":
+        return False
+    pose = sketch.getGlobalPlacement()
+    normal = pose.Rotation.multVec(FreeCAD.Vector(0,0,1))
+    return abs(pose.Base.z) < 1e-6 and abs(normal.z - 1) < 1e-6
 def exported():
     return os.path.isfile(path) and matches(Part.read(path),20,10,4)
 """

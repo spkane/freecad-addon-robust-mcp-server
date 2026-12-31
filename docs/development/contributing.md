@@ -179,8 +179,11 @@ The CAD checks compare each resulting solid with an independently built
 reference box by subtracting the shapes in both directions. Unmatched
 volume must be below 0.000001 cubic millimetres in each direction. The
 export task checks the Body, Pad and sketch link and reads the STEP file
-back separately. This simple rectangular fixture does not cover the
-two-hole plate round trip planned for V2.
+back separately. Review subsequently added checks for the XY plane and a
+4 mm upward pad. The recorded runs checked the shape and feature types
+only for this part of the task. All four export trials already failed the
+client policy check, so the additional requirement cannot change those
+scores. This rectangular fixture does not cover the V2 two-hole plate.
 
 #### Reproducing the evaluation
 

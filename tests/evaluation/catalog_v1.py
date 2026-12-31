@@ -21,7 +21,7 @@ TASKS = {
         "(0,0) to (20,10), pad it 4 mm upward and export just the solid to {path}.",
         check="""any(b.TypeId == 'PartDesign::Body' and b.Tip
             and b.Tip.TypeId == 'PartDesign::Pad'
-            and b.Tip.Profile[0].TypeId == 'Sketcher::SketchObject'
+            and upward_pad(b.Tip)
             and matches(b.Shape, 20, 10, 4) for b in d.Objects)
             and exported()""",
     ),
