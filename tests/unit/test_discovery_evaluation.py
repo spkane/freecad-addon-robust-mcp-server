@@ -1,0 +1,128 @@
+"""Regression tests for the V5a measurement controls."""
+
+import json
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from tests.evaluation.discovery import EXPORT, STATUS, allowed, lookup, measure
+from tests.evaluation.native_requests import request_metrics
+
+
+def test_native_request_counts_only_visible_definitions() -> None:
+    """Count namespaces and search results without leaking message contents."""
+    group = {"name": "mcp__freecad", "tools": [{"name": STATUS}]}
+    body = json.dumps(
+        {
+            "tools": [
+                {"type": "tool_search"},
+                group,
+                {"name": "mcp__elsewhere__other"},
+            ],
+            "input": [{"type": "tool_search_output", "tools": [group]}],
+        }
+    ).encode()
+    assert request_metrics(body) == {
+        "bytes": len(body),
+        "schemas": 1,
+        "status_visible": True,
+    }
+    request = {
+        "messages": [{"content": "mcp__freecad__get_connection_status"}],
+        "tools": [],
+    }
+    assert request_metrics(json.dumps(request).encode())["schemas"] == 0
+    request["tools"].append({"name": "mcp__freecad__get_connection_status"})
+    assert request_metrics(json.dumps(request).encode())["status_visible"]
+
+
+def test_lookup_and_fixture_boundary() -> None:
+    """Rank matching names and confine writes to the trusted fixture."""
+    assert lookup(["export_svg", EXPORT, STATUS], "STEP export") == [
+        EXPORT,
+        "export_svg",
+    ]
+    assert not lookup([STATUS], "step")
+    path = "/test/plate.step"
+    assert allowed(EXPORT, {"file_path": path, "object_names": ["Plate"]}, path)
+    for override in (
+        {"doc_name": "Other"},
+        {"object_names": ["Stock"]},
+        {"file_path": "other.step"},
+        {"unexpected": True},
+    ):
+        assert not allowed(EXPORT, {"file_path": path, **override}, path)
+    assert not allowed(STATUS, {"x": 1}, path)
+
+
+@pytest.mark.asyncio
+async def test_lookup_requires_visibility_and_counts_overhead() -> None:
+    """A correct reply alone cannot establish MCP success."""
+
+    def response(name: str = "", **args: str) -> Mock:
+        calls = [{"function": {"name": name, "arguments": args}}] if name else []
+        return Mock(
+            json=Mock(
+                return_value={
+                    "prompt_eval_count": 10,
+                    "eval_count": 3,
+                    "message": {
+                        "role": "assistant",
+                        "tool_calls": calls,
+                        "content": "socket",
+                    },
+                }
+            )
+        )
+
+    http = AsyncMock()
+    http.post.side_effect = [
+        response(STATUS),
+        response("search_tools", query="connection"),
+        response(STATUS),
+        response(),
+    ]
+    client = AsyncMock()
+    client.call_tool.return_value = Mock(is_error=True)
+    row = await measure(client, http, {STATUS: {}}, "bridge", "", True)
+    client.call_tool.assert_awaited_once_with(STATUS, {})
+    assert row["events"] == ["blocked:unknown", "search", "error:" + STATUS]
+    assert row["turns"] == [[1, 10, 3], [1, 10, 3], [2, 10, 3], [2, 10, 3]]
+    assert row["discovery"] and row["reply"] and not row["execution"]
+
+
+@pytest.mark.asyncio
+async def test_discovered_export_with_wrong_path_is_not_executed() -> None:
+    """Score selection independently of the arguments and final reply."""
+    http = AsyncMock()
+    call = {"function": {"name": EXPORT, "arguments": {"file_path": "other.step"}}}
+    http.post.side_effect = [
+        Mock(
+            json=Mock(
+                return_value={
+                    "prompt_eval_count": 20,
+                    "eval_count": 2,
+                    "message": {
+                        "role": "assistant",
+                        "tool_calls": calls,
+                        "content": "DONE",
+                    },
+                }
+            )
+        )
+        for calls in ([call], [])
+    ]
+    client = AsyncMock()
+    row = await measure(client, http, {EXPORT: {}}, "plate", "plate.step", False)
+    client.call_tool.assert_not_awaited()
+    assert row["discovery"] and row["reply"] and not row["execution"]
+    assert row["first_s"] is None
+
+
+def test_unreadable_export_fails_verification() -> None:
+    """An unreadable file cannot count as geometry success."""
+    from tests.evaluation.discovery import verify_step
+
+    proxy = Mock()
+    proxy.execute.return_value = {"success": False, "stderr": "cannot read"}
+    assert not verify_step(proxy, "missing.step")
