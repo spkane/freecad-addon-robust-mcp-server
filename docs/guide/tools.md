@@ -9,7 +9,8 @@ instructions, see [resources and prompts](resources.md).
 
 The server registers **176 tools by default** and **181 with unsafe tools
 enabled**. A client can query `tools/list` for the exact schema of the
-running installation. Availability also depends on the connected workbench,
+running installation. For keyword search and one schema at a time, see
+[session discovery](resources.md#session-discovery). Availability also depends on the connected workbench,
 FreeCAD version and session type. Clients may show a short display title
 beside each tool. Call the exact name in the tables below. For example,
 use `part_loft` for standalone wires or faces and `loft_sketches` for

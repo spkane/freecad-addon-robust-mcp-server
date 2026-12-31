@@ -228,6 +228,7 @@ mcp = MCPServer(
     name="freecad-mcp",
     title="FreeCAD Robust MCP Server",
     instructions=(
+        "Read freecad://discovery for session tool search and individual schemas. "
         "Use supplied internal names directly when unambiguous. Look up missing "
         "targets before edits. Pass doc_name if several documents are open. "
         "Lengths in mm, angles in degrees unless specified. Use Part for "
