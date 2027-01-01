@@ -2,7 +2,9 @@
 # Keep the runner's setup-python libraries out of the embedded interpreter.
 # Even matching Python patch releases can differ in exported native symbols.
 set -eu
-export APPDIR="$HOME/freecad-appimage/squashfs-root"
+# Integration tests replace HOME with a disposable profile.
+APPDIR=$(cd -- "$(dirname -- "$0")/../squashfs-root" && pwd)
+export APPDIR
 export APPIMAGE_EXTRACT_AND_RUN=1
 export LD_LIBRARY_PATH="$APPDIR/usr/lib"
 unset PYTHONHOME PYTHONPATH

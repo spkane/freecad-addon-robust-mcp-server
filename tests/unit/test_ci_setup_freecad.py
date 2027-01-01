@@ -339,11 +339,12 @@ printf '%s\\n' "$@"
 """,
     )
     launcher = PROJECT_ROOT / ".github/actions/setup-freecad/launcher.sh"
-    command = tmp_path / binary
+    command = root.parent / "bin" / binary
+    command.parent.mkdir()
     _write_command(command, launcher.read_text())
     env = dict(
         os.environ,
-        HOME=str(tmp_path),
+        HOME=str(tmp_path / "other home"),
         PYTHONHOME="/runner",
         PYTHONPATH="/runner/python",
         LD_LIBRARY_PATH="/runner/lib",

@@ -130,11 +130,11 @@ runs:
         ./FreeCAD.AppImage --appimage-extract > /dev/null
         test -d squashfs-root/usr/bin
 
-        mkdir -p "$RUNNER_TEMP/freecad-bin"
+        mkdir -p "$HOME/freecad-appimage/bin"
         for binary in freecad freecadcmd; do
-            install -m 755 "$GITHUB_ACTION_PATH/launcher.sh" "$RUNNER_TEMP/freecad-bin/$binary"
+            install -m 755 "$GITHUB_ACTION_PATH/launcher.sh" "$HOME/freecad-appimage/bin/$binary"
         done
-        echo "$RUNNER_TEMP/freecad-bin" >> "$GITHUB_PATH"
+        echo "$HOME/freecad-appimage/bin" >> "$GITHUB_PATH"
 
     - name: Verify FreeCAD installation
       shell: bash
