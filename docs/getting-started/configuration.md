@@ -238,6 +238,14 @@ and restarting the server.
 
 ## Tool profiles
 
+For mixed work, keep the full catalog. Clients with native tool search can
+defer schemas while preserving access to every registered tool. Confirm
+that your model actually uses deferral. Extra searches can increase total
+input even when the first request is smaller. For resource-aware clients,
+load [workflow guidance](../guide/resources.md#workflow-guidance) on demand.
+A resource read alone does not remove schemas from an eager client's prompt.
+See the [discovery comparison](../development/contributing.md#discovery-comparison-and-defaults).
+
 Leave `FREECAD_TOOL_PROFILES` unset for the full catalog (176 tools by
 default, 181 with unsafe tools enabled). To reduce the number of schemas
 sent to a client, set the variable in the MCP server environment and restart.

@@ -1,6 +1,6 @@
 # CAD previews in chat with MCP Apps
 
-**Proposal · [Roadmap V8](freecad-mcp-ecosystem-roadmap.md#ranked-backlog) · Start after V5h**
+**Proposal · [Roadmap V8](freecad-mcp-ecosystem-roadmap.md#ranked-backlog)**
 
 After an agent changes a model, the user should be able to inspect the
 result in the conversation. Start with a native FreeCAD screenshot. In a
@@ -35,7 +35,7 @@ below need separate prioritization. All proposed tool names are provisional.
 
 ## When to present a result
 
-Use the workflow guidance and discovery defaults selected by V5h. Offer
+Use the workflow guidance and [discovery defaults](../docs/development/contributing.md#discovery-comparison-and-defaults). Offer
 one preview at the end of a modeling task or on explicit request. Avoid
 capturing every intermediate operation or expanding every tool response.
 
