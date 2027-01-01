@@ -429,6 +429,16 @@ async def test_stdio_profiles() -> None:
                     init = await session.initialize()
                     tools = await session.list_tools()
                     summary = await session.read_resource("freecad://discovery")
+                    uris = {
+                        str(r.uri) for r in (await session.list_resources()).resources
+                    }
+                    for prompt_name in ("freecad_startup", "freecad_guidance"):
+                        prompt = await session.get_prompt(prompt_name)
+                        guidance = getattr(prompt.messages[0].content, "text", "")
+                        for uri in ("freecad://status", "freecad://active-document"):
+                            assert uri in uris and uri in guidance
+                        assert "get_connection_status()" not in guidance
+                        assert "tools/list" in guidance
                     denied = await session.call_tool("execute_python", {})
     assert "get_operation_status" not in (init.instructions or "")
     assert {tool.name for tool in tools.tools} == {

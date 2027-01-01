@@ -433,7 +433,7 @@ sketch.MapMode = 'FlatFace'""",
             },
             "gui_vs_headless": {
                 "description": "Understanding GUI mode limitations",
-                "check_gui": "Use get_connection_status() and check 'gui_available' field",
+                "check_gui": "Read freecad://status and check 'gui_available' field",
                 "gui_only_features": [
                     "get_screenshot() - capturing views",
                     "set_object_visibility() - show/hide objects",
