@@ -245,12 +245,19 @@ class TestTestingRuntime:
                 test -d "$FREECAD_USER_TEMP"
                 test -f "$FREECAD_USER_DATA/Mod/RobustMCPBridge/package.xml"
                 echo "$FREECAD_USER_DATA" > "$TMPDIR/installed-profile"
+                # GUI shutdown tests run in a child process after early cleanup.
+                if [[ "$EARLY_CLEANUP" == 1 ]]; then
+                    cleanup
+                    test -z "${FREECAD_USER_HOME-}${FREECAD_USER_DATA-}${FREECAD_USER_TEMP-}"
+                    test ! -e "$(cat "$TMPDIR/installed-profile")"
+                fi
                 exit 42
             """,
             ],
             cwd=just.project_root,
             env={
                 **os.environ,
+                "EARLY_CLEANUP": "1" if command.endswith("gui-release") else "0",
                 "TMPDIR": str(tmp_path),
                 "HOME": str(tmp_path),
                 "XDG_DATA_HOME": str(tmp_path),

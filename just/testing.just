@@ -419,6 +419,7 @@ integration-headless-release:
             stop_owned_freecad "$FREECAD_PID"
         fi
         if [[ -n "$RELEASE_PROFILE" ]]; then
+            unset FREECAD_USER_HOME FREECAD_USER_DATA FREECAD_USER_TEMP
             rm -rf -- "$RELEASE_PROFILE"
             RELEASE_PROFILE=""
         fi
@@ -513,6 +514,7 @@ integration-gui-release:
             stop_owned_freecad "$FREECAD_PID"
         fi
         if [[ -n "$RELEASE_PROFILE" ]]; then
+            unset FREECAD_USER_HOME FREECAD_USER_DATA FREECAD_USER_TEMP
             rm -rf -- "$RELEASE_PROFILE"
             RELEASE_PROFILE=""
         fi

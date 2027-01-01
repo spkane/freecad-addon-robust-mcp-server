@@ -26,8 +26,10 @@ if upgrading only one component.
 ### 1. Install the MCP server
 
 Create a dedicated Python environment and copy the executable path printed
-by the last command. Check that your interpreter is at least 3.13.18 before
-creating the environment. For an older virtual environment, create a new one
+by the last command. Run the version check first and confirm it reports
+**3.13.18 or newer**. If you use a newer Python, substitute its selector in
+both commands. For example, use `python3.14` on macOS or Linux and `py -3.14`
+on Windows. For an older virtual environment, create a new one
 with the newer interpreter and update the executable path in your MCP client.
 FreeCAD continues to use its own bundled Python.
 Keep the environment separate from the private pairing directory.
@@ -35,6 +37,7 @@ Keep the environment separate from the private pairing directory.
 On macOS or Linux, run these commands in a terminal.
 
 ```bash
+python3.13 --version
 python3.13 -m venv "$HOME/.venvs/freecad-robust-mcp"
 "$HOME/.venvs/freecad-robust-mcp/bin/python" -m pip install --upgrade freecad-robust-mcp
 echo "$HOME/.venvs/freecad-robust-mcp/bin/freecad-mcp"
@@ -43,6 +46,7 @@ echo "$HOME/.venvs/freecad-robust-mcp/bin/freecad-mcp"
 On Windows, use PowerShell.
 
 ```powershell
+py -3.13 --version
 py -3.13 -m venv "$HOME\.venvs\freecad-robust-mcp"
 & "$HOME\.venvs\freecad-robust-mcp\Scripts\python.exe" -m pip install --upgrade freecad-robust-mcp
 Join-Path $HOME '.venvs\freecad-robust-mcp\Scripts\freecad-mcp.exe'
