@@ -244,7 +244,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
 # Cleanup fixtures for release tests
 @pytest.fixture
-def git_tag_cleanup() -> Generator[list[str], None, None]:
+def git_tag_cleanup() -> Generator[list[str]]:
     """Fixture that tracks and cleans up git tags created during tests.
 
     Usage:
@@ -299,7 +299,7 @@ SAFE_DOCKER_IMAGE_PATTERNS = (
 
 
 @pytest.fixture
-def docker_image_cleanup() -> Generator[list[str], None, None]:
+def docker_image_cleanup() -> Generator[list[str]]:
     """Fixture that tracks and cleans up Docker images created during tests."""
     images_to_cleanup: list[str] = []
     yield images_to_cleanup

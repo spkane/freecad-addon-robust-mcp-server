@@ -215,6 +215,58 @@ class TestTestingRuntime:
         )
 
     @pytest.mark.just_runtime
+    @pytest.mark.parametrize(
+        "command",
+        ["testing::integration-headless-release", "testing::integration-gui-release"],
+    )
+    def test_release_uses_temporary_profile(
+        self, just: JustRunner, tmp_path: Path, command: str
+    ) -> None:
+        """Exercise the install and exit trap without opening ports or starting FreeCAD."""
+        rendered = just.dry_run(command)
+        assert rendered.success
+        script = rendered.output
+        assert '--user-cfg "$RELEASE_PROFILE/user.cfg"' in script
+        assert '--system-cfg "$RELEASE_PROFILE/system.cfg"' in script
+        # Keep the actual exit trap and installation. Skip local pairing and
+        # simulate a startup failure immediately after the workbench is ready.
+        setup = script[: script.index("if is_port_in_use")]
+        install = script[
+            script.index("RELEASE_PROFILE=$(mktemp") : script.index("FREECAD_CMD=$(")
+        ]
+        result = subprocess.run(  # noqa: S603 - checked release recipe
+            [
+                "/bin/bash",
+                "-c",
+                setup
+                + install
+                + """
+                test "$FREECAD_USER_HOME" = "$FREECAD_USER_DATA"
+                test -d "$FREECAD_USER_TEMP"
+                test -f "$FREECAD_USER_DATA/Mod/RobustMCPBridge/package.xml"
+                echo "$FREECAD_USER_DATA" > "$TMPDIR/installed-profile"
+                exit 42
+            """,
+            ],
+            cwd=just.project_root,
+            env={
+                **os.environ,
+                "TMPDIR": str(tmp_path),
+                "HOME": str(tmp_path),
+                "XDG_DATA_HOME": str(tmp_path),
+                "APPDATA": str(tmp_path),
+            },
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=120,
+        )
+        assert result.returncode == 42, result.stdout + result.stderr
+        profile = Path((tmp_path / "installed-profile").read_text().strip())
+        assert profile.parent == tmp_path
+        assert not profile.exists()
+
+    @pytest.mark.just_runtime
     @pytest.mark.parametrize("cwd", [".", "just"])
     def test_readiness_probe_reports_failure_only_in_verbose_mode(
         self, cwd: str
@@ -255,11 +307,29 @@ class TestTestingRuntime:
                 assert not result.stdout and not result.stderr
 
     @pytest.mark.just_runtime
-    def test_kill_bridge_runs(self, just: JustRunner) -> None:
-        """Kill-bridge command should run (even if nothing to kill)."""
-        result = just.run("testing::kill-bridge", timeout=30)
-        # Should succeed even if no processes to kill
-        assert result.success, f"Kill-bridge failed: {result.stderr}"
+    def test_kill_bridge_targets_default_ports(self, just: JustRunner) -> None:
+        """Record intended port operations without terminating local listeners."""
+        recipe = just.dry_run("testing::kill-bridge")
+        assert recipe.success
+        assert "force_kill_bridge_ports" in recipe.output
+        helper = just.project_root / "scripts/bridge-helpers.sh"
+        result = subprocess.run(  # noqa: S603 - use a recording function
+            [
+                "/bin/bash",
+                "-c",
+                """
+                . "$1"
+                kill_port() { echo "$@"; }
+                force_kill_bridge_ports
+            """,
+                "bash",
+                str(helper),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        assert result.stdout.splitlines() == ["9875 -9", "9876 -9"]
 
     @pytest.mark.just_runtime
     def test_unit_command_recognizes_pytest(self, just: JustRunner) -> None:

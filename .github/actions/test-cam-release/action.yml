@@ -14,6 +14,8 @@ runs:
       uses: ./.github/actions/setup-freecad
     - name: Install uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        enable-cache: false
     - name: Install test dependencies and candidate wheel
       shell: bash
       env:
@@ -27,7 +29,7 @@ runs:
           echo "Expected exactly one candidate wheel" >&2
           exit 1
         fi
-        uv venv --python 3.11 "$RUNNER_TEMP/cam-candidate-venv"
+        uv venv --python "$(cat .python-version)" "$RUNNER_TEMP/cam-candidate-venv"
         uv pip install --python "$RUNNER_TEMP/cam-candidate-venv/bin/python" "${wheels[0]}"
         "$RUNNER_TEMP/cam-candidate-venv/bin/python" -c 'import freecad_mcp, pathlib; p = pathlib.Path(freecad_mcp.__file__).resolve(); assert not p.is_relative_to(pathlib.Path.cwd().resolve()), p; print("Candidate wheel:", p)'
     - name: Test installed candidates and interface mismatches

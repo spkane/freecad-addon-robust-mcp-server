@@ -55,6 +55,17 @@ require_bridge_pairing() {
     fi
 }
 
+# Keep release-test workbench files separate from the user's FreeCAD profile.
+# Leave HOME unchanged so the existing bridge pairing remains available.
+prepare_release_profile() {
+    local profile=${1:?missing temporary release profile}
+    export FREECAD_USER_HOME="$profile"
+    export FREECAD_USER_DATA="$profile"
+    export FREECAD_USER_TEMP="$profile/temp"
+    mkdir -p "$FREECAD_USER_TEMP"
+    just install::mcp-bridge-workbench "$profile/Mod"
+}
+
 # Locate an executable that can be run directly and tracked by PID.
 find_freecad_executable() {
     local mode=$1 candidate

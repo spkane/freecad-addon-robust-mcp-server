@@ -153,12 +153,18 @@ to the tested wheel or ZIP. An unresolved draft or missing receipt can block
 the next publication. Keep inventory and support policy unchanged during
 publication. Repeated checks cannot lock the branch against concurrent merges.
 
+Both workflows use the GitHub CLI to stage the tested assets, release notes
+and CAM marker together on a draft. After the publication checks pass,
+`gh release edit` publishes that draft without uploading the assets again.
+Release builds avoid shared dependency and image caches. FreeCAD setup
+verifies the downloaded AppImage before making it executable and extracting it.
+
 ### Publication order
 
 - **[Server workflow](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/.github/workflows/mcp-server-release.yaml).**
   CI builds the wheel and source distribution once. It checks the normalized
   Python version and tests wheel installation on Ubuntu, macOS and Windows
-  with Python 3.11–3.13. After the CAM gate it builds a Linux amd64/arm64
+  with Python 3.13.18. After the CAM gate it builds a Linux amd64/arm64
   image and tests the candidate digest against real FreeCAD on the native
   runner. Only that architecture receives this smoke test. After staging the
   draft, CI promotes the digest to `spkane/freecad-robust-mcp` under the version

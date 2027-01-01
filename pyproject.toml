@@ -9,7 +9,7 @@ description = "Robust MCP Server for FreeCAD integration with Claude Code and ot
 readme = "README.md"
 license = "Apache-2.0 AND MIT"
 license-files = ["LICENSE-CODE", "LICENSE-MIT", "NOTICE"]
-requires-python = ">=3.11"
+requires-python = ">=3.13.18"
 authors = [
     { name = "Sean P. Kane", email = "spkane@gmail.com" }
 ]
@@ -43,8 +43,6 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Operating System :: Microsoft :: Windows",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
-    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Scientific/Engineering",
@@ -126,7 +124,7 @@ version-file = "src/freecad_mcp/_version.py"
 packages = ["src/freecad_mcp"]
 
 [tool.ruff]
-target-version = "py311"
+target-version = "py313"
 line-length = 88
 src = ["src", "tests", "macros"]
 extend-include = ["*.FCMacro"]
@@ -210,7 +208,7 @@ convention = "google"
 ]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.13"
 # Strict mode remains incremental while bridge and registration types are refined
 warn_return_any = false
 warn_unused_configs = true

@@ -25,7 +25,7 @@ just setup
 git switch -c feature/my-change
 ```
 
-The checkout pins Python 3.11 and development tools. `just setup` syncs all
+The checkout pins Python 3.13.18 and development tools. `just setup` syncs all
 extras into the uv environment and installs pre-commit and commit message
 hooks. Prefer `just` recipes. Run Python tools with `uv run`.
 
@@ -35,6 +35,11 @@ server defaults to socket. Use a paired GUI socket bridge for local review
 tests. Embedded mode requires a compatible FreeCAD Python ABI on Linux.
 See [configuration](../getting-started/configuration.md).
 
+Run `mise exec -- arbitre` to lint workflows, composite actions and Dependabot
+configuration. The pre-commit hook enforces the default profile, including
+security and policy checks. Dependabot waits seven days before proposing
+routine dependency updates.
+
 ### Dependency scanning
 
 [Safety CLI](https://safetycli.com/) runs in an isolated environment so its
@@ -43,10 +48,10 @@ with an existing account before running the security checks.
 
 ```bash
 # Register
-uvx --python 3.11 --from safety==3.8.1 safety auth
+uvx --python 3.13.18 --from safety==3.8.1 safety auth
 
 # Or sign in
-uvx --python 3.11 --from safety==3.8.1 safety auth login
+uvx --python 3.13.18 --from safety==3.8.1 safety auth login
 ```
 
 CI uses the `SAFETY_API_KEY` repository secret. Keep credentials out of the
@@ -154,7 +159,13 @@ new documentation. Use `just list-all` for the full command list.
 | Unit tests plus automatic headless integration  | `just testing::all`                                                                     |
 | Full checks plus automatic headless integration | `just all-with-integration`                                                             |
 
-Use disposable documents and profiles for integration tests. For changes to
+The installation recipe tests use disposable uv tool directories, caches and
+FreeCAD profiles. The GUI and headless release recipes install the checkout
+into a temporary FreeCAD profile and remove it when the run ends. They still
+use the current account's bridge pairing. Use disposable documents when
+testing against an existing bridge.
+
+For changes to
 installation or upgrades, follow [Addon Manager testing](addon-manager-testing.md).
 When changing a recipe under `just/`, update the matching test in
 `tests/just_commands/` and run `just testing::just-syntax`.

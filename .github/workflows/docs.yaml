@@ -18,6 +18,7 @@ on:
     paths:
       - "docs/**"
       - "mkdocs.yaml"
+      - ".python-version"
       - "src/**"
       - ".github/workflows/docs.yaml"
     tags:
@@ -35,11 +36,6 @@ on:
         default: false
         type: boolean
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
-permissions:
-  contents: write
-  pages: write
-
 # Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
 # However, do NOT cancel in-progress runs as we want to allow these deployments to complete.
 concurrency:
@@ -48,6 +44,9 @@ concurrency:
 
 jobs:
   deploy:
+    permissions:
+      contents: write
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -63,35 +62,40 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.11"
+          python-version-file: ".python-version"
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          enable-cache: true
-          cache-dependency-glob: "uv.lock"
+          enable-cache: false
 
       - name: Install dependencies
         run: uv sync --all-extras --frozen
 
       - name: Determine version to deploy
         id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_SET_LATEST: ${{ inputs.set_latest }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
             # Manual dispatch - use provided version
-            VERSION="${{ github.event.inputs.version }}"
-            SET_LATEST="${{ github.event.inputs.set_latest }}"
-          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            VERSION="$INPUT_VERSION"
+            SET_LATEST="$INPUT_SET_LATEST"
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             # Tag push - extract version from tag
             # robust-mcp-server-v1.0.0 -> 1.0.0
-            TAG="${{ github.ref_name }}"
-            VERSION="${TAG#robust-mcp-server-v}"
+            VERSION="${GITHUB_REF_NAME#robust-mcp-server-v}"
             # Tagged releases never set latest (main branch is always latest)
             SET_LATEST="false"
           else
             # Push to main - deploy as "latest"
             VERSION="latest"
             SET_LATEST="true"
+          fi
+          if [[ ! "$VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]]; then
+            echo "Invalid documentation version" >&2
+            exit 1
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "set_latest=${SET_LATEST}" >> "$GITHUB_OUTPUT"
@@ -107,10 +111,10 @@ jobs:
 
       - name: Deploy versioned documentation (tagged release)
         if: steps.version.outputs.version != 'latest'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          SET_LATEST: ${{ steps.version.outputs.set_latest }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          SET_LATEST="${{ steps.version.outputs.set_latest }}"
-
           if [[ "$SET_LATEST" == "true" ]]; then
             # Manual dispatch requested setting as latest
             # Each command must --push its own changes; mike doesn't combine commits

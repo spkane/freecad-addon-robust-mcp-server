@@ -96,7 +96,7 @@ def main() -> None:
             wheel = _download(entry, "server", temp / f"server-{index}")
             venv = temp / f"server-venv-{index}"
             subprocess.run(  # nosec B603  # noqa: S603
-                [uv, "venv", "--python", "3.11", str(venv)],
+                [uv, "venv", "--python", sys.executable, str(venv)],
                 env=_without_github_tokens(),
                 check=True,
                 timeout=NETWORK_TIMEOUT_SECONDS,

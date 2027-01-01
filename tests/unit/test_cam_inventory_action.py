@@ -61,7 +61,11 @@ def action_environment(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
     action = yaml.safe_load(
         (ROOT / ".github/actions/update-cam-inventory/action.yml").read_text()
     )
-    return checkout, env, action["runs"]["steps"][1]["run"]
+    return (
+        checkout,
+        env,
+        next(step["run"] for step in action["runs"]["steps"] if "run" in step),
+    )
 
 
 def test_failed_pr_creation_can_retry_existing_branch(

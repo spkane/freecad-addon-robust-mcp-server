@@ -19,6 +19,7 @@ on:
       - "scripts/install_workbench.py"
       - "scripts/addon_manager_manual.py"
       - "just/install.just"
+      - ".python-version"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test.yaml"
@@ -45,6 +46,7 @@ on:
       - "scripts/install_workbench.py"
       - "scripts/addon_manager_manual.py"
       - "just/install.just"
+      - ".python-version"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/test.yaml"
@@ -61,9 +63,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   cam-release-gate:
     name: Test exact CAM release artifacts
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -72,6 +78,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Build candidate artifacts
@@ -94,6 +105,7 @@ jobs:
 
   unit-test:
     name: Unit Tests
+    timeout-minutes: 30
     runs-on: ubuntu-latest
 
     steps:
@@ -120,6 +132,7 @@ jobs:
 
   windows-credential-test:
     name: Windows Credential Manager
+    timeout-minutes: 30
     runs-on: windows-latest
     permissions:
       contents: read
@@ -131,7 +144,7 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install dependencies
-        run: uv sync --python 3.11.9 --all-extras
+        run: uv sync --all-extras
 
       - name: Verify Credential Manager pairing
         run: uv run pytest tests/unit/test_windows_bridge_credential_store.py -v --tb=short
@@ -169,6 +182,7 @@ jobs:
 
   integration-test:
     name: Integration Tests (FreeCAD Headless)
+    timeout-minutes: 45
     runs-on: ubuntu-latest
 
     steps:

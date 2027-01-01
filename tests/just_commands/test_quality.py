@@ -49,7 +49,7 @@ class TestQualitySyntax:
         result = just.dry_run("quality::security")
 
         assert result.success, result.stderr
-        assert "uvx --python 3.11 --from safety==3.8.1 safety scan" in result.output
+        assert "uvx --python 3.13.18 --from safety==3.8.1 safety scan" in result.output
 
 
 class TestQualityRuntime:

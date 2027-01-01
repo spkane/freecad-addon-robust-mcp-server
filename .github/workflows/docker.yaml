@@ -10,6 +10,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "src/**/*.py"
+      - ".python-version"
       - "pyproject.toml"
       - "uv.lock"
       - "scripts/smoke_container.py"
@@ -20,6 +21,7 @@ on:
       - "Dockerfile"
       - ".dockerignore"
       - "src/**/*.py"
+      - ".python-version"
       - "pyproject.toml"
       - "uv.lock"
       - "scripts/smoke_container.py"
@@ -27,10 +29,10 @@ on:
   workflow_dispatch:
   workflow_call:
 
-# Cancel in-progress runs for the same branch
+# Allow image publication to finish before starting another build.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -39,6 +41,7 @@ env:
 jobs:
   build:
     name: Build Docker Image
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -51,6 +54,8 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
 
       - name: Install smoke-test dependencies
         run: uv sync --locked --all-extras
@@ -115,8 +120,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.version.outputs.VERSION }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
       - name: Test Docker image
         run: |
@@ -141,15 +144,6 @@ jobs:
           export FREECAD_BRIDGE_CLIENT_ID FREECAD_BRIDGE_SECRET
           uv run --no-sync python scripts/smoke_container.py --bridge "${{ env.IMAGE_NAME }}:test"
 
-      - name: Cache Trivy vulnerability database
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .trivy-cache
-          # Cache key based on OS and workflow file hash; refreshes when workflow changes
-          key: trivy-db-${{ runner.os }}-${{ hashFiles('.github/workflows/docker.yaml') }}
-          restore-keys: |
-            trivy-db-${{ runner.os }}-
-
       - name: Scan for HIGH/CRITICAL vulnerabilities (fail build)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # 0.36.0
         with:
@@ -158,6 +152,7 @@ jobs:
           severity: "HIGH,CRITICAL"
           exit-code: "1"
           format: "table"
+          cache: false
           cache-dir: .trivy-cache
           trivyignores: ".trivyignore"
 
@@ -169,6 +164,7 @@ jobs:
           severity: "MEDIUM,LOW"
           exit-code: "0"
           format: "table"
+          cache: false
           cache-dir: .trivy-cache
           trivyignores: ".trivyignore"
         continue-on-error: true
@@ -181,6 +177,7 @@ jobs:
           version: "v0.76.1"
           format: "sarif"
           output: "trivy-results.sarif"
+          cache: false
           cache-dir: .trivy-cache
           trivyignores: ".trivyignore"
         continue-on-error: true

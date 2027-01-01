@@ -97,8 +97,8 @@ body:
     id: python-version
     attributes:
       label: Python Version
-      description: Python version (e.g., 3.11.9)
-      placeholder: "3.11.9"
+      description: Python version (e.g., 3.13.18)
+      placeholder: "3.13.18"
     validations:
       required: true
 

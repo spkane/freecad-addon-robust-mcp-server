@@ -13,9 +13,13 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   pre-commit:
     name: Run Pre-commit Hooks
+    timeout-minutes: 30
     runs-on: ubuntu-latest
 
     steps:

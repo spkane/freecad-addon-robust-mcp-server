@@ -21,7 +21,7 @@ Use the FreeCAD GUI with the default socket connection for interactive modeling 
 
 ==Installation== <!--T:6-->
 
-Install '''Robust MCP Bridge''' from {{MenuCommand|Tools → Addon Manager}} and restart FreeCAD. Install the MCP server separately with Python 3.11 or newer under the same user account. Follow the [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/ installation guide] for compatible versions, server commands and upgrades. Choose one of the following alternatives only if you need a development build or a specific workbench release.
+Install '''Robust MCP Bridge''' from {{MenuCommand|Tools → Addon Manager}} and restart FreeCAD. Install the MCP server separately with Python 3.13.18 or newer under the same user account. Follow the [https://spkane.github.io/freecad-addon-robust-mcp-server/latest/getting-started/installation/ installation guide] for compatible versions, server commands and upgrades. Choose one of the following alternatives only if you need a development build or a specific workbench release.
 
 ===From a source checkout=== <!--T:7-->
 

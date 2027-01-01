@@ -6,13 +6,12 @@ from collections.abc import Awaitable, Callable, Coroutine
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import wraps
-from typing import Any, ParamSpec
+from typing import Any
 from uuid import uuid4
 
 from freecad_mcp.bridge.base import DEFAULT_EXECUTION_TIMEOUT_MS, ExecutionResult
 
 CODE_TOOLS = {"execute_python", "run_macro"}
-_P = ParamSpec("_P")
 
 
 @dataclass
@@ -73,13 +72,13 @@ current_operation: ContextVar[Operation | None] = ContextVar(
 )
 
 
-def observe_execution(
-    execute: Callable[_P, Awaitable[ExecutionResult]],
-) -> Callable[_P, Coroutine[Any, Any, ExecutionResult]]:
+def observe_execution[**P](
+    execute: Callable[P, Awaitable[ExecutionResult]],
+) -> Callable[P, Coroutine[Any, Any, ExecutionResult]]:
     """Remember dispatch evidence before tools translate failures into MCP errors."""
 
     @wraps(execute)
-    async def observed(*args: _P.args, **kwargs: _P.kwargs) -> ExecutionResult:
+    async def observed(*args: P.args, **kwargs: P.kwargs) -> ExecutionResult:
         op = current_operation.get()
         try:
             result = await execute(*args, **kwargs)

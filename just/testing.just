@@ -409,6 +409,8 @@ integration-headless-release:
     # Track whether we started FreeCAD (so cleanup knows to stop it)
     FREECAD_PID=""
 
+    RELEASE_PROFILE=""
+
     # Cleanup function
     cleanup() {
         if [ -n "$FREECAD_PID" ]; then
@@ -416,11 +418,15 @@ integration-headless-release:
             echo "Stopping FreeCAD headless..."
             stop_owned_freecad "$FREECAD_PID"
         fi
+        if [[ -n "$RELEASE_PROFILE" ]]; then
+            rm -rf -- "$RELEASE_PROFILE"
+            RELEASE_PROFILE=""
+        fi
     }
 
     trap cleanup EXIT
-    trap 'cleanup; exit 130' INT
-    trap 'cleanup; exit 143' TERM
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 
     echo "Headless Integration Test (Release Mode)"
     echo "----------------------------------------"
@@ -437,18 +443,17 @@ integration-headless-release:
     fi
     require_bridge_pairing
 
-    # Install latest workbench code to FreeCAD's Mod directory
-    # This ensures tests run against the current source code, not stale installed code
-    echo "Installing latest workbench code..."
-    just install::mcp-bridge-workbench
-    echo ""
+    RELEASE_PROFILE=$(mktemp -d "${TMPDIR:-/tmp}/freecad-release.XXXXXXXX")
+    prepare_release_profile "$RELEASE_PROFILE"
 
     # Start FreeCAD headless
     echo "Starting FreeCAD headless..."
 
     FREECAD_LOG="{{project_root}}/freecad-headless-release.log"
     FREECAD_CMD=$(find_freecad_executable headless)
-    "$FREECAD_CMD" "{{project_root}}/freecad/RobustMCPBridge/freecad_mcp_bridge/blocking_bridge.py" 2>"$FREECAD_LOG" &
+    "$FREECAD_CMD" --user-cfg "$RELEASE_PROFILE/user.cfg" \
+        --system-cfg "$RELEASE_PROFILE/system.cfg" \
+        "{{project_root}}/freecad/RobustMCPBridge/freecad_mcp_bridge/blocking_bridge.py" 2>"$FREECAD_LOG" &
     FREECAD_PID=$!
 
     # Wait for bridge to be ready
@@ -498,6 +503,8 @@ integration-gui-release:
     # Track whether we started FreeCAD (so cleanup knows to stop it)
     FREECAD_PID=""
 
+    RELEASE_PROFILE=""
+
     # Cleanup function
     cleanup() {
         if [ -n "$FREECAD_PID" ]; then
@@ -505,11 +512,15 @@ integration-gui-release:
             echo "Stopping FreeCAD GUI..."
             stop_owned_freecad "$FREECAD_PID"
         fi
+        if [[ -n "$RELEASE_PROFILE" ]]; then
+            rm -rf -- "$RELEASE_PROFILE"
+            RELEASE_PROFILE=""
+        fi
     }
 
     trap cleanup EXIT
-    trap 'cleanup; exit 130' INT
-    trap 'cleanup; exit 143' TERM
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
 
     echo "GUI Integration Test (Release Mode)"
     echo "------------------------------------"
@@ -526,11 +537,8 @@ integration-gui-release:
     fi
     require_bridge_pairing
 
-    # Install latest workbench code to FreeCAD's Mod directory
-    # This ensures tests run against the current source code, not stale installed code
-    echo "Installing latest workbench code..."
-    just install::mcp-bridge-workbench
-    echo ""
+    RELEASE_PROFILE=$(mktemp -d "${TMPDIR:-/tmp}/freecad-release.XXXXXXXX")
+    prepare_release_profile "$RELEASE_PROFILE"
 
     # Start FreeCAD GUI
     echo "Starting FreeCAD GUI..."
@@ -538,7 +546,9 @@ integration-gui-release:
     FREECAD_LOG="{{project_root}}/freecad-gui-release.log"
 
     FREECAD_CMD=$(find_freecad_executable gui)
-    "$FREECAD_CMD" "{{project_root}}/freecad/RobustMCPBridge/freecad_mcp_bridge/startup_bridge.py" 2>"$FREECAD_LOG" &
+    "$FREECAD_CMD" --user-cfg "$RELEASE_PROFILE/user.cfg" \
+        --system-cfg "$RELEASE_PROFILE/system.cfg" \
+        "{{project_root}}/freecad/RobustMCPBridge/freecad_mcp_bridge/startup_bridge.py" 2>"$FREECAD_LOG" &
     FREECAD_PID=$!
 
     # Wait for bridge to be ready (GUI takes longer to start)

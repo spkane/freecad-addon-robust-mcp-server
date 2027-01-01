@@ -160,7 +160,7 @@ class TestReleaseBumpCommands:
     @pytest.fixture
     def backup_and_restore_files(
         self,
-    ) -> Generator[None, None, None]:
+    ) -> Generator[None]:
         """Backup files before bump tests and restore after."""
         # Files that bump commands modify
         files_to_backup = [

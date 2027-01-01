@@ -2,25 +2,25 @@
 # https://mise.jdx.dev/
 
 [tools]
-# Python 3.11 is required for embedded FreeCAD mode - FreeCAD bundles libpython3.11
-# Using a different Python version causes ABI incompatibility crashes
-python = "3.11.17"
+# Embedded mode must match FreeCAD's Python minor version to avoid ABI crashes.
+# The FreeCAD 26.3 Linux x86-64 AppImage bundles Python 3.13.18.
+python = "3.13.18"
 # Pin tool versions for reproducible CI builds
 # Update these periodically with: mise upgrade
-uv = "0.13.5"           # uv package manager
-just = "1.59.0"         # task runner
+uv = "0.14.0"           # uv package manager
+just = "1.60.0"         # task runner
 pre-commit = "4.7.0"    # pre-commit hooks
-github-cli = "2.103.2"  # GitHub CLI for PR/issue management
+github-cli = "2.108.0"  # GitHub CLI for PR/issue management
 
 # Security and code quality tools
-trivy = "0.76.1"        # container vulnerability scanner
+trivy = "0.77.0"        # container vulnerability scanner
 gitleaks = "8.30.1"     # secrets scanner
-actionlint = "1.7.12"   # GitHub Actions linter
+arbitre = "3.3.0"       # GitHub Actions linter
 # Note: hadolint and shellcheck are managed by their pre-commit repos
 # (hadolint-py and shellcheck-py auto-download binaries)
 
 # Markdown tools
-markdownlint-cli2 = "0.24.0"  # markdown linter
+markdownlint-cli2 = "0.25.0"  # markdown linter
 
 [env]
 # FreeCAD connection mode:

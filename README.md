@@ -25,7 +25,7 @@ user's permissions. Read [Security](#security) before pairing.
 
 ## Quick Start
 
-Use FreeCAD 1.0.2 or newer (1.1.4 or newer recommended), Python 3.11 or
+Use FreeCAD 1.0.2 or newer (1.1.4 or newer recommended), Python 3.13.18 or
 newer and a trusted MCP client on the same computer.
 
 1. In FreeCAD, install **Robust MCP Bridge** from **Tools > Addon Manager**.
