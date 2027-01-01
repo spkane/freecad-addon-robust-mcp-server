@@ -130,51 +130,11 @@ runs:
         ./FreeCAD.AppImage --appimage-extract > /dev/null
         test -d squashfs-root/usr/bin
 
-        # Create wrapper scripts that use AppRun to properly set up the environment
-        # The conda-based FreeCAD AppImage has complex environment requirements
-        # Using AppRun ensures all paths and variables are correctly configured
-        APPIMAGE_DIR="$HOME/freecad-appimage/squashfs-root"
-
-        # Check if AppRun exists and show its structure
-        echo "Checking AppImage structure..."
-        find "$APPIMAGE_DIR" -maxdepth 1 -ls | sed -n '1,20p'
-        if [ -f "$APPIMAGE_DIR/AppRun" ]; then
-            echo "AppRun found, will use it for wrappers"
-        else
-            echo "WARNING: AppRun not found, falling back to direct execution"
-        fi
-
-        # Create freecadcmd wrapper - use AppRun with freecadcmd as argument
-        {
-            echo '#!/bin/bash'
-            echo "export APPDIR=\"$APPIMAGE_DIR\""
-            echo "export APPIMAGE_EXTRACT_AND_RUN=1"
-            echo "# Use AppRun if available, otherwise direct execution"
-            echo "if [ -f \"\$APPDIR/AppRun\" ]; then"
-            echo "    exec \"\$APPDIR/AppRun\" freecadcmd \"\$@\""
-            echo "else"
-            echo "    export LD_LIBRARY_PATH=\"\$APPDIR/usr/lib:\$LD_LIBRARY_PATH\""
-            echo "    exec \"\$APPDIR/usr/bin/freecadcmd\" \"\$@\""
-            echo "fi"
-        } | sudo tee /usr/local/bin/freecadcmd > /dev/null
-        sudo chmod +x /usr/local/bin/freecadcmd
-
-        # Create freecad (GUI) wrapper - use AppRun with freecad as argument
-        {
-            echo '#!/bin/bash'
-            echo "export APPDIR=\"$APPIMAGE_DIR\""
-            echo "export APPIMAGE_EXTRACT_AND_RUN=1"
-            echo "# Use AppRun if available, otherwise direct execution"
-            echo "if [ -f \"\$APPDIR/AppRun\" ]; then"
-            echo "    exec \"\$APPDIR/AppRun\" freecad \"\$@\""
-            echo "else"
-            echo "    export LD_LIBRARY_PATH=\"\$APPDIR/usr/lib:\$LD_LIBRARY_PATH\""
-            echo "    exec \"\$APPDIR/usr/bin/freecad\" \"\$@\""
-            echo "fi"
-        } | sudo tee /usr/local/bin/freecad > /dev/null
-        sudo chmod +x /usr/local/bin/freecad
-
-        echo "Created wrapper scripts for freecad and freecadcmd"
+        mkdir -p "$RUNNER_TEMP/freecad-bin"
+        for binary in freecad freecadcmd; do
+            install -m 755 "$GITHUB_ACTION_PATH/launcher.sh" "$RUNNER_TEMP/freecad-bin/$binary"
+        done
+        echo "$RUNNER_TEMP/freecad-bin" >> "$GITHUB_PATH"
 
     - name: Verify FreeCAD installation
       shell: bash

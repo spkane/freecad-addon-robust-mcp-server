@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -147,9 +148,9 @@ def test_reviewed_inventory_rechecked_before_each_publication() -> None:
     assert check < publish
 
 
-def test_component_releases_publish_the_staged_artifacts() -> None:
-    """Publication must preserve the draft's tested assets and CAM marker."""
-    for workflow, staging, publishing, assets in (
+@pytest.mark.parametrize(
+    ("workflow", "staging", "publishing", "assets"),
+    [
         (
             "mcp-server-release.yaml",
             "stage-server-release",
@@ -162,26 +163,31 @@ def test_component_releases_publish_the_staged_artifacts() -> None:
             "validate-and-release",
             (".zip", ".tar.gz"),
         ),
-    ):
-        jobs = _workflow(workflow)["jobs"]
-        stage = next(
-            step["run"]
-            for step in jobs[staging]["steps"]
-            if "gh release create" in step.get("run", "")
-        )
-        assert "--draft" in stage and "--verify-tag" in stage
-        assert "--prerelease=" in stage and "--generate-notes" in stage
-        assert "--notes-file" in stage and "cam-gate-v1.json" in stage
-        assert all(asset in stage for asset in assets)
-        publish = next(
-            step
-            for step in jobs[publishing]["steps"]
-            if step.get("name") == "Create GitHub Release"
-        )
-        assert (
-            publish["run"]
-            == 'gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false'
-        )
+    ],
+)
+def test_component_releases_publish_the_staged_artifacts(
+    workflow: str, staging: str, publishing: str, assets: tuple[str, ...]
+) -> None:
+    """Publication must preserve the draft's tested assets and CAM marker."""
+    jobs = _workflow(workflow)["jobs"]
+    stage = next(
+        step["run"]
+        for step in jobs[staging]["steps"]
+        if "gh release create" in step.get("run", "")
+    )
+    assert "--draft" in stage and "--verify-tag" in stage
+    assert "--prerelease=" in stage and "--generate-notes" in stage
+    assert "--notes-file" in stage and "cam-gate-v1.json" in stage
+    assert all(asset in stage for asset in assets)
+    publish = next(
+        step
+        for step in jobs[publishing]["steps"]
+        if step.get("name") == "Create GitHub Release"
+    )
+    assert (
+        publish["run"]
+        == 'gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false'
+    )
 
 
 def test_freecad_setup_extracts_only_verified_download() -> None:
