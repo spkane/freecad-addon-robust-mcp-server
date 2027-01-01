@@ -65,7 +65,7 @@ class ToolSpec:
 
     @property
     def profiles(self) -> tuple[str, ...]:
-        """Return candidate groupings without changing session availability."""
+        """Return each group that selects this tool, subject to registration policy."""
         return (SECTION_PROFILE[self.section], *self.extra_profiles)
 
     @property

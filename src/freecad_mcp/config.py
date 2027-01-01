@@ -8,10 +8,20 @@ import os
 from collections.abc import Mapping
 from enum import Enum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+ToolProfile = Literal[
+    "core",
+    "modeling",
+    "parametric",
+    "manufacturing",
+    "printing",
+    "drawing",
+    "development",
+]
 
 
 class FreecadMode(str, Enum):
@@ -60,6 +70,7 @@ class ServerConfig(BaseSettings):
         http_allowed_hosts: Accepted HTTP Host header values.
         http_allowed_origins: Accepted browser Origin header values.
         log_level: Logging level.
+        tool_profiles: Optional union of tool groups exposed at startup.
         allow_unsafe_code: Register Python and macro tools.
         allow_unreviewed_file_operations: Bypass local review of supported file tools.
     """
@@ -145,6 +156,19 @@ class ServerConfig(BaseSettings):
 
     # Logging
     log_level: str = "INFO"
+
+    # Disable JSON decoding on the whole field so "null" cannot mean unset.
+    tool_profiles: Annotated[
+        frozenset[ToolProfile] | None, NoDecode, Field(min_length=1)
+    ] = None
+
+    @field_validator("tool_profiles", mode="before")
+    @classmethod
+    def _parse_tool_profiles(cls, value: object) -> object:
+        """Leave empty entries for validation so typos never widen the catalog."""
+        if isinstance(value, str):
+            return [name.strip() for name in value.split(",")]
+        return value
 
     # Security settings
     allow_unsafe_code: bool = False

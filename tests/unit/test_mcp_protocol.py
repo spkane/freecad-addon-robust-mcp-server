@@ -91,7 +91,7 @@ def _fake_xmlrpc_server() -> Iterator[int]:
 def _server_environment(xmlrpc_port: int) -> dict[str, str]:
     """Build the environment for an MCP server using the fake bridge."""
     return {
-        **os.environ,
+        **{k: v for k, v in os.environ.items() if k.upper() != "FREECAD_TOOL_PROFILES"},
         "FREECAD_MODE": "xmlrpc",
         "FREECAD_SOCKET_HOST": "127.0.0.1",
         "FREECAD_XMLRPC_PORT": str(xmlrpc_port),
@@ -407,3 +407,36 @@ async def test_http_operation_ownership() -> None:
                         assert foreign.structured_content == {"available": False}
         finally:
             await _stop_process(process)
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(15)
+async def test_stdio_profiles() -> None:
+    """Apply startup settings to the real stdio registry and discovery summary."""
+    with _fake_xmlrpc_server() as port:
+        params = StdioServerParameters(
+            command=sys.executable,
+            args=[str(TEST_SERVER)],
+            env={
+                **_server_environment(port),
+                "FREECAD_TOOL_PROFILES": " printing, printing ",
+                "FREECAD_ALLOW_UNSAFE_CODE": "true",
+            },
+        )
+        with tempfile.TemporaryFile(mode="w+") as stderr:
+            async with stdio_client(params, errlog=stderr) as streams:
+                async with ClientSession(*streams) as session:
+                    init = await session.initialize()
+                    tools = await session.list_tools()
+                    summary = await session.read_resource("freecad://discovery")
+                    denied = await session.call_tool("execute_python", {})
+    assert "get_operation_status" not in (init.instructions or "")
+    assert {tool.name for tool in tools.tools} == {
+        "import_stl",
+        "export_stl",
+        "export_3mf",
+    }
+    assert json.loads(getattr(summary.contents[0], "text", ""))["profiles"] == [
+        "printing"
+    ]
+    assert denied.is_error

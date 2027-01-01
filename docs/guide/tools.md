@@ -8,7 +8,8 @@ instructions, see [resources and prompts](resources.md).
 ## Tool categories
 
 The server registers **176 tools by default** and **181 with unsafe tools
-enabled**. A client can query `tools/list` for the exact schema of the
+enabled**. Optional [tool profiles](../getting-started/configuration.md#tool-profiles)
+select a subset of this catalog. A client can query `tools/list` for the exact schema of the
 running installation. For keyword search and one schema at a time, see
 [session discovery](resources.md#session-discovery). Availability also depends on the connected workbench,
 FreeCAD version and session type. Clients may show a short display title

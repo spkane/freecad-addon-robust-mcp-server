@@ -28,6 +28,10 @@ class Tools:
         self.functions = {}
         self.middleware: list[Any] = []
 
+    def remove_tool(self, name: str) -> None:
+        """Mirror removal from the SDK registry."""
+        del self.functions[name]
+
     def tool(self, **_kwargs):
         def register(function):
             self.functions[function.__name__] = function
@@ -89,9 +93,19 @@ def test_file_review_inventory() -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("name", _FILE_CASES)
+@pytest.mark.parametrize(
+    ("name", "profiles"),
+    [
+        *((name, None) for name in _FILE_CASES),
+        ("export_stl", frozenset({"printing"})),
+        ("create_macro", frozenset({"development"})),
+    ],
+)
 async def test_registered_file_review_denial(
-    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    name: str,
+    profiles: frozenset[str] | None,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Match each reviewed target to the generated request without running it."""
     monkeypatch.setenv("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", "false")
@@ -113,7 +127,9 @@ async def test_registered_file_review_denial(
     )
     bridge._execute_reviewed_request = review
     mcp = Tools()
-    register_all_tools(mcp, AsyncMock(return_value=bridge), allow_unsafe_code=True)
+    register_all_tools(
+        mcp, AsyncMock(return_value=bridge), allow_unsafe_code=True, profiles=profiles
+    )
 
     field, action, suffix, extra = _FILE_CASES[name]
     target = str(tmp_path / f"job_O'Brien Ω.{suffix}") if suffix else "SampleMacro"

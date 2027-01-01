@@ -20,6 +20,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from freecad_mcp.tools.cam import register_cam_tools
+from freecad_mcp.tools.catalog import catalog
 from freecad_mcp.tools.documents import register_document_tools
 from freecad_mcp.tools.draft import register_draft_tools
 from freecad_mcp.tools.execution import register_execution_tools
@@ -53,14 +54,23 @@ def register_all_tools(
     get_bridge_func: Callable[[], Awaitable[Any]],
     *,
     allow_unsafe_code: bool = False,
+    profiles: frozenset[str] | None = None,
 ) -> None:
     """Register all FreeCAD tools with the Robust MCP Server.
 
     Args:
         mcp: The MCPServer instance (Any to keep registration modules decoupled).
         get_bridge_func: Async function returning the active bridge connection.
+        profiles: Select the union of these profiles, or all tools if unset.
         allow_unsafe_code: Whether to expose tools that execute arbitrary code.
     """
+    if profiles is not None:
+        supported = {
+            name for spec in catalog(allow_unsafe_code=True) for name in spec.profiles
+        }
+        if not profiles or not profiles.issubset(supported):
+            raise ValueError("Select one or more known tool profiles")
+
     register_execution_tools(mcp, get_bridge_func, allow_unsafe_code=allow_unsafe_code)
     register_operation_tools(mcp, get_bridge_func)
     register_document_tools(mcp, get_bridge_func)
@@ -73,3 +83,10 @@ def register_all_tools(
     register_macro_tools(mcp, get_bridge_func, allow_unsafe_code=allow_unsafe_code)
     register_view_tools(mcp, get_bridge_func)
     register_validation_tools(mcp, get_bridge_func, allow_unsafe_code=allow_unsafe_code)
+
+    # Narrow the actual SDK registry before serving requests. This preserves
+    # the original typed wrappers and cannot add a tool withheld by policy.
+    if profiles is not None:
+        for spec in catalog(allow_unsafe_code=allow_unsafe_code):
+            if profiles.isdisjoint(spec.profiles):
+                mcp.remove_tool(spec.name)

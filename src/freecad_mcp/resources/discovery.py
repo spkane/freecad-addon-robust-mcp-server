@@ -109,7 +109,9 @@ def _availability(tool: Tool, status: ConnectionStatus | None) -> dict[str, str]
     return result
 
 
-def register_discovery(mcp: Any, get_bridge: Any) -> None:
+def register_discovery(
+    mcp: Any, get_bridge: Any, *, profiles: frozenset[str] | None = None
+) -> None:
     """Register bounded search and schema lookup without adding callable tools."""
 
     async def registered() -> dict[str, Tool]:
@@ -131,6 +133,7 @@ def register_discovery(mcp: Any, get_bridge: Any) -> None:
         return json.dumps(
             {
                 "registered": len(tools),
+                **({"profiles": sorted(profiles)} if profiles else {}),
                 "categories": Counter(TOOLS[name].category for name in sorted(tools)),
                 "connected": status.connected if status else None,
                 "mode": status.mode if status else None,

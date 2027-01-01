@@ -131,6 +131,7 @@ The packaged server uses the following defaults. This repository's
 | `FREECAD_HTTP_ALLOWED_HOSTS`                        | Loopback hosts        | JSON array of HTTP Host values.                                     |
 | `FREECAD_HTTP_ALLOWED_ORIGINS`                      | HTTP loopback origins | JSON array of browser Origin values.                                |
 | `FREECAD_BRIDGE_CLIENT_ID`, `FREECAD_BRIDGE_SECRET` | Local pairing         | Explicit credential pair for a provisioned environment.             |
+| `FREECAD_TOOL_PROFILES`                             | Unset                 | Comma-separated [tool profiles](#tool-profiles) to register.        |
 | `FREECAD_ALLOW_UNSAFE_CODE`                         | `false`               | Register Python execution and macro creation and execution tools.   |
 | `FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS`          | `false`               | Bypass local file review for all supported file operations.         |
 
@@ -235,11 +236,52 @@ does not implement MCP OAuth discovery or automatic credential enrollment.
 Rotate it by generating a new key, updating server and client configuration,
 and restarting the server.
 
+## Tool profiles
+
+Leave `FREECAD_TOOL_PROFILES` unset for the full catalog (176 tools by
+default, 181 with unsafe tools enabled). To reduce the number of schemas
+sent to a client, set the variable in the MCP server environment and restart.
+For example, to model a part from a sketch and export STEP, use
+
+```bash
+FREECAD_TOOL_PROFILES=core,parametric,modeling freecad-mcp
+```
+
+For an MCP client that launches the server, add
+`"FREECAD_TOOL_PROFILES": "core,printing"` to its `env` object to work
+with existing documents and print files. All HTTP clients of one server
+share its selection.
+
+| Profile         | Default tools | Scope                                                        |
+| --------------- | ------------: | ------------------------------------------------------------ |
+| `core`          |            31 | Documents, inspection, validation, views and undo.           |
+| `modeling`      |            47 | Objects, Part primitives, booleans, transforms and exchange. |
+| `parametric`    |            60 | PartDesign, sketches, constraints and spreadsheets.          |
+| `manufacturing` |            24 | CAM and STEP export.                                         |
+| `printing`      |             3 | STL import and export, 3MF export.                           |
+| `drawing`       |             6 | Draft text, fonts and ShapeString conversions.               |
+| `development`   |            12 | Runtime, console, operation tracking and macro management.   |
+
+Use lowercase names separated by commas. Spaces around names are ignored.
+Each tool in the union appears once. No profile is implicit. For example,
+`core,modeling` includes inspection tools only once. Empty entries and
+unknown names fail startup, including the literal `null`. JSON arrays are
+invalid. Unset the variable to restore the full catalog.
+
+Profiles narrow registration. They cannot enable unsafe tools or bypass
+review. With the separate unsafe flag enabled, `core` also selects
+`safe_execute` and `development` adds the other four optional tools.
+Profiles do not restrict direct bridge clients, resources or prompts.
+Check [session discovery](../guide/resources.md#session-discovery) for
+registered tools and [workflow guidance](../guide/resources.md#workflow-guidance)
+for missing prerequisites. Include `development` for operation status
+and retained results.
+
 ## Arbitrary code tools
 
 Set `FREECAD_ALLOW_UNSAFE_CODE=true` before starting the MCP server to
-register `execute_python`, `safe_execute`, `run_macro`, `create_macro` and
-`create_macro_from_template`. Restart it after a change. Python and macro
+allow registration of `execute_python`, `safe_execute`, `run_macro`, `create_macro` and
+`create_macro_from_template`. Profile selection still applies. Restart after a change. Python and macro
 execution require a current socket bridge in GUI mode. Macro creation is
 also subject to file review. Read the [review rules](../guide/security.md#tools-files-and-approvals)
 before enabling tools or bypasses. These flags change the MCP tool surface

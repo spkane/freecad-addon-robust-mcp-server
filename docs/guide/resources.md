@@ -29,7 +29,9 @@ before sharing results with an external service.
 
 For a client with resource support, start at `freecad://discovery`. It
 returns counts by category, bridge mode, connection, GUI and FreeCAD version,
-plus search limits and URI templates. Each read checks current registrations.
+plus search limits and URI templates. When configured, `profiles` lists
+the [selected profiles](../getting-started/configuration.md#tool-profiles).
+Each read checks current registrations.
 Only a status check needs the bridge. Search runs locally without a model.
 
 1. Read `freecad://discovery/search/stp` to find both STEP import and export.

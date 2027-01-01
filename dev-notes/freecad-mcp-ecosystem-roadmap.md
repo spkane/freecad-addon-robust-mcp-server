@@ -3,16 +3,17 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2027-01-01 UTC · [main at 7335362](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/73353620e1bdab58e13573de0ba7bd217d50c095)**
+**Single working backlog · 2027-01-01 UTC · [main at f6a9896](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/f6a9896d1efd1dfcbf4bea7d63aee46655016c7b)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)
 and [client review and denial results](../docs/development/bridge-security-design.md#client-approval-verification).
 
-Start with composable profiles (V5f). Work through
-[V5f–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
+Start with the compact execution experiment (V5g). Work through
+[V5g–V5h](#v5-discovery-targets) in order, one reviewed PR per item, before
 starting [CAD previews in chat](mcp-apps-cad-previews.md) (V8). Then return
 to stale references (M9) and parametric variants (V3).
+For V5f, see [tool profiles](../docs/getting-started/configuration.md#tool-profiles).
 For V5e, see [workflow guidance](../docs/guide/resources.md#workflow-guidance).
 For V5d, see [session discovery](../docs/guide/resources.md#session-discovery).
 For V5c, see [compact tool descriptions](../docs/development/contributing.md#compact-tool-descriptions).
@@ -56,36 +57,35 @@ proposed implementation order.
 
 | Rank | ID  | Work item                                          | Priority | Usefulness | Complexity | Depends on |
 | ---: | --- | -------------------------------------------------- | -------- | ---------- | ---------- | ---------- |
-| 1    | V5f | Add optional, composable tool profiles             | P2       | Very high  | M          | —          |
-| 2    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | V5f        |
-| 3    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
-| 4    | V8  | Show completed CAD changes in chat with MCP Apps   | P2       | Very high  | L          | V5h        |
-| 5    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
-| 6    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
-| 7    | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
-| 8    | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
-| 9    | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
-| 10   | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
-| 11   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
-| 12   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
-| 13   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
-| 14   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
-| 15   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
-| 16   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
-| 17   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
-| 18   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
-| 19   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
-| 20   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
-| 21   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
-| 22   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
-| 23   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
-| 24   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
-| 25   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
-| 26   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
-| 27   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
-| 28   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
-| 29   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
-| 30   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
+| 1    | V5g | Evaluate compact execution experimentally          | P2       | Very high  | M          | —          |
+| 2    | V5h | Compare discovery modes and decide defaults        | P2       | Very high  | M          | V5g        |
+| 3    | V8  | Show completed CAD changes in chat with MCP Apps   | P2       | Very high  | L          | V5h        |
+| 4    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
+| 5    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
+| 6    | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
+| 7    | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
+| 8    | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
+| 9    | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
+| 10   | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
+| 11   | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
+| 12   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
+| 13   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
+| 14   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
+| 15   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
+| 16   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
+| 17   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
+| 18   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
+| 19   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
+| 20   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
+| 21   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
+| 22   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
+| 23   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
+| 24   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
+| 25   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
+| 26   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
+| 27   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
+| 28   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
+| 29   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
 
 ## Acceptance checklist
 
@@ -96,11 +96,6 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P2 — Verification and workflow coverage
 
-- [ ] **V5f · Composable profiles.** Offer opt-in core, modeling, parametric,
-  manufacturing, printing, drawing and development profiles. Test unions,
-  duplicate tools, unknown profiles and existing full-catalog clients.
-  Profiles must never enable unsafe tools or bypass authorization.
-  [Printing profile][printing]
 - [ ] **V5g · Compact execution experiment.** For clients without deferred
   loading, compare a small discovery and dispatch interface with typed
   tools. Reuse existing handlers. Verify schema validation, per-tool
@@ -321,7 +316,6 @@ and had 21 divergent commits.
 [anchors]: https://github.com/neka-nat/freecad-mcp/blob/771b7f1/src/freecad_mcp/server.py#L968
 [drawing]: https://github.com/savichev/mcp-freecad/blob/bf215bf/addon/FreeCADMCP/rpc_server/drawing_validation.py
 [crash]: https://github.com/blwfish/freecad-mcp/blob/756214f/freecad_crash_report.py
-[printing]: https://github.com/williamduong/freecad-robust-mcp/commit/0bacb341d56957883cf9dba5960ada75716752ba
 [printbench]: https://github.com/afternoon2/print-bench/blob/5f18fcf/freecad_addon/printbench_rpc.py#L234
 [builder]: https://github.com/Pablomonte/freecad-addon-robust-mcp-server/commit/77f8cfe
 [instances]: https://github.com/blwfish/freecad-mcp/tree/756214f
