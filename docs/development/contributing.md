@@ -326,6 +326,75 @@ See the [versioned probes and traces](https://github.com/spkane/freecad-addon-ro
 This measures selection only. It does not grade arguments, execution,
 geometry, final replies or V6 completion.
 
+### Compact execution experiment
+
+**V5g rejected generic dispatch.** Keep typed tools and use
+[profiles](../getting-started/configuration.md#tool-profiles) to reduce the
+catalog for clients that load every schema. No compact endpoint or setting
+ships. Exclude this adapter from V5h deployment candidates.
+
+The [test adapter](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/evaluation/compact.py)
+exposes `search`, `describe` and `dispatch` to an in-memory MCP client.
+The first two read the current session's discovery resources. Dispatch
+passes a target name, arguments and optional operation ID through a private
+MCP client to the registered typed handler. This preserves validation and
+review inside the server. It assumes one caller. Sharing this backend
+connection would conflate caller identities.
+
+The [permission test](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/unit/test_compact_evaluation.py)
+models a client that grants access by MCP tool name. A grant for
+`get_connection_status` allowed status and refused `create_document`.
+With the adapter that grant refused both. Granting `dispatch` let both
+reach their handlers, including a document creation on the mock bridge.
+The outer schema accepts a generic arguments object. A single name and
+annotation set cannot express each target's effects. A client would need
+to understand and enforce policy on the nested target. A FreeCAD approval
+dialog cannot restore client permissions for ordinary document edits.
+
+On 2027-01-01, using Python 3.11.17 and MCP SDK 2.3.0 on macOS at
+[869ed26](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/869ed2689e6ba29c3b69935b2e48124f13b4676a)
+plus the experiment, the scripted status task produced these UTF-8 byte
+counts for serialized MCP result objects.
+
+| Client-visible response   |  Typed | Compact |
+| ------------------------- | -----: | ------: |
+| Initial list (176 vs 3)   | 119054 |    1266 |
+| Search for `ping`         |      0 |     633 |
+| Describe the status tool  |      0 |    1219 |
+| Connected status result   |    478 |     478 |
+| Total                     | 119532 |    3596 |
+
+The compact path used three tool calls instead of one. Both paths listed
+tools once. Counts include text and structured content when present and
+exclude requests, JSON-RPC envelopes, initialization and internal adapter
+traffic. The backend still maintains the typed catalog. These measurements
+do not establish prompt tokens, latency, model accuracy or cost.
+
+The experiment also checked the following boundaries.
+
+- The retrieved schema matched the typed entry. Missing and mistyped file
+  paths produced the same MCP validation errors. Profile-excluded and
+  disabled Python tools stayed unavailable.
+- Success and failure preserved the reservation ID, original tool name,
+  result content and terminal state. Wrong-target submissions and replay
+  failed. Shared HTTP ownership and recovery after a disconnect were outside
+  this single-caller experiment.
+- A separate authenticated socket probe used the real bridge review
+  controller and offscreen PySide6 6.12.0 with a synthetic FreeCAD module.
+  Both routes showed matching dialog titles and text fields. Each approved
+  a calculation returning 42, denied a Python mutation and denied opening a
+  temporary file. The denied mutation never ran. These were scripted Qt
+  decisions. No interactive client UI or installed CAD host was tested
+  through the adapter.
+
+Reproduce from the repository root without a model or user documents.
+
+```bash
+uv run python -m tests.evaluation.compact
+uv run pytest tests/unit/test_compact_evaluation.py
+QT_QPA_PLATFORM=offscreen uv run --with PySide6 python -m tests.research.approval_bridge_qt_probe --compact
+```
+
 ### Native tool discovery
 
 On 2026-12-31 we measured the default 176 tools at
