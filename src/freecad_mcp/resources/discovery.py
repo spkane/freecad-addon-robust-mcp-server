@@ -10,6 +10,7 @@ from mcp_types import Tool
 
 from freecad_mcp.bridge.base import ConnectionStatus
 from freecad_mcp.config import get_config
+from freecad_mcp.resources.workflows import WORKFLOWS
 from freecad_mcp.tools.catalog import TOOLS, ToolSpec
 
 _LIMIT = 8
@@ -17,7 +18,11 @@ _MAX_CHARS = 96
 _MAX_WORDS = 8
 _SEARCH = "freecad://discovery/search/{query}"
 _SCHEMA = "freecad://discovery/schema/{name}"
+_INDEX = "freecad://discovery/workflows"
+_GUIDE = _INDEX + "/{task}"
 RESOURCES = {
+    _INDEX: "List workflow guide URIs without loading the steps",
+    _GUIDE: "Read one workflow checked against the current session",
     "freecad://discovery": "Session tool counts, environment and search limits",
     _SEARCH: "Find registered tools by keywords or aliases",
     _SCHEMA: "Read one registered tool and its full MCP schema",
@@ -133,9 +138,48 @@ def register_discovery(mcp: Any, get_bridge: Any) -> None:
                 "freecad_version": status.freecad_version if status else None,
                 "search": _SEARCH,
                 "schema": _SCHEMA,
+                "workflows": _INDEX,
                 "limit": _LIMIT,
                 "max_chars": _MAX_CHARS,
                 "max_words": _MAX_WORDS,
+            }
+        )
+
+    @mcp.resource(_INDEX)
+    async def workflow_index() -> str:
+        """List task names and URIs without loading any workflow steps."""
+        return json.dumps({task: _GUIDE.format(task=task) for task in WORKFLOWS})
+
+    @mcp.resource(_GUIDE)
+    async def workflow(task: str) -> str:
+        """Read one guide only if its required tools pass session checks."""
+        guide = WORKFLOWS.get(task)
+        if guide is None:
+            return json.dumps({"error": "unknown_workflow", "workflows": _INDEX})
+
+        tools = await registered()
+        names = dict.fromkeys(spec.name for spec, _ in guide)
+        missing = [name for name in names if name not in tools]
+        if missing:
+            return json.dumps({"error": "missing_tools", "missing": missing})
+
+        status = await snapshot()
+        checks = {name: _availability(tools[name], status) for name in names}
+        blockers = {
+            name: check
+            for name, check in checks.items()
+            if check["availability"] in {"blocked", "unknown"}
+        }
+        if blockers:
+            return json.dumps({"error": "workflow_unavailable", "blockers": blockers})
+
+        return json.dumps(
+            {
+                "task": task,
+                "steps": [
+                    {"tool": spec.name, "guidance": guidance, **checks[spec.name]}
+                    for spec, guidance in guide
+                ],
             }
         )
 

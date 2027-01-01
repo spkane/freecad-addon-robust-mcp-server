@@ -21,6 +21,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from freecad_mcp.resources.workflows import WORKFLOWS
 from freecad_mcp.tools.operations import OPERATION_META
 
 if TYPE_CHECKING:
@@ -196,6 +197,9 @@ async def test_stdio_first_tool_call_completes(unsafe: bool) -> None:
         assert "stop on denial" in instructions
         assert "get_operation_status" in instructions
         assert "execute_python" not in instructions
+        initial = instructions + tools_result.model_dump_json()
+        for guide in WORKFLOWS.values():
+            assert all(guidance not in initial for _, guidance in guide)
         assert any(tool.name == "get_freecad_version" for tool in tools_result.tools)
         names = {tool.name for tool in tools_result.tools}
         file_tools = {

@@ -4,6 +4,10 @@ Use these examples to describe a part, check intermediate geometry and save
 the result. They assume a [connected assistant](../getting-started/installation.md).
 For argument names and defaults, use the [tool reference](tools.md).
 
+For a short sequence checked against the current session, read
+[`freecad://discovery/workflows`](resources.md#workflow-guidance) and
+choose `sketch-to-step` or `recompute-recovery`.
+
 ## Start a model
 
 Ask the assistant to check `get_connection_status` and list open documents.
