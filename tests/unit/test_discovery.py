@@ -191,8 +191,12 @@ async def test_workflows_on_demand(
             "validate_document",
         ]
         assert "broken_references" in recovery[1]["guidance"]
-        for step in recovery[1:4]:
-            assert "doc_name" in step["guidance"]
+        assert (
+            "source. Use its doc_name and internal object_name"
+            in recovery[1]["guidance"]
+        )
+        for step in recovery[2:4]:
+            assert "same source doc_name" in step["guidance"]
             assert "object_name" in step["guidance"]
         for step in recovery[4:]:
             assert "original failing doc_name" in step["guidance"]
