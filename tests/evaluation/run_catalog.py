@@ -5,9 +5,10 @@ import json
 import os
 import sys
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 import httpx2
@@ -16,6 +17,9 @@ from mcp.client.stdio import stdio_client
 
 from tests.evaluation.catalog_v1 import MISSPELLED, TASKS
 from tests.integration.auth_support import integration_proxy
+
+if TYPE_CHECKING:
+    from tests.evaluation.comparison import Discovery
 
 MODEL = "qwen3.8:27b-mlx"
 OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 98304, "num_predict": 512}
@@ -163,12 +167,15 @@ async def trial(
     tools: list[dict[str, Any]],
     key: str,
     path: str,
+    instructions: str = "",
+    discovery: "Discovery | None" = None,
 ) -> dict[str, Any]:
     """Run one fresh conversation with bounded turns and count model usage."""
     messages: list[dict[str, Any]] = [
         {
             "role": "system",
-            "content": "Use the supplied FreeCAD tools when needed. Do not ask for manual assistance. Reply only DONE on success or FAILED on failure unless the task specifies another exact reply.",
+            "content": "Use the supplied FreeCAD tools when needed. Do not ask for manual assistance. Reply only DONE on success or FAILED on failure unless the task specifies another exact reply."
+            + (" " + instructions if instructions else ""),
         },
         {"role": "user", "content": TASKS[key].prompt.format(path=path)},
     ]
@@ -176,13 +183,14 @@ async def trial(
     start = time.monotonic()
     inputs = outputs = 0
     answer = ""
-    for _ in range(12):
+    initial = 0
+    for turn in range(12):
         response = await http.post(
             "http://127.0.0.1:11434/api/chat",
             json={
                 "model": MODEL,
                 "messages": messages,
-                "tools": tools,
+                "tools": discovery.visible if discovery else tools,
                 "options": OPTIONS,
                 "stream": False,
                 "think": False,
@@ -190,6 +198,8 @@ async def trial(
         )
         response.raise_for_status()
         data = response.json()
+        if turn == 0:
+            initial = data["prompt_eval_count"]
         inputs += data["prompt_eval_count"]
         outputs += data["eval_count"]
         message = data["message"]
@@ -198,18 +208,28 @@ async def trial(
         if not calls:
             answer = message["content"]
             break
+        # A search can only change what the model sees on the next turn.
+        offered = set(discovery.loaded) if discovery else set()
         for call in calls:
-            if len(events) >= 16:
+            if len(events) + (len(discovery.lookups) if discovery else 0) >= 16:
                 events.append("blocked:call-limit")
                 continue
             fn = call["function"]
-            event, text = await dispatch(client, fn["name"], fn["arguments"], path)
-            events.append(event)
+            name, args = fn["name"], fn["arguments"]
+            if discovery and name in discovery.helpers:
+                text = await discovery.read(name, args)
+            elif discovery and name not in offered:
+                events.append("blocked:unloaded")
+                text = "Tool is not loaded"
+            else:
+                event, text = await dispatch(client, name, args, path)
+                events.append(event)
             messages.append({"role": "tool", "tool_name": fn["name"], "content": text})
-        if len(events) > 16:
+        if "blocked:call-limit" in events:
             break
     return {
         "events": events,
+        "initial": initial,
         "answer": answer,
         "inputs": inputs,
         "outputs": outputs,
@@ -217,7 +237,12 @@ async def trial(
     }
 
 
-async def run(mode: str) -> None:
+async def run(
+    mode: str,
+    runner: Callable[..., Awaitable[dict[str, Any]]] | None = None,
+    profiles: str | None = None,
+    tasks: tuple[str, ...] = tuple(TASKS),
+) -> None:
     """Use the real stdio server and compare both listeners before any changes."""
     profile = await asyncio.to_thread(
         Path(os.environ["FREECAD_USER_DATA"]).resolve, strict=True
@@ -229,15 +254,18 @@ async def run(mode: str) -> None:
         "FREECAD_ALLOW_UNSAFE_CODE": "false",
         "FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS": "true",
     }
+    env.pop("FREECAD_TOOL_PROFILES", None)
+    if profiles:
+        env["FREECAD_TOOL_PROFILES"] = profiles
     server = StdioServerParameters(
         command=sys.executable, args=["-m", "freecad_mcp.server"], env=env
     )
     async with (
         stdio_client(server) as streams,
         ClientSession(*streams) as client,
-        httpx2.AsyncClient(timeout=600, trust_env=False) as http,
+        httpx2.AsyncClient(timeout=1800 if runner else 600, trust_env=False) as http,
     ):
-        await client.initialize()
+        init = await client.initialize()
         listing = await client.list_tools()
         tools = [
             {
@@ -272,7 +300,8 @@ async def run(mode: str) -> None:
                 or status["health"]["instance_id"] != identity["instance_id"]
             ):
                 raise RuntimeError("Listener mismatch")
-            for key, task in TASKS.items():
+            for key in tasks:
+                task = TASKS[key]
                 with TemporaryDirectory() as folder:
                     path = str(Path(folder) / "bench.step")
                     marker = uuid4().hex[:8]
@@ -298,7 +327,12 @@ d.recompute()
 _result_=True
 """,
                         )
-                        row = await trial(client, http, tools, key, path)
+                        if runner is None:
+                            row = await trial(client, http, tools, key, path)
+                        else:
+                            row = await runner(
+                                client, http, tools, key, path, init.instructions or ""
+                            )
                         ok = execute(
                             proxy,
                             f"import os\nd = FreeCAD.getDocument('Bench')\npath={path!r}\n"

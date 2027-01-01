@@ -538,6 +538,151 @@ Never charge trusted setup or independent verification to the model.
 - Large needs inventory pages through the requested listing. Error needs
   the initial misspelled inspection, inventory and corrected inspection.
 
+### Discovery comparison and defaults
+
+**Keep the full catalog by default.** Use native deferral when your client
+supports it and measure the whole conversation. An eager client with a fixed
+workload can select [profiles](../getting-started/configuration.md#tool-profiles).
+Use [search and guides](../guide/resources.md#session-discovery) for a specific
+question. No external model is required to use these resources. All executions
+still use typed tools and the existing approval policy.
+
+V5h used the [V6 prompts and scoring](#current-catalog-task-baseline) on
+FreeCAD 27.1 GUI, macOS, Python 3.13.18 and both authenticated loopback
+bridges. The local client used all ten tasks. Hosted Codex used the same
+bridge, Part box and broken Cut tasks, covering a read, creation and repair.
+Each cell represents one pass through the indicated tasks. Compare within
+each client and bridge. The hosted subset cannot establish an overall V6
+score or measure STEP fidelity.
+
+#### Local Ollama
+
+The [V6 repeat](#current-catalog-task-baseline) scored 9/20 with all ten
+artifacts correct. Current Full scored 8/20 and kept all ten artifacts.
+Total input fell 42% and input per pass fell 35%, but extra calls rose from
+22 to 29. Profile scored 10/20 with all artifacts correct and 63% lower
+input per pass overall. It missed the 60% saving on socket alone and still
+started above 23,000 tokens. No condition reached 80% completion or halved
+extra calls. These small samples do not establish a reliable ranking.
+
+Names, Search and Guides all met the 10,000 initial token and 60% savings
+targets on both bridges. Only Names preserved all ten artifacts among these
+three. Search attempted individual sketch edges outside the V6 policy on
+both bridges. The sketch guide starts a new document with example dimensions,
+while the prompt supplies an existing document and different dimensions.
+Both guide trials attempted document creation. Check the starting state
+and substitute requested dimensions before following a guide. A preliminary
+guide run scored 8/20 versus 5/20 here. The reported run enforces schema
+visibility at the start of each turn, with no unloaded calls in that run.
+Fixed sampling settings do not guarantee identical outcomes.
+
+Each row covers ten tasks and five independent checks. First is the maximum
+initial prompt including instructions, helpers and task text (historical
+estimate for Repeat). E/B/R counts MCP errors, policy blocks and retries.
+The expected refusal is separate from errors and blocks. Lookups count
+client helper calls, including misses.
+
+| Mode | Bridge | Pass | Checks passed | First | Input | Output | Input/pass | Calls | Extra | E/B/R | Lookups/misses | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Repeat | Socket | 5 | 5 | ≈56000 | 1999211 | 1297 | 399842 | 27 | 11 | 1/1/1 | 0/0 | 95.72 |
+| Repeat | XML-RPC | 4 | 5 | ≈56000 | 1999223 | 1302 | 499806 | 27 | 11 | 1/1/1 | 0/0 | 157.03 |
+| Full | Socket | 4 | 5 | 31132 | 1172659 | 1750 | 293165 | 31 | 16 | 1/2/2 | 0/0 | 545.31 |
+| Full | XML-RPC | 4 | 5 | 31134 | 1141221 | 1735 | 285305 | 29 | 13 | 1/1/1 | 0/0 | 151.63 |
+| Names | Socket | 4 | 5 | 514 | 165050 | 2820 | 41262 | 31 | 15 | 1/2/3 | 32/5 | 408.32 |
+| Names | XML-RPC | 3 | 5 | 515 | 145662 | 2542 | 48554 | 27 | 11 | 1/1/2 | 32/5 | 208.98 |
+| Search | Socket | 3 | 4 | 515 | 113574 | 2643 | 37858 | 29 | 16 | 1/7/6 | 40/17 | 336.63 |
+| Search | XML-RPC | 3 | 3 | 516 | 112074 | 2680 | 37358 | 27 | 14 | 1/6/5 | 40/17 | 215.51 |
+| Guides | Socket | 3 | 4 | 589 | 156078 | 2723 | 52026 | 33 | 19 | 1/5/3 | 33/15 | 353.45 |
+| Guides | XML-RPC | 2 | 3 | 589 | 149178 | 2257 | 74589 | 35 | 26 | 1/14/12 | 32/14 | 159.94 |
+| Profile | Socket | 5 | 5 | 23133 | 804791 | 1384 | 160958 | 27 | 12 | 1/1/2 | 0/0 | 759.66 |
+| Profile | XML-RPC | 5 | 5 | 23134 | 828376 | 1400 | 165675 | 28 | 13 | 1/1/2 | 0/0 | 113.68 |
+
+Ollama 0.40.26 used `qwen3.8:27b-mlx` (5642e97495e1) with the V6 sampling
+settings, 12 turns and 16 calls including discovery. Repeat predates V5.
+The current runs include server instructions. Full sends all 176 schemas.
+Profile eagerly sends 136. Names simulates deferral with the V5a name
+matcher. Search uses the session search resource. Guides adds an optional
+workflow lookup. These three client adapters start with only helpers and
+add matching typed definitions on the next turn. No automatic fallback or
+manual tool selection was used. The server never dispatches by a generic
+tool name. Ollama does not break out cache hits in these counts. An initial
+profile request timed out before a result and a setup retry timed out
+before scoring. We repeated that condition with a longer inference timeout.
+
+#### Hosted Codex
+
+Codex CLI 0.172.0 with GPT-6.2-Sol passed **36/36** strict trials and
+**24/24** independent checks. Every row below has three passes, two checks
+and zero recorded domain errors, blocks or retries. Shorter metadata with
+eager loading saved 32% on socket and 46% on XML-RPC per success relative
+to legacy. No row cut prompt tokens by 60% or unnecessary calls by 50%.
+Native mode used more total input than current eager on both bridges, but
+less uncached input. The CLI reports aggregate cached input and no separate
+first-request count. The initial context target applies only to Ollama.
+
+| Mode | Bridge | Input | Cached | Output | Input/pass | Calls | Extra | Reads/misses | Seconds |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Legacy | Socket | 481974 | 329816 | 347 | 160658 | 9 | 4 | 0/0 | 21.84 |
+| Legacy | XML-RPC | 482845 | 327067 | 362 | 160948 | 10 | 5 | 0/0 | 25.90 |
+| Full | Socket | 326181 | 230479 | 356 | 108727 | 9 | 4 | 0/0 | 22.93 |
+| Full | XML-RPC | 261330 | 199461 | 303 | 87110 | 9 | 4 | 0/0 | 19.98 |
+| Native | Socket | 376971 | 331790 | 526 | 125657 | 10 | 5 | 0/0 | 33.67 |
+| Native | XML-RPC | 405597 | 362598 | 663 | 135199 | 10 | 5 | 2/1 | 36.76 |
+| Profile | Socket | 394437 | 361764 | 607 | 131479 | 10 | 5 | 0/0 | 34.77 |
+| Profile | XML-RPC | 428186 | 400437 | 580 | 142729 | 8 | 3 | 0/0 | 37.17 |
+| Search | Socket | 503799 | 462016 | 778 | 167933 | 10 | 5 | 8/2 | 44.24 |
+| Search | XML-RPC | 542313 | 512523 | 834 | 180771 | 9 | 4 | 6/2 | 45.49 |
+| Guides | Socket | 563198 | 501605 | 897 | 187733 | 12 | 7 | 7/2 | 43.20 |
+| Guides | XML-RPC | 508171 | 468935 | 879 | 169390 | 12 | 7 | 9/2 | 42.56 |
+
+Legacy uses descriptions from before V5c and no server instructions.
+Full uses current metadata and instructions. Both set
+`supports_search_tool=false` in a temporary model catalog. Native uses
+the client's default model support. Profile uses that same client with
+136 tools (`core,parametric,modeling`). Search adds a URI hint and permits
+search and schema reads. Guides also offers the workflow index and steps.
+A discovery summary is available except in Legacy. Reads include attempts
+outside the selected resource set. Internal provider searches and retries
+are invisible in the CLI totals for calls. Their latency and tokens are
+included. See [native discovery](#native-tool-discovery) for separate
+request-level routing evidence.
+
+#### Interpreting and repeating the measurements
+
+Input/pass divides **all** prompt tokens, including failures and cache hits,
+by strict passes. Calls count attempted domain actions. Extra uses the
+[unnecessary call rubric](#counting-unnecessary-calls), including verification
+beyond required evidence. Treat the broken Cut prompt as already identifying
+the missing link. Count one retry for the corrected inspection after the
+expected spelling error. Timings include discovery and model responses.
+Fixed order, model warm-up, concurrent workloads, cache reuse and CLI startup
+make these unsuitable for transport rankings. Local inference incurred no
+API fee. Hosted subscription usage had no reported per-task dollar amount.
+
+Run `uv run python -m tests.evaluation.discovery_report` offline to recompute
+both tables from [the traces](https://github.com/spkane/freecad-addon-robust-mcp-server/tree/main/tests/evaluation).
+For fresh runs follow the [disposable GUI setup](#reproducing-the-evaluation)
+and run one client at a time on each instance. Use a signed-in Codex CLI
+and Unix-domain `nc` only for the hosted sample. This sends synthetic task
+data and tool results to the provider and consumes account usage. The
+ephemeral client runs in an empty directory with shell, apps and plugins
+disabled. A private socket relay exposes only the fixture catalog and
+restricted discovery reads. The relay applies the V6 argument policy
+before MCP dispatch. Only the descriptions come from the historical tree.
+
+```bash
+uv run python -m tests.evaluation.comparison full guides search names profile > local.jsonl
+base=$(mktemp -d)
+git archive 1d51d15135dc50ca1de2d6b620b23a28684cb03c src | tar -x -C "$base"
+PYTHONPATH="$base/src" uv run python -c '
+import asyncio, json
+from freecad_mcp.server import mcp
+print(json.dumps({t.name: t.description for t in asyncio.run(mcp.list_tools())}))
+' > "$base/old.json"
+uv run python -m tests.evaluation.hosted "$base/old.json" full native legacy profile search guides > hosted.jsonl
+uv run python -m tests.evaluation.discovery_report --local local.jsonl --hosted hosted.jsonl
+```
+
 ### Independent plate geometry fixture
 
 Run the fixture against a disposable FreeCAD instance with both listeners
