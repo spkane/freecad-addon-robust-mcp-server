@@ -70,9 +70,10 @@ The discovery summary links to this index. Read one URI to get ordered
   property correction, read it back and recheck dependents.
 
 Only the requested guide is returned. Look up individual schemas through
-[session discovery](#session-discovery). Reading a guide checks bridge
-status once and never runs the steps or grants approval. Recheck if the
-session changes. Stop on denial.
+[session discovery](#session-discovery). The server checks bridge status
+once, only after finding the task and all required tools. Reading a guide
+never runs the steps or grants approval. Recheck if the session changes.
+Stop on denial.
 
 No steps are returned for an `unknown_workflow`, for `missing_tools`
 (see `missing`), or for `workflow_unavailable` (see `blockers` for blocked
