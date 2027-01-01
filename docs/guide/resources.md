@@ -6,14 +6,14 @@ for a task. To perform an operation, see the [tool catalog](tools.md).
 
 ## Discovery
 
-The server registers **10 fixed resources**, **3 resource templates** and
+The server registers **11 fixed resources**, **5 resource templates** and
 **12 prompts**. How you request them depends on the client. A client may
 expose a resource browser, a prompt menu or only a subset of MCP features.
 
 | MCP request                | What to use it for                                      |
 | -------------------------- | ------------------------------------------------------- |
 | `resources/list`           | Discover fixed resource URIs.                           |
-| `resources/templates/list` | Find URI patterns that accept document or object names. |
+| `resources/templates/list` | Find URI patterns that accept names or search terms.    |
 | `resources/read`           | Fetch JSON text at a concrete URI.                      |
 | `prompts/list`             | Discover prompt names and argument requirements.        |
 | `prompts/get`              | Request prepared messages for a prompt.                 |
@@ -25,10 +25,42 @@ bridge. Some results include local paths, document properties or console
 output. Review [what leaves the machine](security.md#data-leaving-the-machine)
 before sharing results with an external service.
 
+## Session discovery
+
+For a client with resource support, start at `freecad://discovery`. It
+returns counts by category, bridge mode, connection, GUI and FreeCAD version,
+plus search limits and URI templates. Each read checks current registrations.
+Only a status check needs the bridge. Search runs locally without a model.
+
+1. Read `freecad://discovery/search/stp` to find both STEP import and export.
+   Use `round-edges` for a multiword alias. All words must match. Case and
+   punctuation are ignored. Exact names rank first, then aliases, names and
+   titles, then category and description matches. Ties use tool name order.
+1. Check `total` and `truncated`. Narrow broad searches with more words.
+   A query accepts up to 96 characters and eight words in one URI segment.
+   Longer queries return `query_too_long`. Unmatched or punctuation-only
+   queries return an empty list. Results contain at most eight matches.
+1. Read `freecad://discovery/schema/export_step` for the complete `tool`
+   entry from `tools/list`, including `inputSchema`. Only exact registered
+   names work. Missing names, disabled tools and aliases return
+   `{"registered": false}`.
+
+Each hit and registered schema includes an `availability` estimate.
+`ready` means known session prerequisites pass. `blocked` identifies a
+missing requirement, such as GUI access or FreeCAD 26.3 for the CAM feeds
+and speeds lookup. `unknown` means status or a required field is unavailable.
+`conditional` depends on arguments, local review or CAM installation.
+Operation preparation and retained results require bridge support.
+Check `review` for code, file or argument-dependent review. By default
+review needs a GUI socket connection. For CAM options check
+`cam_get_capabilities`. Discovery cannot grant approval, verify document
+state or guarantee that a call will succeed.
+
 ## Fixed resources
 
 | URI                            | JSON content                                                                                            |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `freecad://discovery`          | Registered counts, session state, search limits and schema lookup.                                      |
 | `freecad://capabilities`       | Tool categories, names and key parameters, resource URIs, prompts and example workflows.                |
 | `freecad://best-practices`     | API patterns, compatibility notes, validation guidance and common pitfalls.                             |
 | `freecad://version`            | FreeCAD version, build details, Python version and GUI availability.                                    |
@@ -42,11 +74,13 @@ before sharing results with an external service.
 
 ## Resource templates
 
-Replace the placeholders with the internal `name` values returned by FreeCAD.
+For documents and objects, replace the placeholders with the internal `name` values returned by FreeCAD.
 A display label may differ from the name.
 
 | URI template                              | JSON content                                                               |
 | ----------------------------------------- | -------------------------------------------------------------------------- |
+| `freecad://discovery/search/{query}`      | Ranked registered tools with availability and review requirements.         |
+| `freecad://discovery/schema/{name}`       | Full registered tool definition and availability by exact tool name.       |
 | `freecad://documents/{name}`              | Name, label, path, object names, modification state and active object.     |
 | `freecad://documents/{name}/objects`      | Each object's internal name, label, type ID and visibility.                |
 | `freecad://objects/{doc_name}/{obj_name}` | Object properties, available shape data, children, parents and visibility. |

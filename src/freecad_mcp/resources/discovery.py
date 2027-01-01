@@ -1,0 +1,189 @@
+"""Read-only discovery over the current MCP registrations and bridge status."""
+
+import json
+import re
+from collections import Counter
+from typing import Any
+from urllib.parse import unquote
+
+from mcp_types import Tool
+
+from freecad_mcp.bridge.base import ConnectionStatus
+from freecad_mcp.config import get_config
+from freecad_mcp.tools.catalog import TOOLS, ToolSpec
+
+_LIMIT = 8
+_MAX_CHARS = 96
+_MAX_WORDS = 8
+_SEARCH = "freecad://discovery/search/{query}"
+_SCHEMA = "freecad://discovery/schema/{name}"
+RESOURCES = {
+    "freecad://discovery": "Session tool counts, environment and search limits",
+    _SEARCH: "Find registered tools by keywords or aliases",
+    _SCHEMA: "Read one registered tool and its full MCP schema",
+}
+
+
+def _words(text: str) -> tuple[str, ...]:
+    return tuple(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def _rank(spec: ToolSpec, words: tuple[str, ...]) -> int:
+    """Prefer exact names and aliases, then matches in names and titles."""
+    name = _words(spec.name)
+    if words == name:
+        return 4
+    if any(words == _words(alias) for alias in spec.aliases):
+        return 3
+    terms = set(words)
+    if terms.issubset((*name, *_words(spec.title))):
+        return 2
+    return int(terms.issubset(_words(" ".join((*spec.search_terms, spec.title)))))
+
+
+def _review(tool: Tool, spec: ToolSpec) -> str:
+    """Separate required review from argument-dependent file access."""
+    if spec.approval == "code":
+        return "code"
+    if spec.approval == "none" or get_config().allow_unreviewed_file_operations:
+        return "none"
+    if spec.file_target:
+        field = spec.file_target[0]
+        if (
+            field in tool.input_schema.get("required", [])
+            or spec.name == "save_document"
+        ):
+            return "file"
+    return "conditional"
+
+
+def _runtime_requirement(name: str, status: ConnectionStatus) -> dict[str, str]:
+    """Mirror network bridge flags and the CAM wizard's minimum version."""
+    if status.mode == "embedded" and name in {"get_console_log", "get_console_output"}:
+        return {"availability": "blocked", "reason": "no_console_history"}
+    if name in {"prepare_operation", "get_operation_result"}:
+        health = status.health or {}
+        if not health.get("operation_tracking"):
+            return {"availability": "blocked", "reason": "requires_operation_tracking"}
+        if name == "get_operation_result" and not health.get("operation_results"):
+            return {"availability": "blocked", "reason": "requires_operation_results"}
+    if name == "cam_feeds_speeds":
+        version = re.match(r"(\d{1,4})\.(\d{1,4})\b", status.freecad_version or "")
+        if not version or tuple(map(int, version.groups())) < (26, 3):
+            return {
+                "availability": "blocked" if version else "unknown",
+                "reason": "requires_freecad_26.3",
+            }
+    return {}
+
+
+def _availability(tool: Tool, status: ConnectionStatus | None) -> dict[str, str]:
+    """Report known prerequisites only. Never authorize or invoke a tool."""
+    spec = TOOLS[tool.name]
+    review = _review(tool, spec)
+    result = {"availability": "ready", "review": review}
+    if status is None:
+        return {**result, "availability": "unknown", "reason": "status_unavailable"}
+    if not status.connected and tool.name not in {
+        "get_connection_status",
+        "get_mcp_server_environment",
+    }:
+        return {**result, "availability": "blocked", "reason": "disconnected"}
+    if review in {"code", "file"} and status.mode != "socket":
+        return {**result, "availability": "blocked", "reason": "review_needs_socket"}
+    if (spec.gui or review in {"code", "file"}) and not status.gui_available:
+        return {
+            **result,
+            "availability": "unknown" if status.gui_available is None else "blocked",
+            "reason": "gui_required",
+        }
+    if extra := _runtime_requirement(tool.name, status):
+        return {**result, **extra}
+    if review != "none" or spec.category == "cam":
+        result["availability"] = "conditional"
+    return result
+
+
+def register_discovery(mcp: Any, get_bridge: Any) -> None:
+    """Register bounded search and schema lookup without adding callable tools."""
+
+    async def registered() -> dict[str, Tool]:
+        return {t.name: t for t in await mcp.list_tools() if t.name in TOOLS}
+
+    async def snapshot() -> ConnectionStatus | None:
+        try:
+            bridge = await get_bridge()
+            return await bridge.get_status()
+        except Exception:
+            # Keep registrations visible without exposing bridge errors.
+            return None
+
+    @mcp.resource("freecad://discovery")
+    async def summary() -> str:
+        """Find registered FreeCAD tools and schema URIs for this session."""
+        tools = await registered()
+        status = await snapshot()
+        return json.dumps(
+            {
+                "registered": len(tools),
+                "categories": Counter(TOOLS[name].category for name in sorted(tools)),
+                "connected": status.connected if status else None,
+                "mode": status.mode if status else None,
+                "gui_available": status.gui_available if status else None,
+                "freecad_version": status.freecad_version if status else None,
+                "search": _SEARCH,
+                "schema": _SCHEMA,
+                "limit": _LIMIT,
+                "max_chars": _MAX_CHARS,
+                "max_words": _MAX_WORDS,
+            }
+        )
+
+    @mcp.resource(_SEARCH)
+    async def search(query: str) -> str:
+        """Match all keywords, e.g. freecad://discovery/search/round-edges."""
+        query = unquote(query)
+        if len(query) > _MAX_CHARS or len(words := _words(query)) > _MAX_WORDS:
+            return json.dumps(
+                {
+                    "error": "query_too_long",
+                    "max_chars": _MAX_CHARS,
+                    "max_words": _MAX_WORDS,
+                }
+            )
+        tools = await registered()
+        ranked = sorted(
+            (-score, name)
+            for name in tools
+            if words and (score := _rank(TOOLS[name], words))
+        )
+        status = await snapshot() if ranked else None
+        matches = [
+            {
+                "name": name,
+                "description": TOOLS[name].description,
+                **_availability(tools[name], status),
+            }
+            for _, name in ranked[:_LIMIT]
+        ]
+        return json.dumps(
+            {
+                "total": len(ranked),
+                "truncated": len(ranked) > _LIMIT,
+                "matches": matches,
+            }
+        )
+
+    @mcp.resource(_SCHEMA)
+    async def schema(name: str) -> str:
+        """Read a full tools/list entry by exact registered name."""
+        tool = (await registered()).get(name)
+        if tool is None:
+            return json.dumps({"registered": False})
+        return json.dumps(
+            {
+                "registered": True,
+                **_availability(tool, await snapshot()),
+                "tool": tool.model_dump(mode="json", by_alias=True, exclude_none=True),
+            }
+        )

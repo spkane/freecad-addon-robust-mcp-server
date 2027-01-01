@@ -10,6 +10,7 @@ import json
 from typing import Any
 
 from freecad_mcp.bridge.console import ConsoleHistoryUnavailableError
+from freecad_mcp.resources.discovery import RESOURCES, register_discovery
 from freecad_mcp.tools.catalog import capability_groups, workflow_steps
 
 
@@ -20,6 +21,7 @@ def register_resources(mcp: Any, get_bridge: Any) -> None:
         mcp: The MCPServer instance.
         get_bridge: Async function to get the active bridge.
     """
+    register_discovery(mcp, get_bridge)
 
     @mcp.resource("freecad://version")
     async def resource_version() -> str:
@@ -587,6 +589,7 @@ get_sketch_info() for dof and state. A null dof means the count is unavailable."
             "description": "FreeCAD Robust MCP Server catalog including optional tools. Use tools/list for enabled tools and complete argument schemas.",
             "tools": capability_groups(),
             "resources": [
+                *({"uri": uri, "description": desc} for uri, desc in RESOURCES.items()),
                 {
                     "uri": "freecad://capabilities",
                     "description": "Full catalog including optional tools",
