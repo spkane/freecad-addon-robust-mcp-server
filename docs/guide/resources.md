@@ -6,7 +6,7 @@ for a task. To perform an operation, see the [tool catalog](tools.md).
 
 ## Discovery
 
-The server registers **11 fixed resources**, **5 resource templates** and
+The server registers **12 fixed resources**, **6 resource templates** and
 **12 prompts**. How you request them depends on the client. A client may
 expose a resource browser, a prompt menu or only a subset of MCP features.
 
@@ -56,21 +56,49 @@ review needs a GUI socket connection. For CAM options check
 `cam_get_capabilities`. Discovery cannot grant approval, verify document
 state or guarantee that a call will succeed.
 
+## Workflow guidance
+
+Read `freecad://discovery/workflows` for a small map of task names to URIs.
+The discovery summary links to this index. Read one URI to get ordered
+`steps` with a tool name, guidance, availability and review requirements.
+
+- `freecad://discovery/workflows/sketch-to-step` starts a new document,
+  pads a rectangular profile, validates the document and exports the Body.
+  Substitute the requested dimensions and destination.
+- `freecad://discovery/workflows/recompute-recovery` starts with the failed
+  document and its original diagnostics. Inspect the source, confirm any
+  property correction, read it back and recheck dependents. Use the same
+  source `doc_name` and `object_name` for inspection, correction and read-back.
+  Recompute and validate the original failing document by name.
+
+Only the requested guide is returned. Look up individual schemas through
+[session discovery](#session-discovery). The server checks bridge status
+once, only after finding the task and all required tools. Reading a guide
+never runs the steps or grants approval. Recheck if the session changes.
+Stop on denial.
+
+No steps are returned for an `unknown_workflow`, for `missing_tools`
+(see `missing`), or for `workflow_unavailable` (see `blockers` for blocked
+or unknown prerequisites). For example, default file review requires a
+GUI socket bridge, so check the guide before starting the sketch.
+A conditional step still requires its normal runtime checks.
+
 ## Fixed resources
 
-| URI                            | JSON content                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `freecad://discovery`          | Registered counts, session state, search limits and schema lookup.                                      |
-| `freecad://capabilities`       | Tool categories, names and key parameters, resource URIs, prompts and example workflows.                |
-| `freecad://best-practices`     | API patterns, compatibility notes, validation guidance and common pitfalls.                             |
-| `freecad://version`            | FreeCAD version, build details, Python version and GUI availability.                                    |
-| `freecad://status`             | Connection state, mode, version, GUI, latency, error and [bridge health](tools.md#bridge-health).       |
-| `freecad://documents`          | Open documents with internal names, labels, paths, object counts, modification state and active object. |
-| `freecad://active-document`    | Active document details including object names, or `null` if none is active.                            |
-| `freecad://workbenches`        | Workbench names, labels and active flags. Headless results can include fallback names.                  |
-| `freecad://workbenches/active` | Active workbench name and label, or `null`.                                                             |
-| `freecad://macros`             | Macro names, file paths, descriptions and system flags.                                                 |
-| `freecad://console`            | Up to 100 recent lines and their count, or an error if history is unavailable.                          |
+| URI                             | JSON content                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `freecad://discovery`           | Registered counts, session state, search limits and schema lookup.                                      |
+| `freecad://discovery/workflows` | Workflow task names and guide URIs without steps.                                                       |
+| `freecad://capabilities`        | Tool categories, names and key parameters, resource URIs, prompts and example workflows.                |
+| `freecad://best-practices`      | API patterns, compatibility notes, validation guidance and common pitfalls.                             |
+| `freecad://version`             | FreeCAD version, build details, Python version and GUI availability.                                    |
+| `freecad://status`              | Connection state, mode, version, GUI, latency, error and [bridge health](tools.md#bridge-health).       |
+| `freecad://documents`           | Open documents with internal names, labels, paths, object counts, modification state and active object. |
+| `freecad://active-document`     | Active document details including object names, or `null` if none is active.                            |
+| `freecad://workbenches`         | Workbench names, labels and active flags. Headless results can include fallback names.                  |
+| `freecad://workbenches/active`  | Active workbench name and label, or `null`.                                                             |
+| `freecad://macros`              | Macro names, file paths, descriptions and system flags.                                                 |
+| `freecad://console`             | Up to 100 recent lines and their count, or an error if history is unavailable.                          |
 
 ## Resource templates
 
@@ -81,6 +109,7 @@ A display label may differ from the name.
 | ----------------------------------------- | -------------------------------------------------------------------------- |
 | `freecad://discovery/search/{query}`      | Ranked registered tools with availability and review requirements.         |
 | `freecad://discovery/schema/{name}`       | Full registered tool definition and availability by exact tool name.       |
+| `freecad://discovery/workflows/{task}`    | One ordered guide or details of unmet session prerequisites.               |
 | `freecad://documents/{name}`              | Name, label, path, object names, modification state and active object.     |
 | `freecad://documents/{name}/objects`      | Each object's internal name, label, type ID and visibility.                |
 | `freecad://objects/{doc_name}/{obj_name}` | Object properties, available shape data, children, parents and visibility. |

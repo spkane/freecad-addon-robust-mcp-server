@@ -133,3 +133,103 @@ async def test_live_prerequisites(monkeypatch: pytest.MonkeyPatch) -> None:
         result = await _read(client, "/search/cuboid")
         assert result["matches"][0]["availability"] == "unknown"
         assert "private details" not in json.dumps(result)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("optional", [False, True])
+async def test_workflows_on_demand(
+    optional: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the selected sequence reaches the client, with live review flags."""
+    monkeypatch.setenv("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", "False")
+    bridge = AsyncMock()
+    status = bridge.return_value.get_status
+    status.return_value = ConnectionStatus(True, "socket", "1.1", True)
+    async with Client(_server(bridge, optional=optional)) as client:
+        summary = await _read(client)
+        assert summary["workflows"] == "freecad://discovery/workflows"
+        index = await _read(client, "/workflows")
+        assert set(index) == {"sketch-to-step", "recompute-recovery"}
+        assert all(task not in json.dumps(summary) for task in index)
+        assert await _read(client, "/workflows/unknown") == {
+            "error": "unknown_workflow",
+            "workflows": summary["workflows"],
+        }
+        status.assert_awaited_once()
+        names = {tool.name for tool in (await client.list_tools()).tools}
+        guides = {}
+        for task, uri in index.items():
+            assert uri == summary["workflows"] + "/" + task
+            status.reset_mock()
+            guide = await _read(client, uri.removeprefix("freecad://discovery"))
+            status.assert_awaited_once()
+            assert guide["task"] == task
+            assert len(json.dumps(guide)) < 1800
+            assert all(step["tool"] in names for step in guide["steps"])
+            guides[task] = guide["steps"]
+
+        sketch = guides["sketch-to-step"]
+        assert [step["tool"] for step in sketch] == [
+            "create_document",
+            "create_partdesign_body",
+            "create_sketch",
+            "add_sketch_rectangle",
+            "pad_sketch",
+            "validate_document",
+            "export_step",
+        ]
+        assert sketch[-1]["review"] == "file"
+        assert sketch[-1]["availability"] == "conditional"
+        assert "object_names" in sketch[-1]["guidance"]
+        recovery = guides["recompute-recovery"]
+        assert [step["tool"] for step in recovery] == [
+            "validate_document",
+            "inspect_object",
+            "edit_object",
+            "inspect_object",
+            "recompute_document",
+            "validate_document",
+        ]
+        assert "broken_references" in recovery[1]["guidance"]
+        assert (
+            "source. Use its doc_name and internal object_name"
+            in recovery[1]["guidance"]
+        )
+        for step in recovery[2:4]:
+            assert "same source doc_name" in step["guidance"]
+            assert "object_name" in step["guidance"]
+        for step in recovery[4:]:
+            assert "original failing doc_name" in step["guidance"]
+        assert "failure" in recovery[3]["guidance"]
+        assert "export_step" not in json.dumps(recovery)
+        assert "broken_references" not in json.dumps(sketch)
+        bridge.return_value.execute_python.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_workflow_prerequisites(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never offer a partial sequence when a later step is unavailable."""
+    monkeypatch.setenv("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", "False")
+    bridge = AsyncMock()
+    status = bridge.return_value.get_status
+    server = _server(bridge)
+    path = "/workflows/sketch-to-step"
+    async with Client(server) as client:
+        status.return_value = ConnectionStatus(True, "xmlrpc", "1.1", True)
+        blocked = await _read(client, path)
+        assert blocked["blockers"]["export_step"]["reason"] == "review_needs_socket"
+        assert "steps" not in blocked
+        assert "steps" in await _read(client, "/workflows/recompute-recovery")
+        status.return_value = ConnectionStatus(True, "socket", "1.1", True)
+        assert "steps" in await _read(client, path)
+        status.side_effect = RuntimeError("private bridge error")
+        unknown = await _read(client, path)
+        assert unknown["blockers"]["export_step"]["availability"] == "unknown"
+        assert "steps" not in unknown and "private" not in json.dumps(unknown)
+        server.remove_tool("export_step")
+        status.reset_mock()
+        assert await _read(client, path) == {
+            "error": "missing_tools",
+            "missing": ["export_step"],
+        }
+        status.assert_not_awaited()
