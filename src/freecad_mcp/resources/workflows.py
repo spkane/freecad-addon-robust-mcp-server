@@ -50,22 +50,24 @@ WORKFLOWS: dict[str, tuple[tuple[ToolSpec, str], ...]] = {
         ),
         (
             TOOLS["edit_object"],
-            "Only for a confirmed, supported property correction, pass object_name "
-            "and properties. Otherwise stop for clarification. "
-            "Never undo unrelated edits.",
+            "For a confirmed, supported edit, pass the same source doc_name, "
+            "object_name and the approved properties. Otherwise stop for "
+            "clarification. Never undo unrelated edits.",
         ),
         (
             TOOLS["inspect_object"],
-            "Read back even after a failed edit. Stop on failure or mismatch.",
+            "Read back with the same source doc_name and object_name even after a "
+            "failed edit. Stop on failure or mismatch.",
         ),
         (
             TOOLS["recompute_document"],
-            "Recompute the affected document. On failure inspect error and diagnostics "
-            "instead of replaying the edit.",
+            "Pass the original failing doc_name. On failure inspect error "
+            "and diagnostics instead of replaying the edit.",
         ),
         (
             TOOLS["validate_document"],
-            "Recheck affected dependents, broken references and recompute_needed. "
+            "Use the original failing doc_name. Recheck affected dependents, "
+            "broken references and recompute_needed. "
             "Report remaining failures before saving.",
         ),
     ),

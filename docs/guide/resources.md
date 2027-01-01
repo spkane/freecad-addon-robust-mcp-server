@@ -67,7 +67,9 @@ The discovery summary links to this index. Read one URI to get ordered
   Substitute the requested dimensions and destination.
 - `freecad://discovery/workflows/recompute-recovery` starts with the failed
   document and its original diagnostics. Inspect the source, confirm any
-  property correction, read it back and recheck dependents.
+  property correction, read it back and recheck dependents. Use the same
+  source `doc_name` and `object_name` for inspection, correction and read-back.
+  Recompute and validate the original failing document by name.
 
 Only the requested guide is returned. Look up individual schemas through
 [session discovery](#session-discovery). The server checks bridge status
