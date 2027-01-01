@@ -78,9 +78,9 @@ async def test_unloaded_and_budget() -> None:
         },
     )
     row = await trial(client, http, tools, "part", "/bench.step", "", discovery)
-    assert row["events"] == ["blocked:unloaded", "blocked:call-limit"]
+    assert row["events"] == ["blocked:create_box:unloaded"]
     assert row["initial"] == row["inputs"] == 10
-    assert discovery.lookups == ["miss:search_tools"] * 15
+    assert discovery.lookups == ["miss:search_tools"] * 15 + ["blocked:search_tools"]
     client.call_tool.assert_not_called()
 
 
@@ -103,7 +103,8 @@ async def test_hosted_relay() -> None:
     assert relay.lookups == ["miss:summary", "miss:workflow", "miss:search_tools"]
     relay.events = ["list_documents"] * 13
     await relay.resource("freecad://discovery")
-    assert relay.events[-1] == "blocked:call-limit"
+    assert len(relay.events) == 13
+    assert relay.lookups[-1] == "blocked:summary"
     assert client.read_resource.await_count == 1
 
 
@@ -171,7 +172,14 @@ async def test_search_does_not_authorize_same_response() -> None:
         response({"content": "socket"}),
     ]
     row = await trial(client, http, tools, "bridge", "/bench.step", "", discovery)
-    assert row["events"] == ["blocked:unloaded", "get_connection_status"]
+    assert row["events"] == [
+        "blocked:get_connection_status:unloaded",
+        "get_connection_status",
+    ]
+    assert counts("bridge", row["events"]) == (1, 1)
+    assert counts(
+        "bridge", ["blocked:create_box:unloaded", "blocked:inspect_object:unloaded"]
+    ) == (2, 0)
     client.call_tool.assert_awaited_once_with("get_connection_status", {})
 
 
@@ -195,3 +203,16 @@ def test_published_comparison() -> None:
         rows = [data["local"][strategy + "/" + mode] for mode in ("socket", "xmlrpc")]
         assert sum(r["passed"] for r in rows) == passes
         assert sum(r["artifacts"] for r in rows) == artifacts
+
+
+async def test_schema_registration_controls_miss_count() -> None:
+    """A valid schema URI can refer to a tool outside this session."""
+    client = AsyncMock()
+    relay = Relay(client, [definition("create_box")], "/bench.step", "", "search")
+    client.read_resource.side_effect = [
+        resource({"registered": False}),
+        resource({"registered": True}),
+    ]
+    for name in ("absent", "create_box"):
+        await relay.resource("freecad://discovery/schema/" + name)
+    assert relay.lookups == ["miss:search_tools", "search_tools"]

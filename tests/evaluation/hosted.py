@@ -101,11 +101,16 @@ class Relay:
             label = "workflow"
         text = "Unavailable in this comparison"
         if len(self.events) + len(self.lookups) >= 16:
-            self.events.append("blocked:call-limit")
-        elif allowed and self.strategy != "legacy":
+            self.lookups.append("blocked:" + label)
+            return {"contents": [{"uri": uri, "text": "Call limit reached"}]}
+        if allowed and self.strategy != "legacy":
             text = await read_text(self.client, uri)
             data = json.loads(text)
-            if not data.get("error") and data.get("matches") != []:
+            if (
+                not data.get("error")
+                and data.get("matches") != []
+                and data.get("registered") is not False
+            ):
                 self.lookups.append(label)
                 return {"contents": [{"uri": uri, "text": text}]}
         self.lookups.append("miss:" + label)

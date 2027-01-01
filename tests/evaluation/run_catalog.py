@@ -210,22 +210,28 @@ async def trial(
             break
         # A search can only change what the model sees on the next turn.
         offered = set(discovery.loaded) if discovery else set()
+        limited = False
         for call in calls:
-            if len(events) + (len(discovery.lookups) if discovery else 0) >= 16:
-                events.append("blocked:call-limit")
-                continue
             fn = call["function"]
             name, args = fn["name"], fn["arguments"]
+            if len(events) + (len(discovery.lookups) if discovery else 0) >= 16:
+                limited = True
+                if discovery and name in discovery.helpers:
+                    discovery.lookups.append("blocked:" + name)
+                else:
+                    events.append("blocked:call-limit")
+                continue
             if discovery and name in discovery.helpers:
                 text = await discovery.read(name, args)
             elif discovery and name not in offered:
-                events.append("blocked:unloaded")
+                label = name if name in discovery.catalog else "unknown"
+                events.append(f"blocked:{label}:unloaded")
                 text = "Tool is not loaded"
             else:
                 event, text = await dispatch(client, name, args, path)
                 events.append(event)
             messages.append({"role": "tool", "tool_name": fn["name"], "content": text})
-        if "blocked:call-limit" in events:
+        if limited:
             break
     return {
         "events": events,
@@ -350,6 +356,10 @@ _result_=True
                             expected,
                             ok,
                         )
+                        if any(
+                            e.startswith("blocked:") for e in row.get("lookups", [])
+                        ):
+                            reason = "outside fixture policy"
                         print(
                             json.dumps(
                                 dict(

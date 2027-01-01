@@ -87,6 +87,7 @@ def metrics(rows: list[dict[str, Any]], tasks: tuple[str, ...]) -> dict[str, Any
         "retries": sum(retries),
         "extra": sum(extra),
         "reads": len(reads),
+        "blocked_reads": sum(e.startswith("blocked:") for e in reads),
         "misses": sum(e.startswith("miss:") for e in reads),
         "seconds": round(sum(r["seconds"] for r in rows), 2),
     }

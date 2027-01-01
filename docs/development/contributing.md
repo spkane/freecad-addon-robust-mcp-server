@@ -580,7 +580,12 @@ Each row covers ten tasks and five independent checks. First is the maximum
 initial prompt including instructions, helpers and task text (historical
 estimate for Repeat). E/B/R counts MCP errors, policy blocks and retries.
 The expected refusal is separate from errors and blocks. Lookups count
-client helper calls, including misses.
+client helper calls, including misses. Each Search sketch trace has one
+over-budget attempt recorded as a domain block. Its type was not captured,
+so calls and extra calls could each be one lower per bridge. Fresh runs
+distinguish blocked lookups. Hosted schema reads originally counted any
+error-free schema response as a hit. The updated scorer also checks
+registration, so historical misses are lower bounds.
 
 | Mode | Bridge | Pass | Checks passed | First | Input | Output | Input/pass | Calls | Extra | E/B/R | Lookups/misses | Seconds |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
