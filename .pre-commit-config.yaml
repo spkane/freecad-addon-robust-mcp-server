@@ -2,7 +2,7 @@
 # https://pre-commit.com/
 
 default_language_version:
-  python: python3.11  # Must match FreeCAD's bundled Python version
+  python: python3.13.18  # Must match FreeCAD's bundled Python version
 
 repos:
   # ==========================================================================
@@ -95,7 +95,7 @@ repos:
     hooks:
       - id: safety
         name: safety (dependency vulnerabilities)
-        entry: uvx --python 3.11 --from safety==3.8.1 safety scan --policy-file .safety-policy.yml --detailed-output
+        entry: uvx --python 3.13.18 --from safety==3.8.1 safety scan --policy-file .safety-policy.yml --detailed-output
         language: system
         pass_filenames: false
         files: ^(pyproject\.toml|uv\.lock|\.safety-policy\.yml)$
@@ -207,11 +207,14 @@ repos:
   # ==========================================================================
   # GitHub Actions Linting
   # ==========================================================================
-  - repo: https://github.com/rhysd/actionlint
-    rev: v1.7.12
+  - repo: local
     hooks:
-      - id: actionlint
-        name: actionlint (GitHub Actions linter)
+      - id: arbitre
+        name: Arbitre (GitHub Actions linter)
+        entry: mise exec -- arbitre
+        language: system
+        pass_filenames: false
+        files: '^(\.github/(workflows/.*|arbitre|dependabot)|(.*/)?action)\.ya?ml$'
 
   # ==========================================================================
   # Shell Script Linting

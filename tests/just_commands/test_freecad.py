@@ -181,7 +181,7 @@ class TestFreecadRuntime:
     """Runtime tests for FreeCAD commands (require FreeCAD)."""
 
     @pytest.fixture(autouse=True)
-    def skip_if_no_freecad(self) -> Generator[None, None, None]:
+    def skip_if_no_freecad(self) -> Generator[None]:
         """Skip if FreeCAD unavailable; kill orphaned processes on teardown."""
         if not freecad_available():
             pytest.skip("FreeCAD not available")

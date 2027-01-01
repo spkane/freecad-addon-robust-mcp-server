@@ -65,18 +65,18 @@ runs:
         echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
 
         # Find the Linux AppImage asset URL for the detected architecture
-        # Priority: conda build with py311 > any conda build > any AppImage
+        # Priority: conda build with py313 > any conda build > any AppImage
         # The conda builds are the officially recommended AppImages
         APPIMAGE_URL=""
         APPIMAGE_NAME=""
 
-        # First try: conda build with py311 (most specific, preferred)
-        APPIMAGE_URL=$(echo "$RELEASE_INFO" | jq -r ".assets[] | select(.name | test(\"conda-Linux-${ARCH_SUFFIX}-py311\\\\.AppImage$\")) | .browser_download_url" | head -1)
-        APPIMAGE_NAME=$(echo "$RELEASE_INFO" | jq -r ".assets[] | select(.name | test(\"conda-Linux-${ARCH_SUFFIX}-py311\\\\.AppImage$\")) | .name" | head -1)
+        # First try: conda build with py313 (most specific, preferred)
+        APPIMAGE_URL=$(echo "$RELEASE_INFO" | jq -r ".assets[] | select(.name | test(\"conda-Linux-${ARCH_SUFFIX}-py313\\\\.AppImage$\")) | .browser_download_url" | head -1)
+        APPIMAGE_NAME=$(echo "$RELEASE_INFO" | jq -r ".assets[] | select(.name | test(\"conda-Linux-${ARCH_SUFFIX}-py313\\\\.AppImage$\")) | .name" | head -1)
 
         # Second try: any conda build for the architecture
         if [ -z "$APPIMAGE_URL" ] || [ "$APPIMAGE_URL" = "null" ]; then
-            echo "Note: py311 conda build not found, trying any conda build..."
+            echo "Note: py313 conda build not found, trying any conda build..."
             APPIMAGE_URL=$(echo "$RELEASE_INFO" | jq -r ".assets[] | select(.name | test(\"conda-Linux-${ARCH_SUFFIX}.*\\\\.AppImage$\")) | .browser_download_url" | head -1)
             APPIMAGE_NAME=$(echo "$RELEASE_INFO" | jq -r ".assets[] | select(.name | test(\"conda-Linux-${ARCH_SUFFIX}.*\\\\.AppImage$\")) | .name" | head -1)
         fi
@@ -103,104 +103,38 @@ runs:
             echo "ERROR: Release asset does not provide a valid SHA256 digest"
             exit 1
         fi
-        echo "url=$APPIMAGE_URL" >> "$GITHUB_OUTPUT"
-        echo "name=$APPIMAGE_NAME" >> "$GITHUB_OUTPUT"
-        echo "sha256=${APPIMAGE_DIGEST#sha256:}" >> "$GITHUB_OUTPUT"
+        {
+            echo "url=$APPIMAGE_URL"
+            echo "name=$APPIMAGE_NAME"
+            echo "sha256=${APPIMAGE_DIGEST#sha256:}"
+        } >> "$GITHUB_OUTPUT"
 
-    - name: Cache FreeCAD AppImage
-      id: cache-freecad
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: ~/freecad-appimage
-        key: ${{ runner.os }}-${{ steps.freecad-release.outputs.arch }}-freecad-appimage-${{ steps.freecad-release.outputs.tag }}-${{ steps.freecad-release.outputs.sha256 }}
-
-    - name: Download FreeCAD AppImage
-      if: steps.cache-freecad.outputs.cache-hit != 'true'
+    - name: Download and verify FreeCAD AppImage
       shell: bash
+      env:
+        APPIMAGE_URL: ${{ steps.freecad-release.outputs.url }}
+        APPIMAGE_SHA256: ${{ steps.freecad-release.outputs.sha256 }}
       run: |
         mkdir -p ~/freecad-appimage
-        echo "Downloading FreeCAD ${{ steps.freecad-release.outputs.tag }}..."
-        # Use retry, timeout, and fail-fast flags for reliable downloads
+        cd ~/freecad-appimage
         curl -L --retry 3 --retry-delay 5 --connect-timeout 30 --max-time 600 \
-            -f -o ~/freecad-appimage/FreeCAD.AppImage \
-            "${{ steps.freecad-release.outputs.url }}"
-        chmod +x ~/freecad-appimage/FreeCAD.AppImage
-
-    - name: Verify FreeCAD AppImage digest
-      shell: bash
-      run: |
-        echo "${{ steps.freecad-release.outputs.sha256 }}  $HOME/freecad-appimage/FreeCAD.AppImage" \
-            | sha256sum --check --strict
+            -f -o FreeCAD.AppImage "$APPIMAGE_URL"
+        echo "$APPIMAGE_SHA256  FreeCAD.AppImage" | sha256sum --check --strict
+        chmod +x FreeCAD.AppImage
 
     - name: Setup FreeCAD AppImage
       shell: bash
       run: |
-        # Make AppImage executable (in case restored from cache)
-        chmod +x ~/freecad-appimage/FreeCAD.AppImage
-
-        # Extract AppImage for headless use (AppImages need FUSE which isn't available in CI)
-        # Skip extraction if already extracted (from cache)
         cd ~/freecad-appimage
-        if [ ! -d "squashfs-root" ]; then
-            echo "Extracting AppImage..."
-            if ! ./FreeCAD.AppImage --appimage-extract > /dev/null 2>&1; then
-                echo "ERROR: AppImage extraction failed"
-                exit 1
-            fi
-            # Verify extraction produced expected structure
-            if [ ! -d "squashfs-root/usr/bin" ]; then
-                echo "ERROR: Extracted AppImage missing expected structure"
-                exit 1
-            fi
-        else
-            echo "Using cached extracted AppImage"
-        fi
+        test ! -e squashfs-root
+        ./FreeCAD.AppImage --appimage-extract > /dev/null
+        test -d squashfs-root/usr/bin
 
-        # Create wrapper scripts that use AppRun to properly set up the environment
-        # The conda-based FreeCAD AppImage has complex environment requirements
-        # Using AppRun ensures all paths and variables are correctly configured
-        APPIMAGE_DIR="$HOME/freecad-appimage/squashfs-root"
-
-        # Check if AppRun exists and show its structure
-        echo "Checking AppImage structure..."
-        ls -la "$APPIMAGE_DIR/" | head -20
-        if [ -f "$APPIMAGE_DIR/AppRun" ]; then
-            echo "AppRun found, will use it for wrappers"
-        else
-            echo "WARNING: AppRun not found, falling back to direct execution"
-        fi
-
-        # Create freecadcmd wrapper - use AppRun with freecadcmd as argument
-        {
-            echo '#!/bin/bash'
-            echo "export APPDIR=\"$APPIMAGE_DIR\""
-            echo "export APPIMAGE_EXTRACT_AND_RUN=1"
-            echo "# Use AppRun if available, otherwise direct execution"
-            echo "if [ -f \"\$APPDIR/AppRun\" ]; then"
-            echo "    exec \"\$APPDIR/AppRun\" freecadcmd \"\$@\""
-            echo "else"
-            echo "    export LD_LIBRARY_PATH=\"\$APPDIR/usr/lib:\$LD_LIBRARY_PATH\""
-            echo "    exec \"\$APPDIR/usr/bin/freecadcmd\" \"\$@\""
-            echo "fi"
-        } | sudo tee /usr/local/bin/freecadcmd > /dev/null
-        sudo chmod +x /usr/local/bin/freecadcmd
-
-        # Create freecad (GUI) wrapper - use AppRun with freecad as argument
-        {
-            echo '#!/bin/bash'
-            echo "export APPDIR=\"$APPIMAGE_DIR\""
-            echo "export APPIMAGE_EXTRACT_AND_RUN=1"
-            echo "# Use AppRun if available, otherwise direct execution"
-            echo "if [ -f \"\$APPDIR/AppRun\" ]; then"
-            echo "    exec \"\$APPDIR/AppRun\" freecad \"\$@\""
-            echo "else"
-            echo "    export LD_LIBRARY_PATH=\"\$APPDIR/usr/lib:\$LD_LIBRARY_PATH\""
-            echo "    exec \"\$APPDIR/usr/bin/freecad\" \"\$@\""
-            echo "fi"
-        } | sudo tee /usr/local/bin/freecad > /dev/null
-        sudo chmod +x /usr/local/bin/freecad
-
-        echo "Created wrapper scripts for freecad and freecadcmd"
+        mkdir -p "$HOME/freecad-appimage/bin"
+        for binary in freecad freecadcmd; do
+            install -m 755 "$GITHUB_ACTION_PATH/launcher.sh" "$HOME/freecad-appimage/bin/$binary"
+        done
+        echo "$HOME/freecad-appimage/bin" >> "$GITHUB_PATH"
 
     - name: Verify FreeCAD installation
       shell: bash
@@ -219,7 +153,7 @@ runs:
             echo "--- which freecad ---"
             which freecad || echo "freecad not found in PATH"
             echo "--- FreeCAD AppImage bin directory ---"
-            ls -la ~/freecad-appimage/squashfs-root/usr/bin/ | head -20 || echo "Directory not found"
+            find "$HOME/freecad-appimage/squashfs-root/usr/bin" -maxdepth 1 -ls | sed -n '1,20p'
             echo "--- PATH ---"
             echo "$PATH"
             echo "=== End Diagnostic Information ==="

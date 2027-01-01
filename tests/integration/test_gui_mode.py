@@ -35,7 +35,7 @@ pytestmark = [pytest.mark.integration, pytest.mark.gui, requires_gui]
 
 
 @pytest.fixture(scope="module")
-def temp_dir() -> Generator[str, None, None]:
+def temp_dir() -> Generator[str]:
     """Create a temporary directory for test files."""
     with tempfile.TemporaryDirectory() as tmpdir:
         yield tmpdir

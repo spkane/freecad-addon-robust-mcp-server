@@ -9,6 +9,10 @@ runs:
         ref: main
         path: cam-inventory-update
         persist-credentials: false
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version-file: "cam-inventory-update/.python-version"
     - name: Generate and propose inventory update
       shell: bash
       working-directory: cam-inventory-update

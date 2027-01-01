@@ -42,7 +42,7 @@ def _unique_suffix() -> str:
 
 
 @pytest.fixture(scope="module")
-def temp_dir() -> Generator[str, None, None]:
+def temp_dir() -> Generator[str]:
     """Create a temporary directory for test files."""
     with tempfile.TemporaryDirectory() as tmpdir:
         yield tmpdir

@@ -50,7 +50,7 @@ workbench, and trust store; credential protection by itself is insufficient.
 - Reject replayed, expired, malformed, and unauthenticated requests before
   placing work in the FreeCAD execution queue.
 - Validate XML-RPC authentication before XML parsing; Python's standard XML-RPC
-  parser is [not safe for untrusted XML](https://docs.python.org/3.11/library/xml.html).
+  parser is [not safe for untrusted XML](https://docs.python.org/3.13/library/xml.html).
 - Bind only literal loopback addresses. Enforce request size, connection, read
   deadline, and queue limits independently of authentication.
 - Captured stdout and stderr are each limited to 1,000,000 UTF-8 bytes and

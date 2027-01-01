@@ -1,21 +1,18 @@
-"""Tests for install module just commands.
-
-These tests verify that installation commands work correctly.
-Note: Some tests may modify local installations.
-"""
+"""Exercise install recipes with disposable uv tools and FreeCAD profiles."""
 
 from __future__ import annotations
 
 import os
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 import pytest
+from scripts.install_workbench import default_mod_directory
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from tests.just_commands.conftest import JustRunner
 
 
@@ -63,6 +60,13 @@ class TestInstallSyntax:
         assert result.success, f"Syntax error in '{command}': {result.stderr}"
 
     @pytest.mark.just_syntax
+    def test_server_install_python(self, just: JustRunner) -> None:
+        """Install the server with the same interpreter used for development."""
+        result = just.dry_run("install::mcp-server")
+        assert result.success
+        assert "uv tool install --python 3.13.18" in result.output
+
+    @pytest.mark.just_syntax
     def test_workbench_installer_uses_portable_script(self, just: JustRunner) -> None:
         """The workbench recipe delegates to the platform-independent installer."""
         result = just.dry_run("install::mcp-bridge-workbench")
@@ -72,6 +76,33 @@ class TestInstallSyntax:
 
 class TestInstallRuntime:
     """Runtime tests for install commands."""
+
+    @pytest.fixture(autouse=True)
+    def isolated_installation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Redirect nested just invocations, including default profile discovery."""
+        home = tmp_path / "test home"
+        home.mkdir()
+        for key in ("HOME", "USERPROFILE"):
+            monkeypatch.setenv(key, str(home))
+        for key in (
+            "APPDATA",
+            "LOCALAPPDATA",
+            "XDG_DATA_HOME",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "UV_CACHE_DIR",
+            "UV_TOOL_DIR",
+            "UV_TOOL_BIN_DIR",
+        ):
+            monkeypatch.setenv(key, str(home / key))
+        # Just exports an empty Mod argument for several nested recipes. Keep
+        # both the override and platform-specific default inside the sandbox.
+        monkeypatch.delenv("FREECAD_INSTALL_MOD_DIR", raising=False)
+        assert default_mod_directory().resolve().is_relative_to(home.resolve())
+        monkeypatch.setenv("PATH", str(Path(sys.executable).parent), prepend=os.pathsep)
+        monkeypatch.setenv("PATH", os.environ["UV_TOOL_BIN_DIR"], prepend=os.pathsep)
 
     @pytest.mark.just_runtime
     def test_workbench_installer_with_explicit_mod_directory(
@@ -161,36 +192,50 @@ class TestInstallRuntime:
     @pytest.mark.slow
     def test_mcp_server_install_uninstall(self, just: JustRunner) -> None:
         """MCP server install and uninstall should work."""
-        # Install
-        result = just.run("install::mcp-server", timeout=300)
-        assert result.success, f"MCP server install failed: {result.stderr}"
-
-        # Verify installation
-        status_result = just.run("install::status", timeout=60)
-        assert "Robust MCP Server" in status_result.stdout
-
-        # Uninstall
-        uninstall_result = just.run("install::uninstall-mcp-server", timeout=60)
-        assert uninstall_result.success, (
-            f"MCP server uninstall failed: {uninstall_result.stderr}"
+        executable = Path(os.environ["UV_TOOL_BIN_DIR"]) / (
+            "freecad-mcp.exe" if os.name == "nt" else "freecad-mcp"
         )
+        tool = Path(os.environ["UV_TOOL_DIR"]) / "freecad-robust-mcp"
+        result = just.run("install::mcp-server", timeout=300)
+        assert result.success, result.output
+        assert tool.is_dir()
+        assert executable.is_file()
+        assert shutil.which("freecad-mcp") == str(executable)
+
+        status = just.run("install::status", timeout=60)
+        assert status.success, status.output
+        assert "Version: freecad-mcp " in status.stdout
+
+        uninstall = just.run("install::uninstall-mcp-server", timeout=60)
+        assert uninstall.success, uninstall.output
+        assert not tool.exists()
+        assert not os.path.lexists(executable)
 
     @pytest.mark.just_runtime
-    def test_uninstall_runs(self, just: JustRunner) -> None:
-        """Uninstall command should run without error.
+    @pytest.mark.parametrize("command", ["install::uninstall", "install::cleanup"])
+    def test_remove_only_selected_components(
+        self, just: JustRunner, command: str
+    ) -> None:
+        """Cleanup additionally removes legacy files but preserves unrelated data."""
+        mod = default_mod_directory()
+        macro = mod.parent / "Macro"
+        legacy = mod / "MCPBridge"
+        legacy.mkdir(parents=True)
+        macro.mkdir()
+        old_macro = macro / "StartMCPBridge.FCMacro"
+        old_macro.touch()
+        other = mod / "OtherWorkbench"
+        other.mkdir()
+        other_macro = macro / "Other.FCMacro"
+        other_macro.touch()
+        install = just.run("install::mcp-bridge-workbench", timeout=120)
+        assert install.success, install.output
+        assert (mod / "RobustMCPBridge/package.xml").is_file()
 
-        This command uninstalls all components. It may complete with warnings
-        if nothing is installed, but should not error.
-        """
-        result = just.run("install::uninstall", timeout=120)
-        # Command should succeed even if nothing was installed
-        assert result.success, f"Uninstall failed: {result.stderr}"
-
-    @pytest.mark.just_runtime
-    def test_cleanup_runs(self, just: JustRunner) -> None:
-        """Cleanup command should run without error.
-
-        This command cleans up caches and temporary files.
-        """
-        result = just.run("install::cleanup", timeout=60)
-        assert result.success, f"Cleanup failed: {result.stderr}"
+        result = just.run(command, timeout=120)
+        assert result.success, result.output
+        assert not (mod / "RobustMCPBridge").exists()
+        assert legacy.is_dir() == (command == "install::uninstall")
+        assert old_macro.is_file() == (command == "install::uninstall")
+        assert other.is_dir()
+        assert other_macro.is_file()

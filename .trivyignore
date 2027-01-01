@@ -22,7 +22,7 @@
 # =============================================================================
 
 # --- Alpine Base Image CVEs (No Fix Available) ---
-# These are in the python:3.11-alpine base image's system packages.
+# These are in the Python Alpine base image's system packages.
 # We run `apk upgrade --no-cache` in the Dockerfile to get the latest patches,
 # but some CVEs may not have fixes yet.
 

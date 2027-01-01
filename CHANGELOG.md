@@ -4,6 +4,13 @@ Use this summary to coordinate server and workbench upgrades. Each component
 is versioned independently. See [component release notes](#component-release-notes)
 for detailed fixes, compatibility changes and contributor credits.
 
+## Unreleased
+
+- The standalone server now requires Python 3.13.18 or newer. Recreate older
+  virtual environments and update the server path in your MCP client. The
+  Docker image includes Python 3.13.18. The workbench continues to run with
+  the Python bundled by each supported FreeCAD release.
+
 ## 0.8.2
 
 - The [server](src/freecad_mcp/RELEASE_NOTES.md#version-082-2026-12-24)

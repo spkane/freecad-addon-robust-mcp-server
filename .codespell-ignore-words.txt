@@ -2,6 +2,7 @@
 justfile
 sigsegv
 mise
+arbitre
 gitleaks
 trufflehog
 linting

@@ -66,7 +66,7 @@ class TestFreecadResources:
             return_value={
                 "version": "1.0.0",
                 "build_date": "2024-01-15",
-                "python_version": "3.11.6",
+                "python_version": "3.13.18",
                 "gui_available": True,
             }
         )

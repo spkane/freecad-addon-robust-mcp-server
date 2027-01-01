@@ -16,9 +16,12 @@ concurrency:
 env:
   DOCKERHUB_REPO: spkane/freecad-robust-mcp
 
+permissions: {}
+
 jobs:
   validate-tag:
     name: Validate Tag Format
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -54,6 +57,7 @@ jobs:
   build:
     name: Build Distribution
     needs: validate-tag
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -64,23 +68,16 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "latest"
-
-      - name: Set up Python
-        run: uv python install 3.11
-
-      - name: Cache uv dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/uv
-            .venv
-          key: ${{ runner.os }}-uv-${{ hashFiles('pyproject.toml', 'uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
+          enable-cache: false
 
       - name: Install build dependencies
         run: uv sync --all-extras
@@ -162,17 +159,17 @@ jobs:
   test-install:
     name: Test Installation
     needs: [validate-tag, build]
+    timeout-minutes: 30
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
-        python-version: ["3.11", "3.12", "3.13"]
 
     steps:
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: ${{ matrix.python-version }}
+          enable-cache: false
 
       - name: Download distribution artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -180,21 +177,26 @@ jobs:
           name: python-package-distributions
           path: dist/
 
-      - name: Install package from wheel
-        shell: bash
-        run: pip install dist/*.whl
-
-      - name: Verify installation
+      - name: Install and verify the wheel
         shell: bash
         run: |
-          set -e
-          pip show freecad-robust-mcp
+          set -euo pipefail
+          uv venv --seed --python 3.13.18 .venv
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export PATH="$PWD/.venv/Scripts:$PATH"
+          else
+            export PATH="$PWD/.venv/bin:$PATH"
+          fi
+          python -c 'import sys; assert sys.version_info[:3] == (3, 13, 18)'
+          python -m pip install dist/*.whl
+          python -m pip show freecad-robust-mcp
           freecad-mcp --help
           python -c 'from importlib.metadata import version; print("freecad-robust-mcp version:", version("freecad-robust-mcp"))'
 
   cam-release-gate:
     name: Test CAM release candidates
     needs: [build]
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -203,6 +205,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Download the exact candidate artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -234,6 +241,7 @@ jobs:
   publish-testpypi:
     name: Publish to TestPyPI
     needs: [validate-tag, build, test-install, container-candidate, docker-release]
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     if: contains(needs.validate-tag.outputs.version, '-')
     environment:
@@ -248,6 +256,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Recheck inventory before package publication
         env:
           GH_TOKEN: ${{ github.token }}
@@ -266,6 +279,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: [validate-tag, build, test-install, container-candidate, docker-release]
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     if: ${{ !contains(needs.validate-tag.outputs.version, '-') }}
     environment:
@@ -280,6 +294,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Recheck inventory before package publication
         env:
           GH_TOKEN: ${{ github.token }}
@@ -296,6 +315,7 @@ jobs:
   container-candidate:
     name: Build and Test Container Candidate
     needs: [validate-tag, build, test-install, cam-release-gate]
+    timeout-minutes: 60
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -313,10 +333,10 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "latest"
+          enable-cache: false
 
       - name: Install project dependencies
         run: |
-          uv python install 3.11
           uv sync --all-extras
 
       - name: Set up QEMU
@@ -341,8 +361,6 @@ jobs:
           tags: ${{ env.DOCKERHUB_REPO }}:candidate-${{ github.run_id }}-${{ github.run_attempt }}
           build-args: |
             VERSION=${{ needs.validate-tag.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
           provenance: true
           sbom: true
 
@@ -395,6 +413,7 @@ jobs:
   stage-server-release:
     name: Stage release for recovery
     needs: [validate-tag, build, container-candidate]
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -403,11 +422,36 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Download tested distributions
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: python-package-distributions
           path: dist/
+      - name: Extract release notes section
+        run: |
+          VERSION="${{ needs.validate-tag.outputs.version }}"
+          RELEASE_NOTES="src/freecad_mcp/RELEASE_NOTES.md"
+
+          # Extract section for this version from RELEASE_NOTES.md
+          # Format: ## Version X.Y.Z (date)
+          # Extract everything between this version header and the next ## Version header
+          CHANGELOG_CONTENT=$(awk -v version="$VERSION" '
+              BEGIN { found=0 }
+              /^## Version / {
+                  if (found) exit
+                  if ($3 == version) { found=1; next }
+              }
+              found { print }
+          ' "$RELEASE_NOTES")
+
+          # Write to file for the release body (handles multiline)
+          echo "$CHANGELOG_CONTENT" > changelog_section.md
+
       - name: Recheck reviewed inventory before staging
         env:
           GH_TOKEN: ${{ github.token }}
@@ -423,11 +467,15 @@ jobs:
           wheels=(dist/*.whl)
           test "${#wheels[@]}" -eq 1
           python3 -m scripts.manage_cam_inventory marker --tag "$TAG" --artifact "${wheels[0]}" --output cam-gate-v1.json
-          gh release create "$TAG" --repo "${{ github.repository }}" --verify-tag --draft --title "Staged CAM release $TAG" cam-gate-v1.json "${wheels[0]}"
+          gh release create "$TAG" --verify-tag --draft --generate-notes \
+            --title "Robust MCP Server v${{ needs.validate-tag.outputs.version }}" \
+            --prerelease=${{ needs.validate-tag.outputs.is_prerelease }} \
+            --notes-file changelog_section.md cam-gate-v1.json dist/*
 
   docker-release:
     name: Promote Tested Container
     needs: [validate-tag, container-candidate, stage-server-release]
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -436,6 +484,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
       - name: Recheck inventory before container promotion
         env:
           GH_TOKEN: ${{ github.token }}
@@ -466,6 +519,7 @@ jobs:
       always() && needs.docker-release.result == 'success' &&
       ((needs.validate-tag.outputs.is_prerelease == 'true' && needs.publish-testpypi.result == 'success') ||
        (needs.validate-tag.outputs.is_prerelease == 'false' && needs.publish-pypi.result == 'success'))
+    timeout-minutes: 30
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -476,41 +530,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download distribution artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          name: python-package-distributions
-          path: dist/
-
-      - name: Extract release notes section
-        id: changelog
-        run: |
-          VERSION="${{ needs.validate-tag.outputs.version }}"
-          RELEASE_NOTES="src/freecad_mcp/RELEASE_NOTES.md"
-
-          # Extract section for this version from RELEASE_NOTES.md
-          # Format: ## Version X.Y.Z (date)
-          # Extract everything between this version header and the next ## Version header
-          CHANGELOG_CONTENT=$(awk -v version="$VERSION" '
-              BEGIN { found=0 }
-              /^## Version / {
-                  if (found) exit
-                  if (index($0, version) > 0) { found=1; next }
-              }
-              found { print }
-          ' "$RELEASE_NOTES")
-
-          # Write to file for the release body (handles multiline)
-          echo "$CHANGELOG_CONTENT" > changelog_section.md
-
-          # Check if we got content
-          if [ -n "$CHANGELOG_CONTENT" ]; then
-              echo "found=true" >> "$GITHUB_OUTPUT"
-              echo "Extracted release notes for version $VERSION"
-          else
-              echo "found=false" >> "$GITHUB_OUTPUT"
-              echo "No release notes found for version $VERSION (will use auto-generated notes)"
-          fi
+          python-version-file: ".python-version"
 
       - name: Recheck inventory before GitHub release publication
         env:
@@ -518,22 +541,15 @@ jobs:
         run: python3 -m scripts.manage_cam_inventory check-current
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
-        with:
-          name: "Robust MCP Server v${{ needs.validate-tag.outputs.version }}"
-          tag_name: ${{ github.ref_name }}
-          prerelease: ${{ needs.validate-tag.outputs.is_prerelease == 'true' }}
-          generate_release_notes: true
-          body_path: ${{ steps.changelog.outputs.found == 'true' && 'changelog_section.md' || '' }}
-          draft: false
-          files: dist/*
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --verify-tag --draft=false
 
   update-cam-inventory:
     name: Propose CAM inventory update
     needs: [create-github-release]
     if: always() && needs.create-github-release.result == 'success'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -550,6 +566,7 @@ jobs:
     name: Generate Release Summary
     needs: [validate-tag, publish-pypi, publish-testpypi, docker-release, create-github-release]
     if: always()
+    timeout-minutes: 5
     runs-on: ubuntu-latest
 
     steps:

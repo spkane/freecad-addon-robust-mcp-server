@@ -33,7 +33,7 @@ _freecad-dirs:
     if [[ -n "${FREECAD_INSTALL_MOD_DIR:-}" ]]; then
         MOD_DIR="$FREECAD_INSTALL_MOD_DIR"
     else
-        MOD_DIR=$(cd "{{project_root}}" && uv run --no-project --python ">=3.11" python -c 'from scripts.install_workbench import default_mod_directory; print(default_mod_directory())') || exit 1
+        MOD_DIR=$(cd "{{project_root}}" && uv run --no-project --python "3.13.18" python -c 'from scripts.install_workbench import default_mod_directory; print(default_mod_directory())') || exit 1
     fi
     # Native Windows paths need conversion before Bash filesystem operations.
     if [[ "$OSTYPE" == msys* || "$OSTYPE" == cygwin* ]]; then
@@ -59,7 +59,7 @@ mcp-server:
 
     # Install from the local project directory
     # --force handles reinstallation automatically, no need to uninstall first
-    uv tool install --force "$PROJECT_DIR"
+    uv tool install --python 3.13.18 --force "$PROJECT_DIR"
 
     echo ""
     echo "=========================================="
@@ -102,7 +102,7 @@ uninstall-mcp-server:
 
 # Install the FreeCAD Robust MCP workbench addon to FreeCAD's Mod directory
 # Uses new-style namespace package format: Mod/RobustMCPBridge/freecad/RobustMCPBridge/
-[script("uv", "run", "--no-project", "--python", ">=3.11", "python")]
+[script("uv", "run", "--no-project", "--python", "3.13.18", "python")]
 mcp-bridge-workbench $FREECAD_INSTALL_MOD_DIR="":
     import os
     import runpy
@@ -125,7 +125,7 @@ uninstall-mcp-bridge-workbench $FREECAD_INSTALL_MOD_DIR="":
 
     # Resolve explicit paths before the nested just invocation changes directories.
     if [[ -n "$FREECAD_INSTALL_MOD_DIR" ]]; then
-        FREECAD_INSTALL_MOD_DIR=$(uv run --no-project --python ">=3.11" python -c 'import os; from pathlib import Path; print(Path(os.environ["FREECAD_MCP_INVOCATION_DIR"]) / os.environ["FREECAD_INSTALL_MOD_DIR"])')
+        FREECAD_INSTALL_MOD_DIR=$(uv run --no-project --python "3.13.18" python -c 'import os; from pathlib import Path; print(Path(os.environ["FREECAD_MCP_INVOCATION_DIR"]) / os.environ["FREECAD_INSTALL_MOD_DIR"])')
         export FREECAD_INSTALL_MOD_DIR
     fi
     # Set FreeCAD directories
@@ -170,7 +170,7 @@ status $FREECAD_INSTALL_MOD_DIR="":
 
     # Resolve explicit paths before the nested just invocation changes directories.
     if [[ -n "$FREECAD_INSTALL_MOD_DIR" ]]; then
-        FREECAD_INSTALL_MOD_DIR=$(uv run --no-project --python ">=3.11" python -c 'import os; from pathlib import Path; print(Path(os.environ["FREECAD_MCP_INVOCATION_DIR"]) / os.environ["FREECAD_INSTALL_MOD_DIR"])')
+        FREECAD_INSTALL_MOD_DIR=$(uv run --no-project --python "3.13.18" python -c 'import os; from pathlib import Path; print(Path(os.environ["FREECAD_MCP_INVOCATION_DIR"]) / os.environ["FREECAD_INSTALL_MOD_DIR"])')
         export FREECAD_INSTALL_MOD_DIR
     fi
     # Set FreeCAD directories

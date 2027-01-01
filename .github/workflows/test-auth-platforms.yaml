@@ -52,7 +52,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          uv venv --python 3.11 "$RUNNER_TEMP/release-wheel-venv"
+          uv venv --python "$(cat .python-version)" "$RUNNER_TEMP/release-wheel-venv"
           if [[ "$RUNNER_OS" == "Windows" ]]; then
             PYTHON="$RUNNER_TEMP/release-wheel-venv/Scripts/python.exe"
           else

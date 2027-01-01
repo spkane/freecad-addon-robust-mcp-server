@@ -318,3 +318,45 @@ cp "$FAKE_APPIMAGE_SOURCE" "$destination"
     assert "SHA256 checksum verified successfully" in result.stdout
     assert marker.read_text() == "test-release\n"
     assert (Path(environment["FREECAD_BIN_DIR"]) / "freecadcmd").is_file()
+
+
+@pytest.mark.parametrize("binary", ["freecad", "freecadcmd"])
+@pytest.mark.parametrize("app_run", [True, False])
+def test_action_launcher_isolates_python(
+    tmp_path: Path, binary: str, app_run: bool
+) -> None:
+    """Preserve arguments and use only the AppImage Python libraries."""
+    root = tmp_path / "freecad-appimage/squashfs-root"
+    (root / "usr/bin").mkdir(parents=True)
+    target = root / "AppRun" if app_run else root / "usr/bin" / binary
+    _write_command(
+        target,
+        """#!/bin/sh
+set -eu
+test -z "${PYTHONHOME-}${PYTHONPATH-}"
+echo "$LD_LIBRARY_PATH"
+printf '%s\\n' "$@"
+""",
+    )
+    launcher = PROJECT_ROOT / ".github/actions/setup-freecad/launcher.sh"
+    command = root.parent / "bin" / binary
+    command.parent.mkdir()
+    _write_command(command, launcher.read_text())
+    env = dict(
+        os.environ,
+        HOME=str(tmp_path / "other home"),
+        PYTHONHOME="/runner",
+        PYTHONPATH="/runner/python",
+        LD_LIBRARY_PATH="/runner/lib",
+    )
+    result = subprocess.run(  # noqa: S603 - test launcher and probe
+        [str(command), "file with spaces"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    expected = [str(root / "usr/lib")]
+    if app_run:
+        expected.append(binary)
+    assert result.stdout.splitlines() == [*expected, "file with spaces"]

@@ -20,13 +20,13 @@ _check-safety-auth:
         exit 0
     fi
     # Check if authenticated locally
-    if ! uvx --python 3.11 --from safety==3.8.1 safety auth status >/dev/null 2>&1; then
+    if ! uvx --python 3.13.18 --from safety==3.8.1 safety auth status >/dev/null 2>&1; then
         echo "ERROR: Safety CLI not authenticated."
         echo ""
         echo "Safety CLI requires a free account for dependency vulnerability scanning."
         echo "Run the following command to authenticate:"
         echo ""
-        echo "    uvx --python 3.11 --from safety==3.8.1 safety auth login"
+        echo "    uvx --python 3.13.18 --from safety==3.8.1 safety auth login"
         echo ""
         echo "This only needs to be done once per machine."
         echo "See CLAUDE.md for more details."
@@ -49,7 +49,7 @@ typecheck:
 # Run security scanning (code vulnerabilities)
 security:
     uv run bandit -c {{project_root}}/pyproject.toml -r {{project_root}}/src
-    cd {{project_root}} && uvx --python 3.11 --from safety==3.8.1 safety scan --detailed-output
+    cd {{project_root}} && uvx --python 3.13.18 --from safety==3.8.1 safety scan --detailed-output
 
 # Run spell checking
 spellcheck:

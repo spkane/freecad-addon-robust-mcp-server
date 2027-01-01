@@ -10,17 +10,17 @@ This is a Python project that provides an MCP (Model Context Protocol) server fo
 
 ### Critical: Python Version Must Match FreeCAD
 
-**CRITICAL**: This project **MUST** use the same Python version that the current stable FreeCAD release bundles internally. FreeCAD embeds a specific Python version (e.g., `libpython3.11.dylib`), and using a different Python version causes **fatal crashes** (SIGSEGV) due to ABI incompatibility.
+The standalone server requires Python **3.13.18 or newer**. Pin development,
+CI, Docker and the installer to **3.13.18**, matching the FreeCAD 26.3 Linux
+x86-64 AppImage. Keep `.python-version`, `.mise.toml` and the package minimum
+in `pyproject.toml` aligned.
 
-Before changing the Python version in `.mise.toml` or `pyproject.toml`:
-
-1. Check which Python version FreeCAD bundles:
-   - macOS: `ls /Applications/FreeCAD.app/Contents/Resources/lib/libpython*`
-   - Linux: `ls /usr/lib/freecad/lib/libpython*` or check FreeCAD's Python console
-1. The Python minor version (e.g., 3.11) **must match exactly**
-1. Using Python 3.12+ with FreeCAD that bundles Python 3.11 will crash on `import FreeCAD`
-
-Current requirement: **Python 3.11** (matching FreeCAD 1.0.x bundled Python)
+Only in-process imports require the same Python minor ABI as FreeCAD.
+An incompatible import can crash the process. Check the bundled interpreter
+before changing pins. Inspect `/Applications/FreeCAD.app/Contents/Resources/lib/libpython*`
+on macOS or check `sys.version` in the target FreeCAD console.
+Socket and XML-RPC connections use separate processes and can connect to
+supported FreeCAD releases with older bundled interpreters.
 
 ### FreeCAD Connection Modes
 
@@ -40,7 +40,7 @@ and supported file operations needs a GUI socket connection. See
 **Embedded mode testing:** Embedded mode is tested via mocked unit tests in CI. It does not have integration tests with actual FreeCAD because that would require running FreeCAD in-process on Linux CI runners. For production use, prefer `xmlrpc` or `socket` modes which have full integration test coverage.
 
 **Why embedded mode fails on macOS:**
-FreeCAD's `FreeCAD.so` library links to `@rpath/libpython3.11.dylib` (FreeCAD's bundled Python). When you try to import it from a different Python interpreter (even the same version), it causes a crash because the Python runtime state is incompatible.
+FreeCAD's `FreeCAD.so` library links to `@rpath/libpython3.13.dylib` (FreeCAD's bundled Python). When you try to import it from a different Python interpreter (even the same version), it causes a crash because the Python runtime state is incompatible.
 
 **Recommended setup for macOS/Windows:**
 
@@ -107,10 +107,10 @@ This project uses [Safety CLI](https://safetycli.com/) for dependency vulnerabil
 
 ```bash
 # Register for a free account (interactive)
-uvx --python 3.11 --from safety==3.8.1 safety auth
+uvx --python 3.13.18 --from safety==3.8.1 safety auth
 
 # Or login if you already have an account
-uvx --python 3.11 --from safety==3.8.1 safety auth login
+uvx --python 3.13.18 --from safety==3.8.1 safety auth login
 ```
 
 **Note:** Safety runs in an isolated `uvx` environment to avoid dependency
@@ -310,7 +310,7 @@ Pre-commit runs these checks:
 - **Hadolint**: Dockerfile linting
 - **Trivy**: Dockerfile security misconfiguration scanning
 - **Shellcheck**: Shell script linting
-- **Actionlint**: GitHub Actions workflow linting
+- **Arbitre**: GitHub Actions workflow linting
 - **validate-pyproject**: Python project configuration validation
 - **check-github-workflows**: GitHub workflow schema validation
 - **check-dependabot**: Dependabot config validation
@@ -774,7 +774,7 @@ This catches issues early and ensures code quality standards are met. Never skip
 
 Keep these tools at their latest stable versions:
 
-- Python: **3.11** (must match FreeCAD's bundled Python - see "Critical: Python Version Must Match FreeCAD" above)
+- Pin Python **3.13.18** for development and CI.
 - Ruff: Latest stable
 - MyPy: Latest stable
 - Pytest: Latest stable
@@ -891,7 +891,7 @@ This section describes the purpose and key settings in each configuration file.
 
 | File             | Purpose                                                                                                                                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.mise.toml`     | Pins versions for Python, uv, just, pre-commit, and security tools (trivy, gitleaks, actionlint, markdownlint-cli2). Also sets environment variables for FreeCAD connection settings.                         |
+| `.mise.toml`     | Pins versions for Python, uv, just, pre-commit, and security tools (trivy, gitleaks, arbitre, markdownlint-cli2). Also sets environment variables for FreeCAD connection settings.                            |
 | `pyproject.toml` | Python project configuration: dependencies, build system, tool configs (ruff, mypy, pytest, bandit, codespell, commitizen).                                                                                   |
 | `uv.lock`        | Exact locked versions of all Python dependencies for reproducible builds.                                                                                                                                     |
 
