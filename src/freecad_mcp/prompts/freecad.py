@@ -7,6 +7,12 @@ See docs/guide/resources.md for names and arguments.
 
 from typing import Any
 
+_SESSION = """1. Read `freecad://status` and check `connected`, `freecad_version` and
+   `gui_available` before work.
+2. Check `tools/list` for registered tools. Use only available examples below.
+3. Read `freecad://active-document` when the task needs a document. If none is
+   active, use a registered document tool or ask the user to open one."""
+
 _OPERATIONS = """When tracking is available, call `prepare_operation(tool_name=...)`
 before a change. Submit the tool once with the returned `operation_id` in
 `tools/call` metadata `_meta["freecad-mcp.org/operationId"]`. Normal approvals
@@ -91,9 +97,8 @@ You are connected to the FreeCAD Robust MCP Server. Follow these guidelines for 
 
 ## Session Checklist (Do These First)
 
-1. **Verify connection**: Call `get_connection_status()` to confirm FreeCAD is responding
-2. Read `freecad://best-practices` for workflow guidance.
-3. Check `gui_available` in the connection status before requesting a view.
+{_SESSION}
+4. Read `freecad://best-practices` for workflow guidance.
 
 ## Critical Rules
 
@@ -128,7 +133,7 @@ null. Treat lookup failures as errors.
 ### For Error Prevention
 - Use internal object names returned by the tools. FreeCAD may append a suffix.
 - Check `validate_document()` after complex operations.
-- Check `get_freecad_version()` for version-dependent features.
+- Read `freecad://version` for version-dependent features.
 
 ## Quick Reference
 
@@ -203,10 +208,7 @@ Or read the full `freecad://best-practices` resource for comprehensive documenta
             "general": f"""# FreeCAD AI Assistant Guidance
 
 ## Before Starting Any Task
-1. **Check connection**: Use `get_connection_status()` to verify FreeCAD connection
-2. Check `gui_available` in that response before using view, selection or workbench tools.
-3. Use `get_active_document()` or create one with `create_document(name="MyPart")`.
-4. Use `get_freecad_version()` to check version compatibility.
+{_SESSION}
 
 {_OPERATIONS}
 
@@ -1254,10 +1256,7 @@ p.Rotation = FreeCAD.Rotation(FreeCAD.Vector(0, 0, 1), 45)
 2. Check pairing and start the Robust MCP Bridge in FreeCAD
 3. Verify port numbers match (default: 9876 socket, 9875 xmlrpc)
 
-**Check status:**
-```python
-get_connection_status()
-```
+Read `freecad://status` to check the connection.
 
 ### Connection Drops
 - FreeCAD may be busy with long operations
@@ -1294,7 +1293,7 @@ except Exception as e:
 ## GUI Issues
 
 ### Screenshots Fail
-- Check `gui_available` in `get_connection_status()`
+- Check `gui_available` in `freecad://status`
 - Check for active document and view
 - Verify view type supports screenshots
 

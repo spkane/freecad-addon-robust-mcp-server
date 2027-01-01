@@ -14,14 +14,17 @@ from freecad_mcp.resources.discovery import RESOURCES, register_discovery
 from freecad_mcp.tools.catalog import capability_groups, workflow_steps
 
 
-def register_resources(mcp: Any, get_bridge: Any) -> None:
+def register_resources(
+    mcp: Any, get_bridge: Any, *, profiles: frozenset[str] | None = None
+) -> None:
     """Register FreeCAD resources with the Robust MCP Server.
 
     Args:
         mcp: The MCPServer instance.
         get_bridge: Async function to get the active bridge.
+        profiles: Selected tool profiles for the discovery summary.
     """
-    register_discovery(mcp, get_bridge)
+    register_discovery(mcp, get_bridge, profiles=profiles)
 
     @mcp.resource("freecad://version")
     async def resource_version() -> str:
@@ -430,7 +433,7 @@ sketch.MapMode = 'FlatFace'""",
             },
             "gui_vs_headless": {
                 "description": "Understanding GUI mode limitations",
-                "check_gui": "Use get_connection_status() and check 'gui_available' field",
+                "check_gui": "Read freecad://status and check 'gui_available' field",
                 "gui_only_features": [
                     "get_screenshot() - capturing views",
                     "set_object_visibility() - show/hide objects",

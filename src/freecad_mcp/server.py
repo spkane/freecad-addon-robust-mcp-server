@@ -223,12 +223,19 @@ async def lifespan(_server: MCPServer[Any]) -> AsyncIterator[None]:
             _bridge = None
 
 
-# Create the Robust MCP Server instance with lifespan
+# Profile selection is fixed for this server, including all HTTP sessions.
+_tool_profiles = get_config().tool_profiles
 mcp = MCPServer(
     name="freecad-mcp",
     title="FreeCAD Robust MCP Server",
     instructions=(
-        "Read freecad://discovery for session tool search and individual schemas. "
+        "This server exposes selected tool profiles. Check freecad://discovery "
+        "for registered tools, schemas and workflows. Use internal names and "
+        "explicit doc_name when several documents are open. Lengths in mm, "
+        "angles in degrees unless specified. Respect local review and stop on "
+        "denial. Do not replay uncertain edits after timeouts. Verify changes."
+        if _tool_profiles is not None
+        else "Read freecad://discovery for session tool search and individual schemas. "
         "Use supplied internal names directly when unambiguous. Look up missing "
         "targets before edits. Pass doc_name if several documents are open. "
         "Lengths in mm, angles in degrees unless specified. Use Part for "
@@ -250,13 +257,16 @@ def register_all_components() -> None:
     from freecad_mcp.tools import register_all_tools
 
     register_all_tools(
-        mcp, get_bridge, allow_unsafe_code=get_config().allow_unsafe_code
+        mcp,
+        get_bridge,
+        allow_unsafe_code=get_config().allow_unsafe_code,
+        profiles=_tool_profiles,
     )
 
     # Register resources
     from freecad_mcp.resources import register_resources
 
-    register_resources(mcp, get_bridge)
+    register_resources(mcp, get_bridge, profiles=_tool_profiles)
 
     # Register prompts
     from freecad_mcp.prompts import register_prompts

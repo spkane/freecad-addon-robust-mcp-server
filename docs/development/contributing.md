@@ -75,14 +75,16 @@ unless `call_summary` provides more specific guidance. Include prerequisites,
 units, side effects and failure conditions that affect tool choice.
 `tool_description` adds GUI and review requirements from the definition.
 The definition owns the resource summary, key parameters, guide section,
-purpose, aliases, candidate profiles, GUI needs and review classification.
+purpose, aliases, tool profiles, GUI needs and review classification.
 Resource categories remain stable for existing clients. The guide groups
 tools by task, so one resource category can span multiple sections.
 
 Use `catalog(allow_unsafe_code=...)` with the server's registration setting
 before consuming `search_terms` or `profiles`. Aliases are search vocabulary,
-never callable names. Profile tags do not filter registrations. The server
-still exposes 176 tools by default and five more with unsafe code enabled.
+never callable names. After normal registration, `register_all_tools` removes
+handlers outside the selected [tool profiles](../getting-started/configuration.md#tool-profiles)
+from the MCP registry before accepting requests. Profile selection never
+adds a handler. Update the profile membership tests when assignments change.
 Static requirements describe prerequisites. They cannot establish that a
 particular bridge is connected or that a request will receive approval.
 

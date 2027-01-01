@@ -81,8 +81,9 @@ persistent access control lists; they do not fall back to a shared location.
 
 The MCP server hides `execute_python`, `safe_execute`, `run_macro`,
 `create_macro`, and `create_macro_from_template` by default. Setting
-`FREECAD_ALLOW_UNSAFE_CODE=true` before starting the server exposes them. This
-is a tool-registration setting, not a Python sandbox or a bridge access control.
+`FREECAD_ALLOW_UNSAFE_CODE=true` before starting the server allows their
+registration within the [selected profiles](../getting-started/configuration.md#tool-profiles).
+Neither setting provides a Python sandbox or restricts direct bridge access.
 Other tools can read or write files and modify FreeCAD documents; enable unsafe
 tools only when you need them and trust the client.
 
