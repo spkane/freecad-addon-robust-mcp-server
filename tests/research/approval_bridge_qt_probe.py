@@ -11,6 +11,7 @@ import os
 import secrets
 import socket
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -84,6 +85,66 @@ async def exercise(port: int, secret: bytes, shown: threading.Event) -> None:
         else:
             raise RuntimeError("Pending review did not propagate cancellation")
         assert await bridge.ping() >= 0
+    finally:
+        await bridge.disconnect()
+
+
+async def exercise_compact(port: int, secret: bytes) -> None:
+    """Compare typed and compact calls against the same isolated Qt reviewer."""
+    from mcp import Client
+    from mcp.server.mcpserver import MCPServer
+    from mcp_types import TextContent
+    from tests.evaluation.compact import compact_server
+
+    from freecad_mcp.tools import register_all_tools
+
+    os.environ["FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS"] = "false"
+    bridge = SocketBridge(
+        host="127.0.0.1",
+        port=port,
+        client_id="probe",
+        signer=lambda message: hmac.digest(secret, message, "sha256"),
+    )
+
+    async def get_bridge() -> SocketBridge:
+        return bridge
+
+    server = MCPServer("review")
+    register_all_tools(server, get_bridge, allow_unsafe_code=True)
+    try:
+        await bridge.connect()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "Review.FCStd"
+            path.touch()
+            async with (
+                Client(server) as typed,
+                Client(compact_server(typed)) as compact,
+            ):
+                for client in (typed, compact):
+                    replies = []
+                    for name, args in (
+                        ("execute_python", {"code": "_result_ = 42"}),
+                        ("execute_python", {"code": "FreeCAD.denied_probe = True"}),
+                        ("open_document", {"path": str(path)}),
+                    ):
+                        reply = (
+                            await client.call_tool(
+                                "dispatch", {"tool": name, "arguments": args}
+                            )
+                            if client is compact
+                            else await client.call_tool(name, args)
+                        )
+                        replies.append(reply)
+                    ok, denied, file_error = replies
+                    assert ok.structured_content["result"] == 42
+                    assert denied.structured_content["success"] is False
+                    assert "denied" in denied.structured_content["stderr"].lower()
+                    assert (
+                        file_error.is_error
+                        and isinstance(file_error.content[0], TextContent)
+                        and "denied" in file_error.content[0].text.lower()
+                    )
+                    assert not hasattr(freecad, "denied_probe")
     finally:
         await bridge.disconnect()
 
@@ -199,8 +260,19 @@ async def exercise_production_http(  # noqa: PLR0912
                 await process.wait()
 
 
+def _check_displays(compact: bool, displays: list[tuple[str, list[str]]]) -> None:
+    """Check the code and file fields of each paired Qt dialog."""
+    if compact:
+        assert displays[:3] == displays[3:]
+        assert "_result_ = 42" in displays[0][1]
+        assert "FreeCAD.denied_probe = True" in displays[1][1]
+        assert displays[2][0] == "Review file operation"
+        assert any("Review.FCStd" in text for text in displays[2][1])
+
+
 def main() -> None:
     """Run and clean up the socket listener and Qt event loop."""
+    compact = "--compact" in sys.argv
     app = QtWidgets.QApplication([])
     app.setQuitOnLastWindowClosed(False)
     secret = secrets.token_bytes(32)
@@ -237,8 +309,13 @@ def main() -> None:
 
         def worker() -> None:
             try:
-                asyncio.run(exercise(port, secret, socket_shown))
-                asyncio.run(exercise_production_http(port, secret, plugin, http_shown))
+                if compact:
+                    asyncio.run(exercise_compact(port, secret))
+                else:
+                    asyncio.run(exercise(port, secret, socket_shown))
+                    asyncio.run(
+                        exercise_production_http(port, secret, plugin, http_shown)
+                    )
                 controller = plugin._review_controller
                 plugin._shutdown_review()
                 deadline = time.monotonic() + 3
@@ -254,6 +331,7 @@ def main() -> None:
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
         seen: set[str] = set()
+        displays: list[tuple[str, list[str]]] = []
         deadline = time.monotonic() + 30
         timer = QtCore.QTimer()
 
@@ -263,6 +341,19 @@ def main() -> None:
                 request = controller._request
                 if request.request_id not in seen and controller._dialog is not None:
                     seen.add(request.request_id)
+                    if compact:
+                        dialog = controller._dialog
+                        displays.append(
+                            (
+                                dialog.windowTitle(),
+                                [
+                                    widget.toPlainText()
+                                    for widget in dialog.findChildren(
+                                        QtWidgets.QPlainTextEdit
+                                    )
+                                ],
+                            )
+                        )
                     if request.payload.content == b"FreeCAD.cancelled_probe = True":
                         socket_shown.set()
                     if (
@@ -293,8 +384,9 @@ def main() -> None:
         raise RuntimeError("Probe client did not stop")
     if errors:
         raise RuntimeError("Probe client failed") from errors[0]
-    if not finished.is_set() or len(seen) != 7:
+    if not finished.is_set() or len(seen) != (6 if compact else 7):
         raise RuntimeError("Probe timed out or did not show all reviews")
+    _check_displays(compact, displays)
     if hasattr(freecad, "cancelled_probe"):
         raise RuntimeError("Cancelled review executed")
     if hasattr(freecad, "http_denied_probe"):
