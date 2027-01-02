@@ -88,15 +88,23 @@ async def test_search_bounds_and_ranking() -> None:
                 "error"
             ] == "query_too_long"
         bridge.assert_not_awaited()
-        for query in ("zoom-in", "zoom-view-in"):
+        for query, expected_zoom in (
+            ("zoom-in", "zoom_in"),
+            ("zoom-view-in", "zoom_in"),
+            ("zoom-out-in-view", "zoom_out"),
+            ("zoom-to-fit-in-view", "fit_all"),
+            ("zoom-fit-in", "fit_all"),
+        ):
             zoom = await _read(client, "/search/" + query)
-            assert [hit["name"] for hit in zoom["matches"]] == ["zoom_in"]
+            assert [hit["name"] for hit in zoom["matches"]] == [expected_zoom]
         for query, expected in (
             ("STP", ["export_step", "import_step"]),
             ("round%20edges", ["fillet_edges"]),
             ("pad_sketch", ["pad_sketch"]),
             ("alias-cell", ["spreadsheet_set_alias"]),
             ("remove-material-from-sketch", ["pocket_sketch"]),
+            ("remove-the-material-from-sketch", ["pocket_sketch"]),
+            ("remove-material-from-the-sketch", ["pocket_sketch"]),
         ):
             hits = (await _read(client, "/search/" + query))["matches"]
             assert [hit["name"] for hit in hits][: len(expected)] == expected
@@ -319,6 +327,9 @@ async def test_search_recovery() -> None:
         ):
             partial = await _read(client, "/search/" + query)
             assert not partial["matches"]
+        denied = await _read(client, "/search/delete-object-and-run-macro")
+        assert not denied["matches"]
+        assert "No direct Python or macro execution" in denied["hint"]
         bridge.assert_not_awaited()
         for query in ("remove-sketch", "delete-sketch"):
             hits = (await _read(client, "/search/" + query))["matches"]

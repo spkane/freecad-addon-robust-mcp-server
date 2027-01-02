@@ -16,6 +16,7 @@ from freecad_mcp.tools.catalog import TOOLS, ToolSpec
 _LIMIT = 8
 _MAX_CHARS = 96
 _MAX_WORDS = 8
+_ACTIONS = frozenset(name.partition("_")[0] for name in TOOLS)
 _SEARCH = "freecad://discovery/search/{query}"
 _SCHEMA = "freecad://discovery/schema/{name}"
 _INDEX = "freecad://discovery/workflows"
@@ -72,14 +73,15 @@ _NORMAL = {
 
 def _terms(words: tuple[str, ...]) -> set[str]:
     # Removing material is a cut. It does not delete the sketch or Body.
+    keywords = tuple(w for w in words if w not in _FILLER)
     terms = {
         "cut"
-        if w == "remove" and words[i + 1 : i + 2] == ("material",)
+        if w == "remove" and keywords[i + 1 : i + 2] == ("material",)
         else _NORMAL.get(w, w)
-        for i, w in enumerate(words)
-        if w not in _FILLER
+        for i, w in enumerate(keywords)
     }
-    if "zoom" in terms and "in" in words:
+    # In "zoom out in view" the direction is already explicit.
+    if "zoom" in terms and "in" in words and terms.isdisjoint({"out", "fit"}):
         terms.add("in")
     return terms
 
@@ -111,8 +113,8 @@ def _object_target(names: list[str], text: str) -> str | None:
     # their components for additional actions such as export_DXF.
     tail = text.casefold()[syntax[1][1] :].lstrip("_")
     identifiers = [w for w in re.findall(r"\w+", tail) if w not in _FILLER]
-    actions = {name.partition("_")[0] for name in names}
-    if len(identifiers) > 2 or actions.intersection(_terms(_words(tail))):
+    # Excluded actions must not silently turn into object identifiers.
+    if len(identifiers) > 2 or _ACTIONS.intersection(_terms(_words(tail))):
         return None
     return target
 
