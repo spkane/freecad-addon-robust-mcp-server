@@ -318,6 +318,13 @@ async def test_search_conjunctions() -> None:
             ("delete-object-Stock-and-refresh", []),
             ("delete-object-Stock-and-recompute", []),
             ("delete-object-Cut", ["delete_object"]),
+            ("delete-object-and-inspect-object", ["delete_object", "inspect_object"]),
+            ("delete-objects-and-inspect-object", ["delete_object", "inspect_object"]),
+            ("zoom-view-in-and-zoom-view-out", ["zoom_in", "zoom_out"]),
+            ("zoom-out-and-zoom-in", ["zoom_out", "zoom_in"]),
+            ("zoom-in-and-unsupported", []),
+            ("unsupported-and-zoom-in", []),
+            ("cam-feeds-and-speeds", ["cam_feeds_speeds"]),
             ("import-step-and-export-stl", ["import_step", "export_stl"]),
             ("export-stl-and-import-step", ["export_stl", "import_step"]),
             (
@@ -329,6 +336,9 @@ async def test_search_conjunctions() -> None:
         ):
             result = await _read(client, "/search/" + query)
             assert [hit["name"] for hit in result["matches"]] == expected, query
+        broad = await _read(client, "/search/cam-and-zoom-out")
+        assert broad["truncated"]
+        assert broad["matches"][1]["name"] == "zoom_out"
 
 
 @pytest.mark.asyncio

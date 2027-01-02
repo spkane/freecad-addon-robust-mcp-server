@@ -139,36 +139,36 @@ def _score(
     return int(_matches_prefix(query, index, primary))
 
 
-def _joined_operations(names: list[str], words: tuple[str, ...]) -> list[str]:
-    """Require a complete name or alias per clause and retain request order."""
-    labels: dict[tuple[str, ...], list[str]] = {}
-    for name in sorted(names):
-        for alias in TOOLS[name].aliases:
-            labels.setdefault(_words(alias), []).append(name)
-    for name in names:
-        labels[_words(name)] = [name]
-
-    matches: list[str] = []
-    start = 0
-    for end, word in enumerate((*words, "and")):
-        if word == "and":
-            clause = words[start:end]
-            if clause not in labels:
-                return []
-            matches.extend(labels[clause])
-            start = end + 1
-    return list(dict.fromkeys(matches))
-
-
 def _search(
     names: list[str], text: str, words: tuple[str, ...]
 ) -> tuple[list[str], list[str]]:
-    """Rank within the live registration set. Keep refinements separate from hits."""
+    """Rank each explicit operation separately. Never return a partial request."""
+    if "and" not in words:
+        return _rank(names, words, text)
+
+    matches: list[str] = []
+    alternatives: list[str] = []
+    start = 0
+    for end, word in enumerate((*words, "and")):
+        if word != "and":
+            continue
+        hits, suggestions = _rank(names, words[start:end])
+        if not hits:
+            return [], suggestions
+        # Reserve space in the bounded response for every clause.
+        matches.append(hits[0])
+        alternatives.extend(hits[1:])
+        start = end + 1
+    return list(dict.fromkeys(matches + alternatives)), []
+
+
+def _rank(
+    names: list[str], words: tuple[str, ...], context: str | None = None
+) -> tuple[list[str], list[str]]:
+    """Rank one clause. Only standalone queries allow implicit object context."""
     query = _terms(words)
     if not query:
         return [], []
-    if "and" in words and (joined := _joined_operations(names, words)):
-        return joined, []
     ranked: list[tuple[int, int, str]] = []
     parts: dict[str, set[str]] = {}
     related: list[tuple[int, str]] = []
@@ -198,14 +198,16 @@ def _search(
             continue
         ranked.append((-score, -len(query & primary), name))
     if ranked:
-        return [name for _, _, name in sorted(ranked)], []
-    # A second request must never become an object identifier or
-    # donate a verb or format to another operation.
-    if "and" not in words:
-        if len(parts) > 1 and set().union(*parts.values()) == query:
-            return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
-        if target := _object_target(names, text):
-            return [target], []
+        ranked.sort()
+        if context is None:
+            # Keep equally strong alternatives (e.g. STP) but avoid diluting
+            # an explicit operation with weaker metadata matches.
+            ranked = [item for item in ranked if item[:2] == ranked[0][:2]]
+        return [name for _, _, name in ranked], []
+    if len(parts) > 1 and set().union(*parts.values()) == query:
+        return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
+    if context and (target := _object_target(names, context)):
+        return [target], []
     return [], [name for _, name in sorted(related)[:3]]
 
 

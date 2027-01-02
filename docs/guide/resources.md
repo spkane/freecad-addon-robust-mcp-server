@@ -50,6 +50,8 @@ Only a status check needs the bridge. Search runs locally without a model.
    `body-pad-pocket` finds both operations. Results are ranked by coverage
    with tool names breaking ties. Use `and` between complete names or
    aliases to preserve order, as in `import-step-and-export-stl`.
+   Each clause must match independently. The best match for each appears
+   before tied alternatives. Use object identifiers in standalone searches.
    Search never runs the operations.
 1. Check `total` and `truncated`. Narrow broad searches with more words.
    A query accepts up to 96 characters and eight words in one URI segment.
