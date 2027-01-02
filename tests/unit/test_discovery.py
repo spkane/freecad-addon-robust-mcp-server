@@ -309,6 +309,29 @@ async def test_search_relevance() -> None:
 
 
 @pytest.mark.asyncio
+async def test_search_conjunctions() -> None:
+    """Keep verbs and their arguments together across explicit clauses."""
+    bridge = AsyncMock()
+    bridge.return_value.get_status.return_value = ConnectionStatus(True, "socket")
+    async with Client(_server(bridge)) as client:
+        for query, expected in (
+            ("delete-object-Stock-and-refresh", []),
+            ("delete-object-Stock-and-recompute", []),
+            ("delete-object-Cut", ["delete_object"]),
+            ("import-step-and-export-stl", ["import_step", "export_stl"]),
+            ("export-stl-and-import-step", ["export_stl", "import_step"]),
+            (
+                "delete-sketch-geometry-and-inspect-object",
+                ["delete_sketch_geometry", "inspect_object"],
+            ),
+            ("import-step-and-export-DXF", []),
+            ("body-pad-pocket", ["pad_sketch", "pocket_sketch"]),
+        ):
+            result = await _read(client, "/search/" + query)
+            assert [hit["name"] for hit in result["matches"]] == expected, query
+
+
+@pytest.mark.asyncio
 async def test_search_recovery() -> None:
     """Incomplete operations can suggest keywords without claiming a match."""
     bridge = AsyncMock()

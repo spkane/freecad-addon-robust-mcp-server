@@ -139,6 +139,27 @@ def _score(
     return int(_matches_prefix(query, index, primary))
 
 
+def _joined_operations(names: list[str], words: tuple[str, ...]) -> list[str]:
+    """Require a complete name or alias per clause and retain request order."""
+    labels: dict[tuple[str, ...], list[str]] = {}
+    for name in sorted(names):
+        for alias in TOOLS[name].aliases:
+            labels.setdefault(_words(alias), []).append(name)
+    for name in names:
+        labels[_words(name)] = [name]
+
+    matches: list[str] = []
+    start = 0
+    for end, word in enumerate((*words, "and")):
+        if word == "and":
+            clause = words[start:end]
+            if clause not in labels:
+                return []
+            matches.extend(labels[clause])
+            start = end + 1
+    return list(dict.fromkeys(matches))
+
+
 def _search(
     names: list[str], text: str, words: tuple[str, ...]
 ) -> tuple[list[str], list[str]]:
@@ -146,6 +167,8 @@ def _search(
     query = _terms(words)
     if not query:
         return [], []
+    if "and" in words and (joined := _joined_operations(names, words)):
+        return joined, []
     ranked: list[tuple[int, int, str]] = []
     parts: dict[str, set[str]] = {}
     related: list[tuple[int, str]] = []
@@ -176,10 +199,13 @@ def _search(
         ranked.append((-score, -len(query & primary), name))
     if ranked:
         return [name for _, _, name in sorted(ranked)], []
-    if len(parts) > 1 and set().union(*parts.values()) == query:
-        return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
-    if target := _object_target(names, text):
-        return [target], []
+    # A second request must never become an object identifier or
+    # donate a verb or format to another operation.
+    if "and" not in words:
+        if len(parts) > 1 and set().union(*parts.values()) == query:
+            return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
+        if target := _object_target(names, text):
+            return [target], []
     return [], [name for _, name in sorted(related)[:3]]
 
 

@@ -48,7 +48,9 @@ Only a status check needs the bridge. Search runs locally without a model.
 1. When no single tool matches, search can combine complete multiword tool
    names or aliases that together cover all remaining terms. For example,
    `body-pad-pocket` finds both operations. Results are ranked by coverage
-   with tool names breaking ties. Search never runs the operations.
+   with tool names breaking ties. Use `and` between complete names or
+   aliases to preserve order, as in `import-step-and-export-stl`.
+   Search never runs the operations.
 1. Check `total` and `truncated`. Narrow broad searches with more words.
    A query accepts up to 96 characters and eight words in one URI segment.
    Longer queries return `query_too_long`. Unmatched or punctuation-only
