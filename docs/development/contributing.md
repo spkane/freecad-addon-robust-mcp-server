@@ -568,11 +568,13 @@ extra calls. These small samples do not establish a reliable ranking.
 Names, Search and Guides all met the 10,000 initial token and 60% savings
 targets on both bridges. Only Names preserved all ten artifacts among these
 three. Search attempted individual sketch edges outside the V6 policy on
-both bridges. The sketch guide starts a new document with example dimensions,
-while the prompt supplies an existing document and different dimensions.
-Both guide trials attempted document creation. Check the starting state
-and substitute requested dimensions before following a guide. A preliminary
-guide run scored 8/20 versus 5/20 here. The reported run enforces schema
+both bridges. At the time, the sketch guide called for a new document
+and gave example dimensions. Both guide trials attempted document creation
+even though the prompt specified an existing document and different
+dimensions. See [sketch guide verification](#sketch-guide-verification)
+for the V5i follow-up.
+
+A preliminary guide run scored 8/20 versus 5/20 here. The reported run enforces schema
 visibility at the start of each turn, with no unloaded calls in that run.
 Fixed sampling settings do not guarantee identical outcomes.
 
