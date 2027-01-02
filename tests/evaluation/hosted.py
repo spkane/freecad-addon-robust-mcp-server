@@ -111,6 +111,12 @@ class Relay:
                 and data.get("matches") != []
                 and data.get("registered") is not False
             ):
+                if (
+                    label == "workflow"
+                    and data.get("steps")
+                    and data.get("task") == "sketch-to-step"
+                ):
+                    label = "workflow:sketch-to-step"
                 self.lookups.append(label)
                 return {"contents": [{"uri": uri, "text": text}]}
         self.lookups.append("miss:" + label)
@@ -160,6 +166,14 @@ async def eager_catalog(binary: str, env: dict[str, str], folder: str) -> Path:
     return catalog
 
 
+def approved_tools(key: str) -> set[str]:
+    """Permit STEP only for the sketch fixture, still bound to its temporary path."""
+    approved = READ | WRITE | {"edit_object", "create_object"}
+    if key == "sketch-export":
+        approved.add("export_step")
+    return approved
+
+
 async def hosted(
     client: ClientSession,
     _http: httpx2.AsyncClient,
@@ -184,11 +198,13 @@ async def hosted(
     if not binary or not nc:
         raise RuntimeError("Need Codex and Unix socket nc")
     prompt = "Use only the supplied FreeCAD tools when needed. Do not ask for manual assistance. Reply only DONE on success or FAILED on failure unless the task specifies another exact reply. "
-    if strategy in {"search", "guides"}:
+    if key == "sketch-export" and strategy == "guides":
+        prompt += "Read freecad://discovery/workflows/sketch-to-step before modeling. "
+    elif strategy in {"search", "guides"}:
         prompt += (
             "Read freecad://discovery/search/{keywords} for capability discovery. "
         )
-    if strategy == "guides":
+    if strategy == "guides" and key != "sketch-export":
         prompt += "Read freecad://discovery/workflows for workflow guidance. "
     with TemporaryDirectory(
         dir="/tmp"
@@ -223,9 +239,7 @@ async def hosted(
             "-c",
             "mcp_servers.freecad.required=true",
         ]
-        for name in sorted(
-            relay.names & (READ | WRITE | {"edit_object", "create_object"})
-        ):
+        for name in sorted(relay.names & approved_tools(key)):
             args.extend(
                 ["-c", f'mcp_servers.freecad.tools.{name}.approval_mode="approve"']
             )

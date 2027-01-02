@@ -568,11 +568,13 @@ extra calls. These small samples do not establish a reliable ranking.
 Names, Search and Guides all met the 10,000 initial token and 60% savings
 targets on both bridges. Only Names preserved all ten artifacts among these
 three. Search attempted individual sketch edges outside the V6 policy on
-both bridges. The sketch guide starts a new document with example dimensions,
-while the prompt supplies an existing document and different dimensions.
-Both guide trials attempted document creation. Check the starting state
-and substitute requested dimensions before following a guide. A preliminary
-guide run scored 8/20 versus 5/20 here. The reported run enforces schema
+both bridges. At the time, the sketch guide called for a new document
+and gave example dimensions. Both guide trials attempted document creation
+even though the prompt specified an existing document and different
+dimensions. See [sketch guide verification](#sketch-guide-verification)
+for the V5i follow-up.
+
+A preliminary guide run scored 8/20 versus 5/20 here. The reported run enforces schema
 visibility at the start of each turn, with no unloaded calls in that run.
 Fixed sampling settings do not guarantee identical outcomes.
 
@@ -687,6 +689,45 @@ print(json.dumps({t.name: t.description for t in asyncio.run(mcp.list_tools())})
 uv run python -m tests.evaluation.hosted "$base/old.json" full native legacy profile search guides > hosted.jsonl
 uv run python -m tests.evaluation.discovery_report --local local.jsonl --hosted hosted.jsonl
 ```
+
+### Sketch guide verification
+
+V5i repeats the V6 sketch-to-STEP task with an unrelated document active.
+In the [V5h guide trials](#discovery-comparison-and-defaults) the local
+model tried to create another document on both bridges. The updated
+[guide](../guide/resources.md#selecting-sketch-targets) makes creation
+conditional and uses the dimensions from the task.
+
+On 2027-01-02 UTC, Qwen 3.8 27B via Ollama and GPT-6.2-Sol via Codex CLI
+0.172.0 each passed once on socket and once on XML-RPC with FreeCAD 27.1
+GUI on macOS. All four read the specific guide and reused Bench. Checks
+covered the upward Pad, the 20 × 10 × 4 mm solid, independent STEP reimport,
+the exact open document set and the name, marker and shape of the box in
+Other. The local client chose the guide. The hosted prompt requested it
+explicitly. These four trials verify a specific workflow and do not replace
+the V5h scorecards.
+
+Additional hosted socket probes used the same disposable GUI. In planning
+only, the client stopped for missing and ambiguous documents and chose
+creation for an explicit new-document request. In a separate modeling
+trial it reused the existing Frame Body and empty Profile sketch, converted
+2 × 1 × 0.4 cm to 20 × 10 × 4 mm and exported the verified solid.
+
+Follow the [disposable GUI setup](#reproducing-the-evaluation). Run one
+client at a time. The second command uses hosted quota and sends synthetic
+fixture data to the provider. It requires the same CLI setup as the
+[hosted comparison](#hosted-codex). The fixture permits STEP export only
+to its temporary path and disables file review in its isolated server.
+Normal file approval requirements still apply outside the benchmark.
+
+```bash
+uv run python -m tests.evaluation.workflow local
+uv run python -m tests.evaluation.workflow hosted
+```
+
+Compare the JSON lines with [the recorded trials](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/evaluation/workflow-v1.jsonl).
+A passing row has an empty `failure`, a `workflow:sketch-to-step` lookup
+and true `answer_match` and `artifact` fields.
 
 ### Independent plate geometry fixture
 

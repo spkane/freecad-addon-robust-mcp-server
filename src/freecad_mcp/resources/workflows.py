@@ -5,41 +5,55 @@ from freecad_mcp.tools.catalog import TOOLS, ToolSpec
 WORKFLOWS: dict[str, tuple[tuple[ToolSpec, str], ...]] = {
     "sketch-to-step": (
         (
+            TOOLS["list_documents"],
+            "Match the requested document. Pass its internal doc_name throughout. "
+            "Never substitute the active document. Stop on missing or ambiguous "
+            "targets, denial, failure or uncertain edits. Do not retry.",
+        ),
+        (
             TOOLS["create_document"],
-            "Start a new document. Pass its returned name as doc_name throughout. "
-            "Stop on failure or denial.",
+            "Skip unless a new document was requested. Use returned name as doc_name.",
+        ),
+        (
+            TOOLS["list_objects"],
+            "Find existing Body and sketch. Reuse their internal names.",
         ),
         (
             TOOLS["create_partdesign_body"],
-            "Keep the returned Body name for the sketch and export.",
+            "Only for a new Body. Keep its name for sketch and export.",
         ),
         (
             TOOLS["create_sketch"],
-            "Set body_name to that Body and plane to XY_Plane. Keep the sketch name.",
+            "Only for a new sketch. Pass body_name and requested plane. Keep its name.",
+        ),
+        (
+            TOOLS["get_sketch_info"],
+            "Before reuse check geometry and constraints. Stop if unsure.",
         ),
         (
             TOOLS["add_sketch_rectangle"],
-            "Pass the sketch name as sketch_name with "
-            "x=0, y=0, width=100 and height=60 mm.",
+            "Skip existing geometry. Use sketch_name and requested x, y, width "
+            "and height in mm. Convert units. Honor constraints.",
         ),
         (
             TOOLS["pad_sketch"],
-            "Use the same sketch_name and length=8 mm. Check the new solid.",
+            "Pass sketch_name, requested length in mm and direction. Verify the solid.",
         ),
         (
             TOOLS["validate_document"],
-            "Stop before export if diagnostics report errors or recompute is pending.",
+            "Stop before export on errors or pending recompute.",
         ),
         (
             TOOLS["export_step"],
-            "Set object_names to a list containing only the Body name. Use the "
-            "requested .step file_path. Check path, object_count=1 and size_bytes>0.",
+            "Use requested file_path and only the Body name in object_names. "
+            "Check path, object_count=1 and size_bytes>0.",
         ),
     ),
     "recompute-recovery": (
         (
             TOOLS["validate_document"],
-            "Use the failing doc_name. Preserve the original recompute error and "
+            "Stop on denial or uncertain edits. Use the failing doc_name. "
+            "Preserve the original recompute error and "
             "diagnostics. Compare new, changed and pre_existing failures "
             "with current state.",
         ),
