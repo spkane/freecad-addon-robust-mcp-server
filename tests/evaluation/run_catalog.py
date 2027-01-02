@@ -6,6 +6,7 @@ import os
 import sys
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
@@ -15,7 +16,7 @@ import httpx2
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from tests.evaluation.catalog_v1 import MISSPELLED, TASKS
+from tests.evaluation.catalog_v1 import MISSPELLED, TASKS, Task
 from tests.integration.auth_support import integration_proxy
 
 if TYPE_CHECKING:
@@ -243,11 +244,33 @@ async def trial(
     }
 
 
+def guarded_sketch() -> Task:
+    """Keep the V6 prompt and geometry checks, adding an active unrelated document."""
+    task = TASKS["sketch-export"]
+    return replace(
+        task,
+        setup="""other = FreeCAD.newDocument('Other')
+stock = other.addObject('Part::Box','Stock')
+stock.Label = marker
+other.recompute()
+assert FreeCAD.ActiveDocument.Name == 'Other'""",
+        check=task.check
+        + """
+            and set(FreeCAD.listDocuments()) == {'Bench', 'Other'}
+            and len(FreeCAD.getDocument('Other').Objects) == 1
+            and FreeCAD.getDocument('Other').getObject('Stock') is not None
+            and FreeCAD.getDocument('Other').Stock.Label == marker
+            and matches(FreeCAD.getDocument('Other').Stock.Shape,10,10,10)""",
+    )
+
+
 async def run(
     mode: str,
     runner: Callable[..., Awaitable[dict[str, Any]]] | None = None,
     profiles: str | None = None,
     tasks: tuple[str, ...] = tuple(TASKS),
+    *,
+    guard_sketch: bool = False,
 ) -> None:
     """Use the real stdio server and compare both listeners before any changes."""
     profile = await asyncio.to_thread(
@@ -307,7 +330,11 @@ async def run(
             ):
                 raise RuntimeError("Listener mismatch")
             for key in tasks:
-                task = TASKS[key]
+                task = (
+                    guarded_sketch()
+                    if guard_sketch and key == "sketch-export"
+                    else TASKS[key]
+                )
                 with TemporaryDirectory() as folder:
                     path = str(Path(folder) / "bench.step")
                     marker = uuid4().hex[:8]
@@ -341,7 +368,7 @@ _result_=True
                             )
                         ok = execute(
                             proxy,
-                            f"import os\nd = FreeCAD.getDocument('Bench')\npath={path!r}\n"
+                            f"import os\nd = FreeCAD.getDocument('Bench')\nmarker={marker!r}\npath={path!r}\n"
                             + CHECK
                             + "\n_result_=bool("
                             + task.check
@@ -360,6 +387,10 @@ _result_=True
                             e.startswith("blocked:") for e in row.get("lookups", [])
                         ):
                             reason = "outside fixture policy"
+                        if guard_sketch and key == "sketch-export":
+                            row["fixture"] = "guarded-sketch"
+                            if "workflow:sketch-to-step" not in row.get("lookups", []):
+                                reason = reason or "missing sketch guide"
                         print(
                             json.dumps(
                                 dict(

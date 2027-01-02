@@ -64,9 +64,9 @@ Read `freecad://discovery/workflows` for a small map of task names to URIs.
 The discovery summary links to this index. Read one URI to get ordered
 `steps` with a tool name, guidance, availability and review requirements.
 
-- `freecad://discovery/workflows/sketch-to-step` starts a new document,
-  pads a rectangular profile, validates the document and exports the Body.
-  Substitute the requested dimensions and destination.
+- `freecad://discovery/workflows/sketch-to-step` covers a rectangular
+  sketch, Pad, validation and STEP export. Follow only the steps that
+  apply to the requested document, Body and sketch.
 - `freecad://discovery/workflows/recompute-recovery` starts with the failed
   document and its original diagnostics. Inspect the source, confirm any
   property correction, read it back and recheck dependents. Use the same
@@ -77,13 +77,34 @@ Only the requested guide is returned. Look up individual schemas through
 [session discovery](#session-discovery). The server checks bridge status
 once, only after finding the task and all required tools. Reading a guide
 never runs the steps or grants approval. Recheck if the session changes.
-Stop on denial.
+Stop on denial, failure or an uncertain edit. Check the
+[operation outcome](tools.md#recovering-after-a-timeout) before deciding
+what to do next. Never replay an uncertain mutation.
 
 No steps are returned for an `unknown_workflow`, for `missing_tools`
 (see `missing`), or for `workflow_unavailable` (see `blockers` for blocked
 or unknown prerequisites). For example, default file review requires a
 GUI socket bridge, so check the guide before starting the sketch.
 A conditional step still requires its normal runtime checks.
+
+### Selecting sketch targets
+
+Guide reads do not inspect your open documents. Use `list_documents` to
+resolve the request and pass the internal `doc_name` on every document
+operation, even if another document is active.
+
+| Request                                            | Client action                                                                                                                                                                            |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Use an existing document                           | Match the requested name. Skip `create_document`.                                                                                                                                        |
+| Start a new document                               | Create it once and use its returned internal name.                                                                                                                                       |
+| A named target is missing or several targets match | Stop and ask which target to use. Never silently switch to the active document or create a replacement.                                                                                  |
+| Reuse a Body or sketch                             | Resolve internal names with `list_objects`. Check the sketch with `get_sketch_info`. Skip creation and any geometry already present. Stop if ownership or dimensions cannot be verified. |
+
+Use the requested plane, origin, dimensions, constraints and Pad direction.
+Convert the user's units to millimeters for length arguments. For example,
+a requested width of 2 cm becomes `width=20`. Use this value only for that width. If the requested shape needs constraints beyond the rectangle
+step, apply and verify those separately before padding. Validate before
+export and pass only the intended Body in `object_names`.
 
 ## Fixed resources
 

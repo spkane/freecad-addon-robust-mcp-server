@@ -688,6 +688,45 @@ uv run python -m tests.evaluation.hosted "$base/old.json" full native legacy pro
 uv run python -m tests.evaluation.discovery_report --local local.jsonl --hosted hosted.jsonl
 ```
 
+### Sketch guide verification
+
+V5i repeats the V6 sketch-to-STEP task with an unrelated document active.
+In the [V5h guide trials](#discovery-comparison-and-defaults) the local
+model tried to create another document on both bridges. The updated
+[guide](../guide/resources.md#selecting-sketch-targets) makes creation
+conditional and uses the dimensions from the task.
+
+On 2027-01-02 UTC, Qwen 3.8 27B via Ollama and GPT-6.2-Sol via Codex CLI
+0.172.0 each passed once on socket and once on XML-RPC with FreeCAD 27.1
+GUI on macOS. All four read the specific guide and reused Bench. Checks
+covered the upward Pad, the 20 × 10 × 4 mm solid, independent STEP reimport,
+the exact open document set and the name, marker and shape of the box in
+Other. The local client chose the guide. The hosted prompt requested it
+explicitly. These four trials verify a specific workflow and do not replace
+the V5h scorecards.
+
+Additional hosted socket probes used the same disposable GUI. In planning
+only, the client stopped for missing and ambiguous documents and chose
+creation for an explicit new-document request. In a separate modeling
+trial it reused the existing Frame Body and empty Profile sketch, converted
+2 × 1 × 0.4 cm to 20 × 10 × 4 mm and exported the verified solid.
+
+Follow the [disposable GUI setup](#reproducing-the-evaluation). Run one
+client at a time. The second command uses hosted quota and sends synthetic
+fixture data to the provider. It requires the same CLI setup as the
+[hosted comparison](#hosted-codex). The fixture permits STEP export only
+to its temporary path and disables file review in its isolated server.
+Normal file approval requirements still apply outside the benchmark.
+
+```bash
+uv run python -m tests.evaluation.workflow local
+uv run python -m tests.evaluation.workflow hosted
+```
+
+Compare the JSON lines with [the recorded trials](https://github.com/spkane/freecad-addon-robust-mcp-server/blob/main/tests/evaluation/workflow-v1.jsonl).
+A passing row has an empty `failure`, a `workflow:sketch-to-step` lookup
+and true `answer_match` and `artifact` fields.
+
 ### Independent plate geometry fixture
 
 Run the fixture against a disposable FreeCAD instance with both listeners

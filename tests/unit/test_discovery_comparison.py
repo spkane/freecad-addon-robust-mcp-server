@@ -10,7 +10,7 @@ import pytest
 
 from tests.evaluation.comparison import Discovery
 from tests.evaluation.discovery_report import counts, matrix, metrics, report
-from tests.evaluation.hosted import Relay
+from tests.evaluation.hosted import Relay, approved_tools
 from tests.evaluation.run_catalog import trial
 
 
@@ -55,7 +55,7 @@ async def test_registered_projection() -> None:
     )
     with pytest.raises(ValueError, match="text resource"):
         await view.read("search_tools", {"query": "box"})
-    assert view.lookups == ["search_tools", "workflow", "miss:workflow"]
+    assert view.lookups == ["search_tools", "workflow:sketch-to-step", "miss:workflow"]
     fresh = Discovery(client, [box], "names")
     await fresh.read("search_tools", {"query": "box"})
     assert fresh.visible[1:] == [box]
@@ -216,3 +216,24 @@ async def test_schema_registration_controls_miss_count() -> None:
     for name in ("absent", "create_box"):
         await relay.resource("freecad://discovery/schema/" + name)
     assert relay.lookups == ["miss:search_tools", "search_tools"]
+
+
+async def test_workflow_index_is_not_a_sketch_guide_read() -> None:
+    """Record the requested guide separately from the index and failed reads."""
+    client = AsyncMock()
+    relay = Relay(client, [definition("export_step")], "/bench.step", "", "guides")
+    client.read_resource.side_effect = [
+        resource({"sketch-to-step": "freecad://discovery/workflows/sketch-to-step"}),
+        resource({"error": "workflow_unavailable"}),
+        resource({"task": "sketch-to-step", "steps": [{"tool": "export_step"}]}),
+    ]
+    for suffix in ("", "/sketch-to-step", "/sketch-to-step"):
+        await relay.resource("freecad://discovery/workflows" + suffix)
+    assert relay.lookups == ["workflow", "miss:workflow", "workflow:sketch-to-step"]
+    assert "export_step" in approved_tools("sketch-export")
+    assert "export_step" not in approved_tools("part")
+    result = await relay.result(
+        "tools/call", {"name": "export_step", "arguments": {"file_path": "/other.step"}}
+    )
+    assert result["isError"]
+    client.call_tool.assert_not_awaited()

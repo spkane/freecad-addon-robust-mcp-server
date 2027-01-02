@@ -68,6 +68,8 @@ class Discovery:
         if isinstance(value, str) and guide and value in WORKFLOWS:
             text = await self.resource("workflows/" + value)
             names = [s["tool"] for s in json.loads(text).get("steps", [])]
+            if names:
+                name = "workflow:" + value
         elif (
             not guide
             and isinstance(value, str)

@@ -3,14 +3,18 @@
 Use this file to prioritize open work, check prerequisites and agree on
 acceptance evidence. For shipped behavior see the [tool reference](../docs/guide/tools.md).
 
-**Single working backlog · 2027-01-01 UTC · [main at 83e3e55](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/83e3e55197d4857d4901ddf687ed8c77d1cc61f0)**
+**Single working backlog · 2027-01-02 UTC · [main at 3e5b23f](https://github.com/spkane/freecad-addon-robust-mcp-server/commit/3e5b23fbdba819a7b0ce3669c20505a06fa4ee85)**
 
 For the 0.8.2 release pair, see the
 [public installation and upgrade results](../docs/development/addon-manager-testing.md#public-catalog-release-check)
 and [client review and denial results](../docs/development/bridge-security-design.md#client-approval-verification).
 
-Start with [CAD previews in chat](mcp-apps-cad-previews.md) (V8), then
-return to stale references (M9) and parametric variants (V3).
+Start with capability search (V5j), then
+[CAD previews in chat](mcp-apps-cad-previews.md) (V8). Follow with operation
+results (V5k) and broader evaluation (V5l). Keep the full catalog as the
+default while measuring progress against the [discovery targets](#v5-discovery-targets).
+
+For V5i, see [selecting sketch targets](../docs/guide/resources.md#selecting-sketch-targets) and [verification results](../docs/development/contributing.md#sketch-guide-verification).
 For V5h, see [the discovery comparison and defaults](../docs/development/contributing.md#discovery-comparison-and-defaults).
 For V5g, see [why generic dispatch was rejected](../docs/development/contributing.md#compact-execution-experiment).
 For V5f, see [tool profiles](../docs/getting-started/configuration.md#tool-profiles).
@@ -43,7 +47,8 @@ include [transaction ownership](../docs/guide/tools.md#edit-transaction-ownershi
 Sort by **priority**, then **higher usefulness**, then **lower complexity**.
 Prerequisites take precedence over complexity. Break ties with reproducible
 failures. IDs stay stable when ranks change. Dependencies indicate the
-proposed implementation order.
+proposed implementation order. V8 precedes the smaller V5k so users can
+preview CAD changes before the next round of tool response improvements.
 
 - **P0** verifies the released user experience. **P1** protects existing
   workflows. **P2** improves verification or extends a common workflow.
@@ -55,35 +60,39 @@ proposed implementation order.
   **L** adds substantial state, protocol or workbench integration.
   Estimates include tests and documentation.
 
-| Rank | ID  | Work item                                          | Priority | Usefulness | Complexity | Depends on |
-| ---: | --- | -------------------------------------------------- | -------- | ---------- | ---------- | ---------- |
-| 1    | V8  | Show completed CAD changes in chat with MCP Apps   | P2       | Very high  | L          | —          |
-| 2    | M9  | Detect stale document and geometry references      | P2       | High       | M          | —          |
-| 3    | V3  | Parametric dependency and variant tests            | P2       | High       | M          | —          |
-| 4    | C1  | Compare posted G-code by operation                 | P2       | High       | M          | —          |
-| 5    | C2  | Analyze CAM rapid and link moves                   | P2       | High       | M          | —          |
-| 6    | I1  | Import DXF, SVG, IGES and OBJ                      | P2       | High       | M          | —          |
-| 7    | V4  | Checked GUI regression scenarios                   | P2       | High       | M          | —          |
-| 8    | S3  | Review every CAM postprocessor output path         | P2       | High       | M          | —          |
-| 9    | S5  | Record redacted operation outcomes                 | P2       | High       | M          | —          |
-| 10   | R3  | Verify release artifacts across architectures      | P2       | High       | M          | —          |
-| 11   | E7  | Validate paired remote and container workflows     | P2       | High       | M          | —          |
-| 12   | M8  | Preview deletion effects and preserve the body Tip | P2       | High       | M          | —          |
-| 13   | D1  | Test negotiated MCP revisions and tool contracts   | P2       | High       | M          | —          |
-| 14   | R4  | Define compatibility and retirement policy         | P2       | High       | M          | D1         |
-| 15   | F1  | Geometry-anchored design comments                  | P2       | High       | L          | M9         |
-| 16   | F2  | TechDraw creation and validation                   | P2       | High       | L          | —          |
-| 17   | I2  | Filter and bound parts library listings            | P3       | Medium     | S          | —          |
-| 18   | I3  | Check macro syntax without execution               | P3       | Medium     | S          | —          |
-| 19   | E5  | Redacted last-operation crash diagnostics          | P3       | Medium     | M          | —          |
-| 20   | V7  | Test Linux embedded mode in a separate process     | P3       | Medium     | M          | —          |
-| 21   | D2  | Evaluate MCP Registry publication                  | P3       | Medium     | M          | —          |
-| 22   | F3  | Printability and manufacturing checks              | P3       | Medium     | L          | —          |
-| 23   | F4  | Batch part construction and assembly checks        | P3       | Medium     | L          | —          |
-| 24   | E6  | Explicit multi-instance selection                  | P3       | Medium     | L          | —          |
-| 25   | F5  | Prototype one verified FEM workflow                | P3       | Medium     | L          | —          |
-| 26   | E8  | Evaluate isolated headless jobs                    | P3       | Medium     | L          | —          |
-| 27   | S4  | Evaluate stronger isolation for shared machines    | P3       | Medium     | L          | —          |
+| Rank | ID  | Work item                                                     | Priority | Usefulness | Complexity | Depends on    |
+| ---: | --- | ------------------------------------------------------------- | -------- | ---------- | ---------- | ------------- |
+| 1    | V5j | Improve capability search relevance and recovery              | P2       | Very high  | M          | —             |
+| 2    | V8  | Show completed CAD changes in chat with MCP Apps              | P2       | Very high  | L          | —             |
+| 3    | V5k | Improve operation results and reduce redundant calls          | P2       | Very high  | M          | —             |
+| 4    | V5l | Expand and stabilize autonomous task evaluation               | P2       | High       | M          | —             |
+| 5    | M9  | Detect stale document and geometry references                 | P2       | High       | M          | —             |
+| 6    | V3  | Parametric dependency and variant tests                       | P2       | High       | M          | —             |
+| 7    | C1  | Compare posted G-code by operation                            | P2       | High       | M          | —             |
+| 8    | C2  | Analyze CAM rapid and link moves                              | P2       | High       | M          | —             |
+| 9    | I1  | Import DXF, SVG, IGES and OBJ                                 | P2       | High       | M          | —             |
+| 10   | V4  | Checked GUI regression scenarios                              | P2       | High       | M          | —             |
+| 11   | S3  | Review every CAM postprocessor output path                    | P2       | High       | M          | —             |
+| 12   | S5  | Record redacted operation outcomes                            | P2       | High       | M          | —             |
+| 13   | R3  | Verify release artifacts across architectures                 | P2       | High       | M          | —             |
+| 14   | E7  | Validate paired remote and container workflows                | P2       | High       | M          | —             |
+| 15   | M8  | Preview deletion effects and preserve the body Tip            | P2       | High       | M          | —             |
+| 16   | D1  | Test negotiated MCP revisions and tool contracts              | P2       | High       | M          | —             |
+| 17   | R4  | Define compatibility and retirement policy                    | P2       | High       | M          | D1            |
+| 18   | F1  | Geometry-anchored design comments                             | P2       | High       | L          | M9            |
+| 19   | F2  | TechDraw creation and validation                              | P2       | High       | L          | —             |
+| 20   | V5m | Evaluate adaptive discovery and progressive fallback          | P3       | High       | M          | V5j, V5k, V5l |
+| 21   | I2  | Filter and bound parts library listings                       | P3       | Medium     | S          | —             |
+| 22   | I3  | Check macro syntax without execution                          | P3       | Medium     | S          | —             |
+| 23   | E5  | Redacted last-operation crash diagnostics                     | P3       | Medium     | M          | —             |
+| 24   | V7  | Test Linux embedded mode in a separate process                | P3       | Medium     | M          | —             |
+| 25   | D2  | Evaluate MCP Registry publication                             | P3       | Medium     | M          | —             |
+| 26   | F3  | Printability and manufacturing checks                         | P3       | Medium     | L          | —             |
+| 27   | F4  | Batch part construction and assembly checks                   | P3       | Medium     | L          | —             |
+| 28   | E6  | Explicit multi-instance selection                             | P3       | Medium     | L          | —             |
+| 29   | F5  | Prototype one verified FEM workflow                           | P3       | Medium     | L          | —             |
+| 30   | E8  | Evaluate isolated headless jobs                               | P3       | Medium     | L          | —             |
+| 31   | S4  | Evaluate stronger isolation for shared machines               | P3       | Medium     | L          | —             |
 
 ## Acceptance checklist
 
@@ -94,12 +103,40 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P2 — Verification and workflow coverage
 
+- [ ] **V5j · Search relevance and recovery.** V5h local Search missed
+  34 of 80 lookups. Version a query set with expected tools, known misses
+  and absent capabilities. Test aliases, partial matches, workbench and
+  object context, including Pad versus Part extrusion. Prefer exact names.
+  Offer bounded refinements on misses and explain unmet prerequisites for
+  registered tools without exposing excluded tools. Target a relevant
+  result in the first five for at least 90% of answerable queries and halve
+  the live miss rate on comparable tasks. Keep [search](../docs/guide/resources.md#session-discovery)
+  deterministic and local. Verify no regression in independent CAD checks.
 - [ ] **V8 · CAD previews.** Follow the [preview proposal](mcp-apps-cad-previews.md).
   After a verified edit, show a GUI image and demonstrate a read-only,
   rotatable snapshot of one solid in a compatible host. Verify image and
   text fallbacks, camera restoration, bounded geometry transfer outside
   model context and session isolation. Record client and headless results.
   Defer actions on live selections until M9.
+- [ ] **V5k · Operation results.** Extra calls rose from 22 in the V6 repeat
+  to 29 with the V5h full catalog. Identify repeated inspections in the
+  traces and distinguish necessary verification from duplicate work.
+  Test bounded, backward-compatible responses with exact targets, operation
+  identity, verified values, recompute status and remaining uncertainties.
+  Report only evidence the handler obtained. Preserve transaction ownership,
+  approvals and timeout reconciliation. Never replay an uncertain edit.
+  Compare extra calls, total tokens and strict completion on both bridges.
+  Require fewer redundant calls without weakening independent checks.
+- [ ] **V5l · Autonomous task evaluation.** Expand hosted coverage from three
+  to all ten V6 tasks on both bridges. Preserve the original prompts,
+  scoring and traces. Separately version a workload accepting alternative
+  modeling methods verified against the same geometry. Report tool choice,
+  arguments, execution, artifact correctness, workflow and reply compliance,
+  strict completion and efficiency separately. For proposed default changes,
+  run each configuration at least three times and report variation, versions,
+  sampling settings and cache effects. Automate offline reports from redacted
+  traces. Keep live inference opt-in and disclose hosted usage. Exclude
+  credentials, model conversations and user documents.
 - [ ] **M9 · Revisions.** Extend [document reservations](../tests/integration/test_document_reservation_socket.py)
   to investigate changes within the same open document. Check undo, redo,
   recompute and topology changes. Return bounded changed-object summaries
@@ -182,6 +219,16 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 
 ### P3 — Targeted experiments
 
+- [ ] **V5m · Adaptive discovery.** After V5j, V5k and V5l, test whether
+  clients can recover from failed lookups while retaining the low initial
+  context of deferred name lookup. Start with relevant typed schemas, widen
+  search on misses and fall back to the full registered session catalog
+  within a fixed budget. Document what standard MCP supports and what the
+  harness must implement. Test unavailable tools, denial and uncertain edits.
+  Never expand server permissions or profiles, replay uncertain mutations
+  or add a generic dispatcher. Require no external discovery service.
+  Compare with the full catalog against the [V5 targets](#v5-discovery-targets)
+  before proposing any default change.
 - [ ] **I2 · Parts library.** Extend [list_parts_library](../src/freecad_mcp/tools/view.py)
   with optional name and category filters and bounded pages. Test a large
   library, missing directories and read errors. Preserve existing callers
@@ -233,7 +280,10 @@ Keep release procedures in the [runbook](../docs/development/releasing.md).
 Use the [V6 baseline](../docs/development/contributing.md#current-catalog-task-baseline)
 and repeat runs with matching models, tasks and scoring. V6 scored 50% and
 45% on strict completion. The repeat passed all ten artifact checks. Track
-both outcomes independently. Use these targets when repeating the [V5h comparison](../docs/development/contributing.md#discovery-comparison-and-defaults).
+both outcomes independently. The [V5h comparison](../docs/development/contributing.md#discovery-comparison-and-defaults)
+found no configuration that met every target. Use the V6 repeat for the
+original targets and the corresponding V5h configuration to measure
+incremental changes. Compare like workloads by client and bridge.
 
 | Measure                                      | Target                               |
 | -------------------------------------------- | ------------------------------------ |

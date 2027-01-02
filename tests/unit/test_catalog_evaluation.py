@@ -10,7 +10,13 @@ import pytest
 
 from tests.evaluation.catalog_v1 import TASKS
 from tests.evaluation.report import summarize
-from tests.evaluation.run_catalog import dispatch, permitted, score, trial
+from tests.evaluation.run_catalog import (
+    dispatch,
+    guarded_sketch,
+    permitted,
+    score,
+    trial,
+)
 
 
 @pytest.mark.parametrize(
@@ -188,3 +194,27 @@ async def test_final_reply_at_dispatch_limit(count: int) -> None:
     )
     assert client.call_tool.await_count == allowed
     assert row["answer"] == ("Batch-abc" if count <= 16 else "")
+
+
+def test_guarded_sketch_evidence() -> None:
+    """Keep V6 unchanged and require four independent V5i results and guide reads."""
+    task = guarded_sketch()
+    original = TASKS["sketch-export"]
+    assert task.prompt == original.prompt
+    assert not original.setup and task.check.startswith(original.check)
+    assert "FreeCAD.ActiveDocument.Name == 'Other'" in task.setup
+    assert "Stock.Label == marker" in task.check
+    assert "set(FreeCAD.listDocuments()) == {'Bench', 'Other'}" in task.check
+    path = Path(__file__).parents[1] / "evaluation" / "workflow-v1.jsonl"
+    rows = [json.loads(line) for line in path.read_text().splitlines()]
+    assert len(rows) == 4
+    assert {(r["mode"], "cached" in r) for r in rows} == {
+        (mode, cached) for mode in ("socket", "xmlrpc") for cached in (True, False)
+    }
+    for row in rows:
+        assert row["fixture"] == "guarded-sketch" and row["task"] == "sketch-export"
+        assert "workflow:sketch-to-step" in row["lookups"]
+        assert row["artifact"] and row["answer_match"] and not row["failure"]
+        assert "create_document" not in row["events"]
+        assert "export_step" in row["events"]
+        assert score(row["task"], row["events"], "DONE", "DONE", row["artifact"]) == ""

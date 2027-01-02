@@ -170,14 +170,33 @@ async def test_workflows_on_demand(
 
         sketch = guides["sketch-to-step"]
         assert [step["tool"] for step in sketch] == [
+            "list_documents",
             "create_document",
+            "list_objects",
             "create_partdesign_body",
             "create_sketch",
+            "get_sketch_info",
             "add_sketch_rectangle",
             "pad_sketch",
             "validate_document",
             "export_step",
         ]
+        guidance = {step["tool"]: step["guidance"] for step in sketch}
+        target = guidance["list_documents"]
+        assert "doc_name throughout" in target
+        assert "Never substitute the active document" in target
+        assert "missing or ambiguous" in target
+        assert "denial" in target and "uncertain edits" in target
+        assert "Skip unless a new document" in guidance["create_document"]
+        assert "Reuse their internal names" in guidance["list_objects"]
+        assert "Only for a new Body" in guidance["create_partdesign_body"]
+        assert "Only for a new sketch" in guidance["create_sketch"]
+        assert "geometry and constraints" in guidance["get_sketch_info"]
+        rectangle = guidance["add_sketch_rectangle"]
+        assert "Skip existing geometry" in rectangle
+        assert "requested x, y, width and height in mm" in rectangle
+        assert "requested length in mm and direction" in guidance["pad_sketch"]
+        assert not any(c.isdigit() for c in rectangle + guidance["pad_sketch"])
         assert sketch[-1]["review"] == "file"
         assert sketch[-1]["availability"] == "conditional"
         assert "object_names" in sketch[-1]["guidance"]
@@ -190,6 +209,7 @@ async def test_workflows_on_demand(
             "recompute_document",
             "validate_document",
         ]
+        assert "Stop on denial or uncertain edits" in recovery[0]["guidance"]
         assert "broken_references" in recovery[1]["guidance"]
         assert (
             "source. Use its doc_name and internal object_name"
