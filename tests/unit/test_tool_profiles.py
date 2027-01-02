@@ -161,6 +161,25 @@ async def test_profile_restrictions() -> None:
 
 
 @pytest.mark.asyncio
+async def test_parametric_sketch_removal() -> None:
+    """Element deletion is never a fallback for an excluded object operation."""
+    server = MCPServer("parametric")
+    bridge = AsyncMock()
+    profiles = frozenset({"parametric"})
+    register_all_tools(server, bridge, profiles=profiles)
+    register_resources(server, bridge, profiles=profiles)
+    async with Client(server) as client:
+        registered = {t.name for t in (await client.list_tools()).tools}
+        assert "delete_object" not in registered
+        assert {"delete_sketch_constraint", "delete_sketch_geometry"} <= registered
+        miss = await client.read_resource("freecad://discovery/search/remove-sketch")
+        result = json.loads(getattr(miss.contents[0], "text", ""))
+        assert not result["matches"]
+        assert "delete_object" not in json.dumps(result)
+        bridge.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_core_with_reviewed_execution() -> None:
     """Core can run reviewed Python even without the development profile."""
     server = MCPServer("core")

@@ -395,9 +395,15 @@ async def test_search_recovery() -> None:
         assert not denied["matches"]
         assert "No direct Python or macro execution" in denied["hint"]
         bridge.assert_not_awaited()
-        for query in ("remove-sketch", "delete-sketch"):
+        for query, expected in (
+            ("remove-sketch", "delete_object"),
+            ("delete-sketch", "delete_object"),
+            ("remove-the-sketch", "delete_object"),
+            ("remove-geometry-from-sketch", "delete_sketch_geometry"),
+            ("delete-sketch-constraint", "delete_sketch_constraint"),
+        ):
             hits = (await _read(client, "/search/" + query))["matches"]
-            assert hits and all(hit["name"].startswith("delete_") for hit in hits)
+            assert [hit["name"] for hit in hits] == [expected], query
         for query, name in (
             ("Part-extrusion", "extrude_shape"),
             ("PartDesign-additive-extrusion", "pad_sketch"),

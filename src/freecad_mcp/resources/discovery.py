@@ -231,6 +231,10 @@ def _rank(
     query = _terms(words)
     if not query:
         return _Ranking([], [])
+    if query == {"delete", "sketch"}:
+        # A sketch is a document object. Element deletion cannot substitute
+        # for removing it, even when only sketch tools are registered.
+        return _Ranking(["delete_object"] if "delete_object" in names else [], [])
     ranked: list[tuple[int, int, str]] = []
     parts: dict[str, set[str]] = {}
     related: list[tuple[int, str]] = []
@@ -271,9 +275,7 @@ def _rank(
         return _Ranking([name for _, _, name in ranked], [])
     if len(parts) > 1 and set().union(*parts.values()) == query:
         ordered = sorted(parts, key=lambda n: (-len(parts[n]), n))
-        if context is not None:
-            return _Ranking(ordered, [])
-        return _coverage(ordered, parts, query)
+        return _Ranking(ordered, []) if context else _coverage(ordered, parts, query)
     if context and (target := _object_target(names, context)):
         return _Ranking([target], [])
     return _Ranking([], [name for _, name in sorted(related)[:3]])

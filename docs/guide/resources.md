@@ -44,7 +44,9 @@ Only a status check needs the bridge. Search runs locally without a model.
    for Pad. For inspect, edit and delete, you can append an object name
    and optionally a document name, as in `inspect-object-Stock_001-in-Bench`.
    Search does not check whether either exists. `remove-material-from-sketch`
-   finds Pocket. Removing a Body is a separate operation.
+   finds Pocket. Removing a Body is a separate operation. `remove-sketch`
+   looks for whole-object deletion, while `remove-geometry-from-sketch`
+   finds the tool that deletes a geometry element.
 1. When no single tool matches, search can combine complete multiword tool
    names or aliases that together cover all remaining terms. For example,
    `body-pad-pocket` finds both operations. Results are ranked by coverage
