@@ -16,7 +16,6 @@ from freecad_mcp.tools.catalog import TOOLS, ToolSpec
 _LIMIT = 8
 _MAX_CHARS = 96
 _MAX_WORDS = 8
-_ACTIONS = frozenset(name.partition("_")[0] for name in TOOLS)
 _SEARCH = "freecad://discovery/search/{query}"
 _SCHEMA = "freecad://discovery/schema/{name}"
 _INDEX = "freecad://discovery/workflows"
@@ -95,6 +94,22 @@ def _matches_prefix(query: set[str], index: set[str], primary: set[str]) -> bool
     )
 
 
+def _contains_action(tail: str) -> bool:
+    """Distinguish complete commands from common names like Part and Pad."""
+    tokens = _words(tail)
+    for i, verb in enumerate(tokens[:-1]):
+        # An unsupported format or disabled execution is still a request.
+        if verb in {"export", "import", "run", "execute"}:
+            return True
+        action = _NORMAL.get(verb, verb)
+        if any(
+            "_".join((action, *tokens[i + 1 : end])) in TOOLS
+            for end in range(i + 2, len(tokens) + 1)
+        ):
+            return True
+    return False
+
+
 def _object_target(names: list[str], text: str) -> str | None:
     # Only interpret trailing identifiers as object/document context after
     # trying complete operations. Avoid treating another verb as an identifier.
@@ -114,7 +129,7 @@ def _object_target(names: list[str], text: str) -> str | None:
     tail = text.casefold()[syntax[1][1] :].lstrip("_")
     identifiers = [w for w in re.findall(r"\w+", tail) if w not in _FILLER]
     # Excluded actions must not silently turn into object identifiers.
-    if len(identifiers) > 2 or _ACTIONS.intersection(_terms(_words(tail))):
+    if len(identifiers) > 2 or _contains_action(tail):
         return None
     return target
 

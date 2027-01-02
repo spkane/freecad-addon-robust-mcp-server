@@ -374,9 +374,11 @@ async def test_search_recovery() -> None:
             "remove-body",
             "delete-body",
             "delete-objects-export_DXF-in-Bench",
+            "delete-object-Stock-create_box",
+            "edit-object-run_macro",
         ):
             partial = await _read(client, "/search/" + query)
-            assert not partial["matches"]
+            assert not partial["matches"], query
         denied = await _read(client, "/search/delete-object-and-run-macro")
         assert not denied["matches"]
         assert "No direct Python or macro execution" in denied["hint"]
@@ -391,6 +393,13 @@ async def test_search_recovery() -> None:
             ("delete-object-Stock-Bench", "delete_object"),
             ("inspect-object-Frame-Other", "inspect_object"),
             ("inspect-object-Stock-in-Bench", "inspect_object"),
+            ("inspect-object-Part", "inspect_object"),
+            ("inspect-object-Pad", "inspect_object"),
+            ("inspect-object-Stock-in-Pad", "inspect_object"),
+            ("delete-object-Pocket", "delete_object"),
+            ("delete-object-Pad-Pocket", "delete_object"),
+            ("edit-object-Fillet", "edit_object"),
+            ("edit-object-Chamfer-in-Part", "edit_object"),
             ("delete-objects-Stock-Bench", "delete_object"),
             ("delete-object-Stock_001-Bench", "delete_object"),
             ("inspect_object-Stock_001-in-My_Bench", "inspect_object"),
