@@ -3,7 +3,6 @@
 import json
 import re
 from collections import Counter
-from itertools import pairwise
 from typing import Any
 from urllib.parse import unquote
 
@@ -72,8 +71,15 @@ _NORMAL = {
 
 
 def _terms(words: tuple[str, ...]) -> set[str]:
-    terms = {_NORMAL.get(w, w) for w in words if w not in _FILLER}
-    if "zoom" in terms and ("zoom", "in") in pairwise(words):
+    # Removing material is a cut. It does not delete the sketch or Body.
+    terms = {
+        "cut"
+        if w == "remove" and words[i + 1 : i + 2] == ("material",)
+        else _NORMAL.get(w, w)
+        for i, w in enumerate(words)
+        if w not in _FILLER
+    }
+    if "zoom" in terms and "in" in words:
         terms.add("in")
     return terms
 
@@ -87,20 +93,28 @@ def _matches_prefix(query: set[str], index: set[str], primary: set[str]) -> bool
     )
 
 
-def _object_target(names: list[str], words: tuple[str, ...]) -> str | None:
+def _object_target(names: list[str], text: str) -> str | None:
     # Only interpret trailing identifiers as object/document context after
     # trying complete operations. Avoid treating another verb as an identifier.
-    if 3 <= len(words) <= 4 and words[1] == "object":
-        verb = _NORMAL.get(words[0], words[0])
-        target = f"{verb}_object"
-        actions = {name.partition("_")[0] for name in names}
-        if (
-            verb in {"delete", "edit", "inspect"}
-            and target in names
-            and not actions.intersection(_terms(words[2:]))
-        ):
-            return target
-    return None
+    syntax = [
+        (_NORMAL.get(m[0], m[0]), m.end())
+        for m in re.finditer(r"[^\W_]+", text.casefold())
+        if m[0] not in _FILLER
+    ]
+    if len(syntax) < 3 or syntax[1][0] != "object":
+        return None
+    verb = syntax[0][0]
+    target = f"{verb}_object"
+    if verb not in {"delete", "edit", "inspect"} or target not in names:
+        return None
+    # Preserve underscores within FreeCAD identifiers, but still check
+    # their components for additional actions such as export_DXF.
+    tail = text.casefold()[syntax[1][1] :].lstrip("_")
+    identifiers = [w for w in re.findall(r"\w+", tail) if w not in _FILLER]
+    actions = {name.partition("_")[0] for name in names}
+    if len(identifiers) > 2 or actions.intersection(_terms(_words(tail))):
+        return None
+    return target
 
 
 def _score(
@@ -123,7 +137,9 @@ def _score(
     return int(_matches_prefix(query, index, primary))
 
 
-def _search(names: list[str], words: tuple[str, ...]) -> tuple[list[str], list[str]]:
+def _search(
+    names: list[str], text: str, words: tuple[str, ...]
+) -> tuple[list[str], list[str]]:
     """Rank within the live registration set. Keep refinements separate from hits."""
     query = _terms(words)
     if not query:
@@ -160,7 +176,7 @@ def _search(names: list[str], words: tuple[str, ...]) -> tuple[list[str], list[s
         return [name for _, _, name in sorted(ranked)], []
     if len(parts) > 1 and set().union(*parts.values()) == query:
         return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
-    if target := _object_target(names, words):
+    if target := _object_target(names, text):
         return [target], []
     return [], [name for _, name in sorted(related)[:3]]
 
@@ -318,7 +334,7 @@ def register_discovery(
                 }
             )
         tools = await registered()
-        ranked, refinements = _search(list(tools), words)
+        ranked, refinements = _search(list(tools), query, words)
         recovery: dict[str, Any] = {}
         if not ranked and len(words) > 1:
             if (

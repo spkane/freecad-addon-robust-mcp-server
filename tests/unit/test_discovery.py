@@ -88,13 +88,15 @@ async def test_search_bounds_and_ranking() -> None:
                 "error"
             ] == "query_too_long"
         bridge.assert_not_awaited()
-        zoom = await _read(client, "/search/zoom-in")
-        assert [hit["name"] for hit in zoom["matches"]] == ["zoom_in"]
+        for query in ("zoom-in", "zoom-view-in"):
+            zoom = await _read(client, "/search/" + query)
+            assert [hit["name"] for hit in zoom["matches"]] == ["zoom_in"]
         for query, expected in (
             ("STP", ["export_step", "import_step"]),
             ("round%20edges", ["fillet_edges"]),
             ("pad_sketch", ["pad_sketch"]),
             ("alias-cell", ["spreadsheet_set_alias"]),
+            ("remove-material-from-sketch", ["pocket_sketch"]),
         ):
             hits = (await _read(client, "/search/" + query))["matches"]
             assert [hit["name"] for hit in hits][: len(expected)] == expected
@@ -308,16 +310,29 @@ async def test_search_recovery() -> None:
         assert len(miss["refinements"]) == 3
         assert "fewer keywords" in miss["hint"]
         assert miss == await _read(client, "/search/sketch-xyzunknown")
-        for query in ("create-box-export-DXF", "delete-object-export-DXF"):
+        for query in (
+            "create-box-export-DXF",
+            "delete-object-export-DXF",
+            "remove-body",
+            "delete-body",
+            "delete-objects-export_DXF-in-Bench",
+        ):
             partial = await _read(client, "/search/" + query)
             assert not partial["matches"]
         bridge.assert_not_awaited()
+        for query in ("remove-sketch", "delete-sketch"):
+            hits = (await _read(client, "/search/" + query))["matches"]
+            assert hits and all(hit["name"].startswith("delete_") for hit in hits)
         for query, name in (
             ("Part-extrusion", "extrude_shape"),
             ("PartDesign-additive-extrusion", "pad_sketch"),
             ("remove-object-Stock", "delete_object"),
             ("delete-object-Stock-Bench", "delete_object"),
             ("inspect-object-Frame-Other", "inspect_object"),
+            ("inspect-object-Stock-in-Bench", "inspect_object"),
+            ("delete-objects-Stock-Bench", "delete_object"),
+            ("delete-object-Stock_001-Bench", "delete_object"),
+            ("inspect_object-Stock_001-in-My_Bench", "inspect_object"),
             ("chamf", "chamfer_edges"),
         ):
             hits = (await _read(client, "/search/" + query))["matches"]
