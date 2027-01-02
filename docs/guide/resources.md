@@ -35,13 +35,27 @@ Each read checks current registrations.
 Only a status check needs the bridge. Search runs locally without a model.
 
 1. Read `freecad://discovery/search/stp` to find both STEP import and export.
-   Use `round-edges` for a multiword alias. All words must match. Case and
-   punctuation are ignored. Exact names rank first, then aliases, names and
-   titles, then category and description matches. Ties use tool name order.
+   Use `round-edges` for a multiword alias. Case and punctuation are ignored.
+   Exact names rank first, followed by exact aliases, name and title terms,
+   then broader metadata. Search normalizes common plurals and verbs and
+   skips filler words. A prefix of four or more characters can match a name
+   or title (`sketch-rectang`). `Part` never expands to `PartDesign`.
+   Try `Part-extrusion` for a standalone shape or `extrude-sketch-into-body`
+   for Pad. For inspect, edit and delete, you can append an object name
+   and optionally a document name, as in `delete-object-Stock-Bench`.
+   Search does not check whether either exists.
+1. When no single tool matches, search can combine complete multiword tool
+   names or aliases that together cover all remaining terms. For example,
+   `body-pad-pocket` finds both operations. Results are ranked by coverage
+   with tool names breaking ties. Search never runs the operations.
 1. Check `total` and `truncated`. Narrow broad searches with more words.
    A query accepts up to 96 characters and eight words in one URI segment.
    Longer queries return `query_too_long`. Unmatched or punctuation-only
    queries return an empty list. Results contain at most eight matches.
+   A multiword miss includes a `hint` and may suggest up to three registered
+   names in `refinements`. Use them to narrow the next search. They do not
+   satisfy the request or authorize a substitute. For example, an empty
+   `export-DXF` result should not lead to exporting another format.
 1. Read `freecad://discovery/schema/export_step` for the complete `tool`
    entry from `tools/list`, including `inputSchema`. Only exact registered
    names work. Missing names, disabled tools and aliases return

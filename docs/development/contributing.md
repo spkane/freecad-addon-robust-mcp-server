@@ -690,6 +690,55 @@ uv run python -m tests.evaluation.hosted "$base/old.json" full native legacy pro
 uv run python -m tests.evaluation.discovery_report --local local.jsonl --hosted hosted.jsonl
 ```
 
+### Capability search verification
+
+V5j measures [session search](../guide/resources.md#session-discovery)
+in two ways. First, `tests/evaluation/search-v1.json` pairs queries with
+expected registered names. This diagnostic set includes replayed misses
+from a local socket trial and hand-written cases. It is small and was
+used during development. Require **all** expected names in the first
+five results for at least 90% of answerable queries. Require zero hits
+on the eight absent capabilities, including disabled code execution.
+Using the default catalog, 9/32 passed on `2083b4a` and 32/32 on V5j.
+Both returned empty matches on all eight negative cases.
+
+Second, repeat the local [V5h Search condition](#discovery-comparison-and-defaults)
+with the same ten V6 tasks on each bridge. Count every lookup, including
+retries and searches for absent tools. A miss means the helper loaded
+no names. An unrelated hit can still be wrong. Score the final answer
+and independently checked document state separately.
+
+On 2027-01-02 UTC we ran Qwen 3.8 27B MLX on Ollama 0.40.26 with
+FreeCAD 27.1 GUI on macOS, Python 3.13.18 and 176 registered tools.
+The earlier complete development run missed 10/46. Supporting an object
+and document name together addressed two misses. After review fixes for
+zoom direction and optional execution, replaying all 43 final queries
+with both simulated bridge statuses produced identical search responses.
+
+| Search trial | Misses | Strict passes | CAD checks | Input | Output | Calls | Extra | Errors | Retries | Seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| V5h socket | 17/40 | 3/10 | 4/5 | 113,574 | 2,643 | 29 | 16 | 1 | 6 | 336.63 |
+| V5j socket | 4/21 | 4/10 | 5/5 | 74,864 | 2,418 | 29 | 13 | 1 | 1 | 72.23 |
+| V5h XML-RPC | 17/40 | 3/10 | 3/5 | 112,074 | 2,680 | 27 | 14 | 1 | 5 | 215.51 |
+| V5j XML-RPC | 4/22 | 5/10 | 4/5 | 76,842 | 2,336 | 28 | 12 | 1 | 1 | 65.05 |
+
+Misses fell from 34/80 (42.5%) to 8/43 (18.6%), below the 21.25%
+target. All eight came from checks for unavailable execution or DXF
+export. Both STEP checks passed. The XML-RPC edit with the same object
+name in two documents failed its state check. Ten other trials failed
+the final-answer check. Input tokens per strict pass fell from 37,608 to
+16,856 including failures. Calls rose from 56 to 57. These are single
+local runs without a hosted API charge. Cache effects and elapsed times
+were uncontrolled. Keep the full catalog as default.
+
+Run the offline regression tests with
+`uv run pytest tests/unit/test_discovery.py tests/unit/test_discovery_comparison.py tests/unit/test_tool_profiles.py`.
+For fresh local trials, follow the [disposable GUI setup](#reproducing-the-evaluation)
+and run `uv run python -m tests.evaluation.comparison search > search.jsonl`.
+Compare the redacted traces with `search-live-v1.jsonl` in
+`tests/evaluation` using `matrix` from `tests.evaluation.discovery_report`
+with `("search",)` and `tuple(TASKS)`. Preserve the V5h traces.
+
 ### Sketch guide verification
 
 V5i repeats the V6 sketch-to-STEP task with an unrelated document active.

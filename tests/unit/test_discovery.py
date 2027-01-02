@@ -1,6 +1,7 @@
 """Exercise session discovery through MCP with a changing bridge."""
 
 import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -55,6 +56,19 @@ async def test_registered_schemas(optional: bool) -> None:
                 assert schema == {"registered": False}
         hits = (await _read(client, "/search/execute_python"))["matches"]
         assert any(hit["name"] == "execute_python" for hit in hits) == optional
+        execution = await _read(
+            client, "/search/python-execution-macro-run-script-arbitrary-code"
+        )
+        if optional:
+            assert {hit["name"] for hit in execution["matches"]} == {
+                "execute_python",
+                "run_macro",
+            }
+        else:
+            assert not execution["matches"]
+            assert "No direct Python or macro execution" in execution["hint"]
+            assert "execute_python" not in json.dumps(execution)
+            assert "run_macro" not in json.dumps(execution)
 
 
 @pytest.mark.asyncio
@@ -74,6 +88,8 @@ async def test_search_bounds_and_ranking() -> None:
                 "error"
             ] == "query_too_long"
         bridge.assert_not_awaited()
+        zoom = await _read(client, "/search/zoom-in")
+        assert [hit["name"] for hit in zoom["matches"]] == ["zoom_in"]
         for query, expected in (
             ("STP", ["export_step", "import_step"]),
             ("round%20edges", ["fillet_edges"]),
@@ -105,6 +121,10 @@ async def test_live_prerequisites(monkeypatch: pytest.MonkeyPatch) -> None:
         assert await state("cam_feeds_speeds") == "blocked"
         assert await state("execute_python") == "blocked"
         assert await state("export_step") == "blocked"
+        hit = (await _read(client, "/search/save-as-step"))["matches"][0]
+        assert hit["name"] == "export_step"
+        assert hit["availability"] == "blocked"
+        assert hit["reason"] == "review_needs_socket"
         assert await state("close_document") == "conditional"
         monkeypatch.setenv("FREECAD_ALLOW_UNREVIEWED_FILE_OPERATIONS", "True")
         assert await state("export_step") == "ready"
@@ -253,3 +273,52 @@ async def test_workflow_prerequisites(monkeypatch: pytest.MonkeyPatch) -> None:
             "missing": ["export_step"],
         }
         status.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_search_relevance() -> None:
+    """Check all requested operations in the first five and reject absent ones."""
+    cases = Path(__file__).parents[1] / "evaluation" / "search-v1.json"
+    queries = json.loads(cases.read_text())
+    bridge = AsyncMock()
+    bridge.return_value.get_status.return_value = ConnectionStatus(
+        True, "socket", "26.3", True
+    )
+    misses = {}
+    async with Client(_server(bridge)) as client:
+        for query, expected in queries.items():
+            result = await _read(client, "/search/" + query.replace(" ", "-"))
+            names = [hit["name"] for hit in result["matches"]]
+            if not expected:
+                assert not names, query
+            elif not set(expected).issubset(names[:5]):
+                misses[query] = names[:5]
+    answerable = sum(bool(names) for names in queries.values())
+    assert answerable == 32 and len(queries) == 40
+    assert len(misses) / answerable <= 0.10, misses
+
+
+@pytest.mark.asyncio
+async def test_search_recovery() -> None:
+    """Incomplete operations can suggest keywords without claiming a match."""
+    bridge = AsyncMock()
+    async with Client(_server(bridge)) as client:
+        miss = await _read(client, "/search/sketch-xyzunknown")
+        assert not miss["matches"] and miss["total"] == 0
+        assert len(miss["refinements"]) == 3
+        assert "fewer keywords" in miss["hint"]
+        assert miss == await _read(client, "/search/sketch-xyzunknown")
+        for query in ("create-box-export-DXF", "delete-object-export-DXF"):
+            partial = await _read(client, "/search/" + query)
+            assert not partial["matches"]
+        bridge.assert_not_awaited()
+        for query, name in (
+            ("Part-extrusion", "extrude_shape"),
+            ("PartDesign-additive-extrusion", "pad_sketch"),
+            ("remove-object-Stock", "delete_object"),
+            ("delete-object-Stock-Bench", "delete_object"),
+            ("inspect-object-Frame-Other", "inspect_object"),
+            ("chamf", "chamfer_edges"),
+        ):
+            hits = (await _read(client, "/search/" + query))["matches"]
+            assert hits[0]["name"] == name

@@ -3,6 +3,7 @@
 import json
 import re
 from collections import Counter
+from itertools import pairwise
 from typing import Any
 from urllib.parse import unquote
 
@@ -33,17 +34,135 @@ def _words(text: str) -> tuple[str, ...]:
     return tuple(re.findall(r"[^\W_]+", text.casefold()))
 
 
-def _rank(spec: ToolSpec, words: tuple[str, ...]) -> int:
-    """Prefer exact names and aliases, then matches in names and titles."""
-    name = _words(spec.name)
-    if words == name:
+_FILLER = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "of",
+        "to",
+        "from",
+        "in",
+        "into",
+        "by",
+        "for",
+        "as",
+        "with",
+        "and",
+    ]
+)
+_NORMAL = {
+    "features": "feature",
+    "objects": "object",
+    "documents": "document",
+    "properties": "property",
+    "edges": "edge",
+    "sketches": "sketch",
+    "dimensions": "dimension",
+    "modify": "edit",
+    "set": "edit",
+    "change": "edit",
+    "update": "edit",
+    "remove": "delete",
+    "deletion": "delete",
+    "extrusion": "extrude",
+    "rebuild": "recompute",
+    "recomputation": "recompute",
+}
+
+
+def _terms(words: tuple[str, ...]) -> set[str]:
+    terms = {_NORMAL.get(w, w) for w in words if w not in _FILLER}
+    if "zoom" in terms and ("zoom", "in") in pairwise(words):
+        terms.add("in")
+    return terms
+
+
+def _matches_prefix(query: set[str], index: set[str], primary: set[str]) -> bool:
+    """Complete a name or title prefix without conflating Part and PartDesign."""
+    return all(
+        q in index
+        or (len(q) >= 4 and q != "part" and any(t.startswith(q) for t in primary))
+        for q in query
+    )
+
+
+def _object_target(names: list[str], words: tuple[str, ...]) -> str | None:
+    # Only interpret trailing identifiers as object/document context after
+    # trying complete operations. Avoid treating another verb as an identifier.
+    if 3 <= len(words) <= 4 and words[1] == "object":
+        verb = _NORMAL.get(words[0], words[0])
+        target = f"{verb}_object"
+        actions = {name.partition("_")[0] for name in names}
+        if (
+            verb in {"delete", "edit", "inspect"}
+            and target in names
+            and not actions.intersection(_terms(words[2:]))
+        ):
+            return target
+    return None
+
+
+def _score(
+    words: tuple[str, ...],
+    query: set[str],
+    canonical: tuple[str, ...],
+    aliases: list[tuple[str, ...]],
+    primary: set[str],
+    index: set[str],
+) -> int:
+    """Prefer precise spelling over broader normalized and prefix matches."""
+    if words == canonical:
+        return 5
+    if words in aliases:
         return 4
-    if any(words == _words(alias) for alias in spec.aliases):
+    if query <= primary:
         return 3
-    terms = set(words)
-    if terms.issubset((*name, *_words(spec.title))):
+    if query <= index:
         return 2
-    return int(terms.issubset(_words(" ".join((*spec.search_terms, spec.title)))))
+    return int(_matches_prefix(query, index, primary))
+
+
+def _search(names: list[str], words: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """Rank within the live registration set. Keep refinements separate from hits."""
+    query = _terms(words)
+    if not query:
+        return [], []
+    ranked: list[tuple[int, int, str]] = []
+    parts: dict[str, set[str]] = {}
+    related: list[tuple[int, str]] = []
+    for name in names:
+        spec = TOOLS[name]
+        canonical = _words(name)
+        aliases = [_words(a) for a in spec.aliases]
+        primary = _terms(canonical + _words(spec.title))
+        index = _terms(_words(" ".join((*spec.search_terms, spec.title))))
+        score = _score(words, query, canonical, aliases, primary, index)
+        if not score:
+            # Only combine whole operation names or aliases, never an isolated
+            # verb such as "export" in an unsupported format request.
+            labels = [_terms(label) for label in [canonical, *aliases]]
+            covered = {word for x in labels if len(x) >= 2 and x <= query for word in x}
+            if covered:
+                parts[name] = covered
+            if overlap := (primary & query) - {
+                "export",
+                "import",
+                "create",
+                "delete",
+                "edit",
+                "get",
+            }:
+                related.append((-len(overlap), name))
+            continue
+        ranked.append((-score, -len(query & primary), name))
+    if ranked:
+        return [name for _, _, name in sorted(ranked)], []
+    if len(parts) > 1 and set().union(*parts.values()) == query:
+        return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
+    if target := _object_target(names, words):
+        return [target], []
+    return [], [name for _, name in sorted(related)[:3]]
 
 
 def _review(tool: Tool, spec: ToolSpec) -> str:
@@ -188,7 +307,7 @@ def register_discovery(
 
     @mcp.resource(_SEARCH)
     async def search(query: str) -> str:
-        """Match all keywords, e.g. freecad://discovery/search/round-edges."""
+        """Find registered operations, e.g. freecad://discovery/search/round-edges."""
         query = unquote(query)
         if len(query) > _MAX_CHARS or len(words := _words(query)) > _MAX_WORDS:
             return json.dumps(
@@ -199,11 +318,25 @@ def register_discovery(
                 }
             )
         tools = await registered()
-        ranked = sorted(
-            (-score, name)
-            for name in tools
-            if words and (score := _rank(TOOLS[name], words))
-        )
+        ranked, refinements = _search(list(tools), words)
+        recovery: dict[str, Any] = {}
+        if not ranked and len(words) > 1:
+            if (
+                {"python", "macro", "script"}.intersection(words)
+                and {"execute", "execution", "run"}.intersection(words)
+                and not {"execute_python", "safe_execute", "run_macro"}.intersection(
+                    tools
+                )
+            ):
+                recovery["hint"] = (
+                    "No direct Python or macro execution is registered in this session."
+                )
+            else:
+                recovery["refinements"] = refinements
+                recovery["hint"] = (
+                    "No registered match. Try fewer keywords once. "
+                    "Do not substitute a different operation."
+                )
         status = await snapshot() if ranked else None
         matches = [
             {
@@ -211,13 +344,14 @@ def register_discovery(
                 "description": TOOLS[name].description,
                 **_availability(tools[name], status),
             }
-            for _, name in ranked[:_LIMIT]
+            for name in ranked[:_LIMIT]
         ]
         return json.dumps(
             {
                 "total": len(ranked),
                 "truncated": len(ranked) > _LIMIT,
                 "matches": matches,
+                **recovery,
             }
         )
 
