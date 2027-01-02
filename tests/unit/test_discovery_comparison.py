@@ -8,8 +8,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from tests.evaluation.catalog_v1 import TASKS
 from tests.evaluation.comparison import Discovery
-from tests.evaluation.discovery_report import counts, matrix, metrics, report
+from tests.evaluation.discovery_report import counts, matrix, metrics, read, report
 from tests.evaluation.hosted import Relay, approved_tools
 from tests.evaluation.run_catalog import trial
 
@@ -203,6 +204,28 @@ def test_published_comparison() -> None:
         rows = [data["local"][strategy + "/" + mode] for mode in ("socket", "xmlrpc")]
         assert sum(r["passed"] for r in rows) == passes
         assert sum(r["artifacts"] for r in rows) == artifacts
+
+
+def test_search_followup() -> None:
+    """Include absent capabilities and failed tasks in the live miss rate."""
+    root = Path(__file__).parents[1] / "evaluation"
+    original = [r for r in read(root / "local-v1.jsonl") if r["strategy"] == "search"]
+    current = read(root / "search-live-v1.jsonl")
+    before = matrix(original, ("search",), tuple(TASKS))
+    after = matrix(current, ("search",), tuple(TASKS))
+    for key, row in after.items():
+        assert row["checks"] == before[key]["checks"] == 5
+        assert row["artifacts"] >= before[key]["artifacts"]
+    for record in current:
+        assert record["tools"] == 176
+        assert record["lookups"]
+        assert set(record["lookups"]) <= {"search_tools", "miss:search_tools"}
+    reads = sum(r["reads"] for r in after.values())
+    misses = sum(r["misses"] for r in after.values())
+    old_reads = sum(r["reads"] for r in before.values())
+    old_misses = sum(r["misses"] for r in before.values())
+    assert (old_misses, old_reads) == (34, 80)
+    assert misses / reads <= (old_misses / old_reads) / 2
 
 
 async def test_schema_registration_controls_miss_count() -> None:

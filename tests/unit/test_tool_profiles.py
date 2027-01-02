@@ -143,6 +143,12 @@ async def test_profile_restrictions() -> None:
             reserve = await client.call_tool("prepare_operation", {"tool_name": name})
             assert reserve.is_error
         bridge.assert_not_awaited()
+        miss = await client.read_resource("freecad://discovery/search/create-box-xyz")
+        result = json.loads(getattr(miss.contents[0], "text", ""))
+        assert result["matches"] == []
+        registered = {t.name for t in (await client.list_tools()).tools}
+        assert set(result["refinements"]) <= registered
+        bridge.assert_not_awaited()
         for path, field, expected in [
             ("", "profiles", ["development", "printing"]),
             ("/schema/create_box", "registered", False),
@@ -152,6 +158,45 @@ async def test_profile_restrictions() -> None:
         ]:
             data = await client.read_resource("freecad://discovery" + path)
             assert json.loads(getattr(data.contents[0], "text", ""))[field] == expected
+
+
+@pytest.mark.asyncio
+async def test_parametric_sketch_removal() -> None:
+    """Element deletion is never a fallback for an excluded object operation."""
+    server = MCPServer("parametric")
+    bridge = AsyncMock()
+    profiles = frozenset({"parametric"})
+    register_all_tools(server, bridge, profiles=profiles)
+    register_resources(server, bridge, profiles=profiles)
+    async with Client(server) as client:
+        registered = {t.name for t in (await client.list_tools()).tools}
+        assert "delete_object" not in registered
+        assert {"delete_sketch_constraint", "delete_sketch_geometry"} <= registered
+        miss = await client.read_resource("freecad://discovery/search/remove-sketch")
+        result = json.loads(getattr(miss.contents[0], "text", ""))
+        assert not result["matches"]
+        assert "delete_object" not in json.dumps(result)
+        bridge.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_core_with_reviewed_execution() -> None:
+    """Core can run reviewed Python even without the development profile."""
+    server = MCPServer("core")
+    bridge = AsyncMock()
+    profiles = frozenset({"core"})
+    register_all_tools(server, bridge, profiles=profiles, allow_unsafe_code=True)
+    register_resources(server, bridge, profiles=profiles)
+    async with Client(server) as client:
+        registered = {t.name for t in (await client.list_tools()).tools}
+        assert "safe_execute" in registered
+        assert not registered.intersection({"execute_python", "run_macro"})
+        miss = await client.read_resource(
+            "freecad://discovery/search/run-python-script"
+        )
+        result = json.loads(getattr(miss.contents[0], "text", ""))
+        assert "No direct Python" not in result.get("hint", "")
+        assert "safe_execute" in result["refinements"]
 
 
 @pytest.mark.asyncio

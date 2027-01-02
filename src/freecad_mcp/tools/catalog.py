@@ -141,7 +141,7 @@ _DEFINITIONS = (
             "Run supplied Python after local review. Assign the return value to "
             "`_result_`."
         ),
-        aliases=("python console",),
+        aliases=("python console", "arbitrary Python code execution"),
         unsafe=True,
         call_summary=(
             "Arbitrary Python runs with the FreeCAD user's full permissions, "
@@ -249,7 +249,14 @@ _DEFINITIONS = (
         "Check MCP bridge connection status and latency",
         (),
         "Check connection, mode, version, GUI, latency and [health](#bridge-health).",
-        aliases=("bridge health", "ping"),
+        aliases=(
+            "FreeCAD bridge mode",
+            "connection mode",
+            "live connection",
+            "current bridge",
+            "bridge health",
+            "ping",
+        ),
         extra_profiles=("core",),
         call_summary=(
             "Check live FreeCAD connection, mode, version, GUI availability, "
@@ -280,6 +287,7 @@ _DEFINITIONS = (
         "List all open FreeCAD documents",
         (),
         "List all open FreeCAD documents.",
+        aliases=("document inventory", "find document"),
         call_summary="List open documents when the target document is unknown.",
     ),
     ToolSpec(
@@ -349,7 +357,13 @@ _DEFINITIONS = (
         "Force recomputation of document features",
         ("doc_name",),
         "Recompute and report errors, references and dependents.",
-        aliases=("rebuild", "refresh"),
+        aliases=(
+            "diagnose broken cut feature",
+            "repair broken boolean",
+            "recompute errors",
+            "rebuild",
+            "refresh",
+        ),
         call_summary=(
             "Recompute dependent features and inspect success, invalid_objects, "
             "references and dependents."
@@ -363,6 +377,12 @@ _DEFINITIONS = (
         "List all objects in a document",
         ("doc_name",),
         "List all objects in a FreeCAD document.",
+        aliases=(
+            "document inventory",
+            "find object by label",
+            "object inventory",
+            "object names",
+        ),
         call_summary=(
             "List objects for inventory or to resolve an unknown internal name. "
             "Skip when a target name is already supplied and unambiguous."
@@ -377,7 +397,13 @@ _DEFINITIONS = (
         "Get detailed info about an object",
         ("object_name", "doc_name"),
         "Read type, properties, links, visibility and available shape data.",
-        aliases=("properties",),
+        aliases=(
+            "inspect document object",
+            "get object properties",
+            "read object dimensions",
+            "object details",
+            "properties",
+        ),
         extra_profiles=("core",),
         call_summary=(
             "Read type, properties, dependencies, visibility and available shape data."
@@ -404,7 +430,7 @@ _DEFINITIONS = (
         "Create Part::Box primitive",
         ("length", "width", "height"),
         "Create a Part Box primitive.",
-        aliases=("cuboid", "block"),
+        aliases=("standalone part box", "rectangular solid", "cuboid", "block"),
         call_summary=(
             "Create a standalone Part::Box. Length, width and height follow X, Y and Z."
         ),
@@ -642,7 +668,12 @@ _DEFINITIONS = (
         "Extrude shape along vector",
         ("object_name", "direction", "result_name"),
         "Extrude a wire or face along a direction vector.",
-        aliases=("part extrude",),
+        aliases=(
+            "part extrusion",
+            "extrude wire",
+            "standalone extrusion",
+            "part extrude",
+        ),
         call_summary=(
             "Extrude a standalone Part wire or face along [x,y,z] giving "
             "direction and length. For a Body sketch use pad_sketch."
@@ -695,7 +726,16 @@ _DEFINITIONS = (
         "Modify object properties",
         ("object_name", "properties"),
         "Edit properties together and return their stored values.",
-        aliases=("set property",),
+        aliases=(
+            "change box dimensions",
+            "set object properties",
+            "property value",
+            "assign link",
+            "update object length",
+            "repair missing link",
+            "set property",
+            "set link property",
+        ),
         call_summary=(
             "Edit together and read back stored values. Use internal names for "
             "links. Preserve expressions unless explicitly asked to replace "
@@ -711,6 +751,7 @@ _DEFINITIONS = (
         "Delete an object",
         ("object_name",),
         "Delete an object from a FreeCAD document.",
+        aliases=("remove object", "delete object by name"),
         call_summary=(
             "Remove an object by internal name. Check dependents before deletion."
         ),
@@ -820,6 +861,7 @@ _DEFINITIONS = (
         ),
         ("body_name", "plane"),
         "Create a standalone sketch or attach it to a body.",
+        aliases=("new sketch", "body sketch"),
         call_summary=(
             "Standalone or in a PartDesign Body. Use XY/XZ/YZ, an in-scope plane "
             "by internal name or document-unique label, or FaceN on the Body "
@@ -834,7 +876,13 @@ _DEFINITIONS = (
         "Add rectangle to sketch",
         ("sketch_name", "x", "y", "width", "height"),
         "Add a rectangle to a sketch.",
-        aliases=("rectangle profile",),
+        aliases=(
+            "sketch rectangle",
+            "rectangular sketch",
+            "rectangle profile",
+            "draw rectangle",
+            "rectangle geometry",
+        ),
     ),
     ToolSpec(
         "add_sketch_circle",
@@ -940,7 +988,13 @@ _DEFINITIONS = (
         "Extrude sketch (additive)",
         ("sketch_name", "length", "symmetric"),
         "Create a Pad (extrusion) from a sketch.",
-        aliases=("additive extrusion", "partdesign pad"),
+        aliases=(
+            "extrude sketch into body",
+            "add material",
+            "pad body",
+            "additive extrusion",
+            "partdesign pad",
+        ),
         call_summary=(
             "PartDesign Pad adds material along a closed sketch's normal. "
             "Use sketch_name and length (mm). The active document is the default "
@@ -956,7 +1010,12 @@ _DEFINITIONS = (
         "Cut using sketch (subtractive)",
         ("sketch_name", "length", "symmetric"),
         "Create a Pocket (cut extrusion) from a sketch.",
-        aliases=("subtractive extrusion", "cutout"),
+        aliases=(
+            "remove material from sketch",
+            "pocket body",
+            "subtractive extrusion",
+            "cutout",
+        ),
         call_summary=(
             "PartDesign Pocket removes material using a closed sketch. "
             "Use sketch_name and length (depth in mm). The active document is "
@@ -1072,7 +1131,10 @@ _DEFINITIONS = (
         "Chamfer Part or current Body Tip edges. Verify solid_count and volume",
         ("object_name", "size", "edges"),
         "Bevel selected edges.",
-        aliases=("bevel",),
+        aliases=(
+            "bevel edges",
+            "bevel",
+        ),
         call_summary=(
             "Bevel named edges (Edge1, etc.) on a Part solid or current "
             "PartDesign Body Tip. Check solid_count and volume."
@@ -2028,7 +2090,7 @@ _DEFINITIONS = (
             "and nonempty output before replacement. Returns object_count and "
             "size_bytes."
         ),
-        aliases=("stp", "iso 10303"),
+        aliases=("save as step", "export solid to step file", "stp", "iso 10303"),
         extra_profiles=("manufacturing",),
         file_target=("file_path", "write", "path"),
     ),
@@ -2148,6 +2210,7 @@ _DEFINITIONS = (
         "Execute a macro",
         ("macro_name",),
         "Execute the locally captured version with named arguments.",
+        aliases=("run macro script",),
         unsafe=True,
         call_summary=(
             "Run a macro by name without .FCMacro with the FreeCAD user's full "
@@ -2247,7 +2310,11 @@ _DEFINITIONS = (
         "Check health of all objects in document",
         ("doc_name",),
         "Check the health of all objects in a FreeCAD document.",
-        aliases=("diagnostics",),
+        aliases=(
+            "diagnose document",
+            "broken references",
+            "diagnostics",
+        ),
     ),
     ToolSpec(
         "undo_if_invalid",
