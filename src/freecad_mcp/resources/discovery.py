@@ -3,7 +3,7 @@
 import json
 import re
 from collections import Counter
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import unquote
 
 from mcp_types import Tool
@@ -139,36 +139,78 @@ def _score(
     return int(_matches_prefix(query, index, primary))
 
 
+class _Ranking(NamedTuple):
+    """Keep required operations ahead of equally ranked alternatives."""
+
+    matches: list[str]
+    refinements: list[str]
+    required: int = 1
+
+
+def _clauses(names: list[str], words: tuple[str, ...]) -> list[tuple[str, ...]]:
+    """Keep the longest complete registered label at each clause boundary."""
+    labels = {
+        tokens
+        for name in names
+        for label in (name, TOOLS[name].title, *TOOLS[name].aliases)
+        if "and" in (tokens := _words(label))
+    }
+    clauses = []
+    start = 0
+    ends = [i for i, word in enumerate((*words, "and")) if word == "and"]
+    while start <= len(words):
+        candidates = [end for end in ends if end >= start]
+        stop = next(
+            (end for end in reversed(candidates) if words[start:end] in labels),
+            candidates[0],
+        )
+        clauses.append(words[start:stop])
+        start = stop + 1
+    return clauses
+
+
 def _search(
     names: list[str], text: str, words: tuple[str, ...]
 ) -> tuple[list[str], list[str]]:
     """Rank each explicit operation separately. Never return a partial request."""
     if "and" not in words:
-        return _rank(names, words, text)
+        result = _rank(names, words, text)
+        return result.matches, result.refinements
 
     matches: list[str] = []
     alternatives: list[str] = []
-    start = 0
-    for end, word in enumerate((*words, "and")):
-        if word != "and":
-            continue
-        hits, suggestions = _rank(names, words[start:end])
-        if not hits:
-            return [], suggestions
-        # Reserve space in the bounded response for every clause.
-        matches.append(hits[0])
-        alternatives.extend(hits[1:])
-        start = end + 1
+    for clause in _clauses(names, words):
+        result = _rank(names, clause)
+        if not result.matches:
+            return [], result.refinements
+        matches.extend(result.matches[: result.required])
+        alternatives.extend(result.matches[result.required :])
     return list(dict.fromkeys(matches + alternatives)), []
+
+
+def _coverage(
+    ordered: list[str], parts: dict[str, set[str]], query: set[str]
+) -> _Ranking:
+    """Reserve all operations needed by one clause before adding alternatives."""
+    # Each required operation contributes at least one new term. With
+    # eight query words and eight slots the required set always fits.
+    missing = query.copy()
+    required = []
+    for name in ordered:
+        if missing.intersection(parts[name]):
+            required.append(name)
+            missing -= parts[name]
+    rest = [name for name in ordered if name not in required]
+    return _Ranking(required + rest, [], len(required))
 
 
 def _rank(
     names: list[str], words: tuple[str, ...], context: str | None = None
-) -> tuple[list[str], list[str]]:
+) -> _Ranking:
     """Rank one clause. Only standalone queries allow implicit object context."""
     query = _terms(words)
     if not query:
-        return [], []
+        return _Ranking([], [])
     ranked: list[tuple[int, int, str]] = []
     parts: dict[str, set[str]] = {}
     related: list[tuple[int, str]] = []
@@ -176,9 +218,12 @@ def _rank(
         spec = TOOLS[name]
         canonical = _words(name)
         aliases = [_words(a) for a in spec.aliases]
-        primary = _terms(canonical + _words(spec.title))
+        title = _words(spec.title)
+        primary = _terms(canonical + title)
         index = _terms(_words(" ".join((*spec.search_terms, spec.title))))
         score = _score(words, query, canonical, aliases, primary, index)
+        if words == title:
+            score = max(score, 4)
         if not score:
             # Only combine whole operation names or aliases, never an isolated
             # verb such as "export" in an unsupported format request.
@@ -203,12 +248,15 @@ def _rank(
             # Keep equally strong alternatives (e.g. STP) but avoid diluting
             # an explicit operation with weaker metadata matches.
             ranked = [item for item in ranked if item[:2] == ranked[0][:2]]
-        return [name for _, _, name in ranked], []
+        return _Ranking([name for _, _, name in ranked], [])
     if len(parts) > 1 and set().union(*parts.values()) == query:
-        return sorted(parts, key=lambda n: (-len(parts[n]), n)), []
+        ordered = sorted(parts, key=lambda n: (-len(parts[n]), n))
+        if context is not None:
+            return _Ranking(ordered, [])
+        return _coverage(ordered, parts, query)
     if context and (target := _object_target(names, context)):
-        return [target], []
-    return [], [name for _, name in sorted(related)[:3]]
+        return _Ranking([target], [])
+    return _Ranking([], [name for _, name in sorted(related)[:3]])
 
 
 def _review(tool: Tool, spec: ToolSpec) -> str:

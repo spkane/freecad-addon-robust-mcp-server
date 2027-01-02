@@ -13,6 +13,7 @@ from mcp_types import TextResourceContents
 from freecad_mcp.bridge.base import ConnectionStatus
 from freecad_mcp.resources import register_resources
 from freecad_mcp.tools import register_all_tools
+from freecad_mcp.tools.catalog import TOOLS
 
 
 async def _read(client: Client, path: str = "") -> dict[str, Any]:
@@ -339,6 +340,22 @@ async def test_search_conjunctions() -> None:
         broad = await _read(client, "/search/cam-and-zoom-out")
         assert broad["truncated"]
         assert broad["matches"][1]["name"] == "zoom_out"
+        for query in ("cam-and-body-pad-pocket", "body-pad-pocket-and-cam"):
+            result = await _read(client, "/search/" + query)
+            assert result["truncated"]
+            assert {"pad_sketch", "pocket_sketch"} <= {
+                hit["name"] for hit in result["matches"][:3]
+            }
+        for tool in (await client.list_tools()).tools:
+            title = TOOLS[tool.name].title
+            if " and " in title.casefold():
+                query = title.replace(" ", "-")
+                for suffix, expected in (
+                    ("", [tool.name]),
+                    ("-and-export-stl", [tool.name, "export_stl"]),
+                ):
+                    result = await _read(client, "/search/" + query + suffix)
+                    assert [hit["name"] for hit in result["matches"]] == expected
 
 
 @pytest.mark.asyncio
