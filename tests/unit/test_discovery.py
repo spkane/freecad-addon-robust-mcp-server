@@ -12,6 +12,7 @@ from mcp_types import TextResourceContents
 
 from freecad_mcp.bridge.base import ConnectionStatus
 from freecad_mcp.resources import register_resources
+from freecad_mcp.resources.discovery import _contains_action
 from freecad_mcp.tools import register_all_tools
 from freecad_mcp.tools.catalog import TOOLS
 
@@ -358,6 +359,14 @@ async def test_search_conjunctions() -> None:
                     assert [hit["name"] for hit in result["matches"]] == expected
 
 
+def test_trailing_commands() -> None:
+    """Every canonical command, even an excluded one, is distinct from a name."""
+    for name in TOOLS:
+        assert _contains_action("Stock-" + name), name
+    for identifier in ("Cut", "Part", "Pad", "Pocket", "Fillet", "Chamfer"):
+        assert not _contains_action("Stock-" + identifier)
+
+
 @pytest.mark.asyncio
 async def test_search_recovery() -> None:
     """Incomplete operations can suggest keywords without claiming a match."""
@@ -375,6 +384,9 @@ async def test_search_recovery() -> None:
             "delete-body",
             "delete-objects-export_DXF-in-Bench",
             "delete-object-Stock-create_box",
+            "delete-object-Stock-undo",
+            "delete-object-Stock-set_placement",
+            "delete-object-Stock-inspect_objects",
             "edit-object-run_macro",
         ):
             partial = await _read(client, "/search/" + query)

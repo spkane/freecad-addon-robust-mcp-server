@@ -94,20 +94,25 @@ def _matches_prefix(query: set[str], index: set[str], primary: set[str]) -> bool
     )
 
 
+def _ordered_terms(text: str) -> tuple[str, ...]:
+    """Normalize both sides of a command comparison without losing word order."""
+    return tuple(_NORMAL.get(w, w) for w in _words(text))
+
+
+_COMMANDS = frozenset(_ordered_terms(name) for name in TOOLS)
+
+
 def _contains_action(tail: str) -> bool:
     """Distinguish complete commands from common names like Part and Pad."""
-    tokens = _words(tail)
-    for i, verb in enumerate(tokens[:-1]):
-        # An unsupported format or disabled execution is still a request.
-        if verb in {"export", "import", "run", "execute"}:
-            return True
-        action = _NORMAL.get(verb, verb)
-        if any(
-            "_".join((action, *tokens[i + 1 : end])) in TOOLS
-            for end in range(i + 2, len(tokens) + 1)
-        ):
-            return True
-    return False
+    tokens = _ordered_terms(tail)
+    # An unsupported format or disabled execution is still a request.
+    if {"export", "import", "run", "execute"}.intersection(tokens[:-1]):
+        return True
+    return any(
+        tokens[start:end] in _COMMANDS
+        for start in range(len(tokens))
+        for end in range(start + 1, len(tokens) + 1)
+    )
 
 
 def _object_target(names: list[str], text: str) -> str | None:
